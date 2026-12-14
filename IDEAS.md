@@ -40,3 +40,9 @@ For each one: the idea, which phase it fits, and how complex it is.
 - **Idea:** The weekly report shows a number field's total (right for study minutes) and its per-day value. For fields like sleep hours, the per-day value is the one that matters, but the field type alone can't tell us that. Add an optional `summary: "total" | "average"` to `Field`, set to "average" for Sleep's hours in the templates, and let custom fields pick.
 - **Phase:** 3 (a column in the `fields` table), or late Phase 2 if the report feels wrong in daily use.
 - **Complexity:** Low. `Field` gets one optional attribute, and `reports._main_number` reads it.
+
+## Arabic text in charts
+- **Problem:** matplotlib doesn't join Arabic letters or write right-to-left, and its default font has no Arabic letters. A custom category named "قراءة" shows as boxes or separate letters in `analysis/charts.py`.
+- **Options:** (a) add `arabic-reshaper` + `python-bidi` and an Arabic font (e.g. IBM Plex Sans Arabic, the web font we picked) and pass every label through them; (b) in the web app, draw charts with a web tool that handles Arabic natively and keep matplotlib for the CLI.
+- **Phase:** 3, when the Arabic web interface is built. The CLI and the templates are in English, so it only shows with Arabic custom names today.
+- **Complexity:** Low to medium.

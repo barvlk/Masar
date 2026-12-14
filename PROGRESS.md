@@ -2,8 +2,8 @@
 
 ## Current status
 - **Phase:** 2 (analysis, algorithms, library). Started 2026-12-14 after "انتقل للمرحلة 2". Phase 1 finished and pushed (89b4ca6).
-- **Next step:** Phase 2, Part C, step 7: `analysis/charts.py` (a numeric field over time, and how time is split between categories). Explain first, then wait for approval.
-- **Overall progress:** 45% (Phase 0 + Phase 1 complete, Phase 2: 6 of 8 steps) (see "How progress % is counted" below).
+- **Next step:** Phase 2, Part C, step 8: add "Reports" (weekly report, charts, correlation) and "Library" to `ui/cli.py`, and split cli.py into one file per menu. Explain first, then wait for approval. After it: the end-of-phase review.
+- **Overall progress:** 47.5% (Phase 0 + Phase 1 complete, Phase 2: 7 of 8 steps) (see "How progress % is counted" below).
 
 ## Phase 2: in progress
 | Step | Status |
@@ -14,8 +14,8 @@
 | A4. `algorithms/ranking.py` + `tests/algorithms/test_ranking.py` | ✅ 447/447 tests pass, ruff clean |
 | B5. `core/resources.py` + tests, library added to the export ZIP | ✅ 510/510 tests pass, ruff clean |
 | C6. `analysis/reports.py` + `tests/analysis/test_reports.py`; `stats.compare_weeks` removed | ✅ 525/525 tests pass, ruff clean |
-| C7. `analysis/charts.py` | ⏳ next |
-| C8. Reports + library in `ui/cli.py` | ⬜ |
+| C7. `analysis/charts.py` + `tests/analysis/test_charts.py` | ✅ 557/557 tests pass, ruff clean, charts rendered and checked by eye |
+| C8. Reports + library in `ui/cli.py` | ⏳ next |
 
 ## Phase 1: done
 | Step | Status |
@@ -72,6 +72,7 @@ Report the % to the user after every finished step.
 | First commit + push | ✅ `7b3d309 chore: initial project setup for Masar` pushed to `origin/main` (2026-12-14) |
 
 ## Design decisions
+- **Charts (2026-12-14):** `field_chart` and `time_split_chart` return a matplotlib `Figure`, or None when there is nothing to draw. They never call `plt.show()` and never save files. `to_png` makes PNG bytes in memory, and the UI saves them through `file_storage` (step 8). Built with the object style (`Figure()`), not `pyplot`: no hidden global figure, no window, no backend. Field chart: one line in one hue over the last `days` days (default 30). Every day is reindexed, so missing days are NaN and break the line. There is a dot on every value. Same-day scale values are averaged, numbers summed. The y axis is 1–5 for scale and starts at 0 for number. yes/no and text are refused (`ChartError`). Time split: ranked horizontal bars, largest on top, one hue, with an `Xh Ym` label at the end of each bar and no x axis. Not a pie, because angles are hard to compare. "Time" means any number field with unit `minutes`, so Sleep (hours) and lessons are left out. Only active categories, and categories with 0 minutes are hidden. Colors are module constants. Tests check the numbers inside the figure (line data, bar widths, labels, axis limits, PNG signature), and the images were also rendered and checked by eye. That caught `date - timedelta(hours=12)` doing nothing (a date has no hours), now fixed with `datetime.combine`. Arabic labels can't render in matplotlib yet (IDEAS.md, Phase 3).
 - **Weekly report (2026-12-14):** `analysis/reports.build_weekly_report(username, week=None, now=None)` returns data (`WeeklyReport` → `CategorySummary` → `FieldSummary`, all frozen), not sentences. The English text is written in the UI (step 8), the Arabic one in the web app (Phase 3), and the same summed-up numbers go to Claude in Phase 4. By default it covers the last complete week (Sun–Sat) and compares it with the week before. Any date picks its whole week. The main number depends on the field type: number = total (plus `per_day` = total / days with a value), scale = average, yes/no = share of yes (0–1). Text fields are left out. Missing data is None, never 0. A % change needs both weeks. Streaks count up to today. Only active categories are included, in the user's order, and empty ones are shown too (0 days logged). `days_logged` counts distinct days, text-only entries included. Values are plain Python floats.
 - **Library (2026-12-14):** `data/users/<name>/resources.csv` with `config.RESOURCE_COLUMNS`. Only the title is required. The URL is optional, but if given it must be http(s) with a host. Refused: any other scheme (javascript:, data:, file:, ...), any space or control character inside the URL (browsers drop tabs and new lines, so `java\tscript:` would still run), links that `urlsplit` can't parse, and links over 500 characters. The rating is optional (None = not rated yet, saved as an empty cell) and parsed with the same rules as a scale field. `rate_resource` exists because a resource is often rated after it is tried. Delete is a real delete, like entries. The category must exist and be active. Resources of archived categories are hidden unless `include_archived=True`, and they come back on restore. The list is ordered by `algorithms.ranking.rank`. Text is stored as typed: escaping happens on output (CSV at export now, `html.escape` in Phase 3). The export ZIP now includes `resources.csv` (neutralized), so "export all my data" stays true. Account deletion removes it with the user folder.
 - **Ranking (2026-12-14):** `rank` works on any object with `title` and `rating` (a `typing.Protocol` with read-only properties), so `algorithms/` does not import `core/resources.py`. Sort key `(unrated, -rating, title.casefold())`: highest rating first, ties A to Z ignoring case, unrated (`rating = None`) last. No `reverse=True`, because it would flip the titles too. `rank` returns a new list, has no category filter and no limit (`[:3]` is enough). Rating is optional, because a resource is often added before it is tried, so step 5 allows None. The Bayesian average waits for Phase 3 (IDEAS.md).

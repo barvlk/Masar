@@ -3,7 +3,7 @@
 هذي الخريطة توريك **وين كل ملف**، **وش وظيفته**، و**وش حالته**.
 تتحدّث بعد كل خطوة نخلصها.
 
-> 📊 **الإنجاز الحالي: 45%** · ✅ المرحلة 1 خلصت · 🚀 المرحلة 2: 6 من 8 · الجاي: `charts.py`
+> 📊 **الإنجاز الحالي: 47.5%** · ✅ المرحلة 1 خلصت · 🚀 المرحلة 2: 7 من 8 · الجاي: التقارير والمكتبة في الواجهة
 
 ---
 
@@ -71,7 +71,7 @@ personal-tracker/
 │   │
 │   ├── analysis/ .............. 📊 التقارير والرسومات
 │   │   ├── reports.py ......... ✅ التقرير الأسبوعي: بيانات (WeeklyReport) مو نص، تخدم التيرمنال والويب و Claude
-│   │   └── charts.py .......... ⏳ الرسومات (الخطوة الجاية)
+│   │   └── charts.py .......... ✅ الرسومات: تطوّر حقل (خط) وتوزيع الوقت (أعمدة)، ترجع Figure مو ملف
 │   │
 │   ├── ai/ .................... 🤖 الذكاء الاصطناعي
 │   │   └── weekly_summary.py .. ⬜ مراجعة أسبوعية من Claude (المرحلة 4)
@@ -96,7 +96,8 @@ personal-tracker/
 │   │   ├── test_correlation.py  ✅ 🧪
 │   │   └── test_ranking.py .... ✅ 🧪
 │   ├── analysis/
-│   │   └── test_reports.py .... ✅ 🧪
+│   │   ├── test_reports.py .... ✅ 🧪
+│   │   └── test_charts.py ..... ✅ 🧪
 │   ├── core/
 │   │   ├── test_templates.py .. ✅ 🧪
 │   │   ├── test_validation.py . ✅ 🧪
@@ -212,4 +213,5 @@ personal-tracker/
 | `algorithms/correlation.py` | `tests/algorithms/test_correlation.py` | 26 |
 | `algorithms/ranking.py` | `tests/algorithms/test_ranking.py` | 12 |
 | `analysis/reports.py` | `tests/analysis/test_reports.py` | 22 |
-| **المجموع** | | **525** |
+| `analysis/charts.py` | `tests/analysis/test_charts.py` | 32 |
+| **المجموع** | | **557** |
