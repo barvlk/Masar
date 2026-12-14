@@ -1,0 +1,824 @@
+/*
+ * components.css: how each piece of the interface looks (layout, cards, buttons, forms...).
+ *
+ * Rule: no raw colors, sizes or speeds here. Everything comes from theme.css
+ * through var(--...). tests/ui/web/test_theme.py checks that no "#RRGGBB" sneaks in.
+ *
+ * RTL: we use "logical" properties (inline-start / inline-end) instead of left/right.
+ * In Arabic, inline-start is the right side, so the layout mirrors by itself.
+ */
+
+/* ---------- Base ---------- */
+*,
+*::before,
+*::after {
+  box-sizing: border-box; /* width includes padding and border: easier math */
+}
+
+html {
+  font-size: calc(100% * var(--font-scale)); /* the "font size" setting scales every rem */
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  font-family: var(--font-family);
+  font-size: var(--text-base);
+  line-height: var(--line-height);
+  color: var(--text);
+  background: var(--bg); /* shows while the picture loads */
+  -webkit-font-smoothing: antialiased;
+}
+
+h1,
+h2,
+h3 {
+  margin: 0;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+p {
+  margin: 0;
+}
+
+/* Visible focus for keyboard users, only when using the keyboard (not on click). */
+:focus-visible {
+  outline: 2px solid var(--accent-text);
+  outline-offset: 2px;
+}
+
+.muted {
+  color: var(--text-muted);
+}
+
+/* ---------- Background picture + overlay ---------- */
+.backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: -1; /* behind everything */
+  overflow: hidden;
+}
+
+.backdrop__image {
+  position: absolute;
+  inset: calc(var(--bg-blur) * -2); /* bigger than the screen, so the blur has no faded edges */
+  background: var(--bg-image) center / cover no-repeat;
+  filter: blur(var(--bg-blur));
+  transition: filter var(--motion-normal) var(--ease);
+}
+
+/* The overlay: the page color on top of the picture, partly see-through.
+   It calms the picture down and keeps text readable on any photo. */
+.backdrop::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--bg);
+  opacity: var(--overlay-opacity);
+  transition: opacity var(--motion-normal) var(--ease);
+}
+
+/* ---------- Layout: sidebar + content ---------- */
+.layout {
+  display: grid;
+  grid-template-columns: var(--sidebar-width) 1fr;
+  min-height: 100vh;
+}
+
+.sidebar {
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-5) var(--space-4);
+  background: var(--surface);
+  border-inline-end: 1px solid var(--border);
+}
+
+.sidebar__brand {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3) var(--space-5);
+  font-size: var(--text-lg);
+  font-weight: 600;
+}
+
+.nav {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.nav__link {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  color: var(--text-muted);
+  text-decoration: none;
+  transition:
+    background-color var(--motion-fast) var(--ease),
+    color var(--motion-fast) var(--ease);
+}
+
+.nav__link:hover {
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+.nav__link[aria-current="page"] {
+  background: var(--accent-soft);
+  color: var(--text);
+}
+
+/* Only the selected item's icon takes the accent: one warm spot, nothing more. */
+.nav__link[aria-current="page"] .icon {
+  color: var(--accent-text);
+}
+
+.clock {
+  margin-top: auto; /* pushes the clock to the bottom of the sidebar */
+  padding: var(--space-4) var(--space-3) 0;
+  border-top: 1px solid var(--border);
+  text-align: center;
+}
+
+.clock__time {
+  font-size: var(--text-xl);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums; /* digits keep the same width: the clock doesn't jiggle */
+}
+
+.clock__date {
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+}
+
+.content {
+  width: 100%;
+  max-width: var(--content-width);
+  margin-inline: auto;
+  padding: var(--space-6) var(--space-5) var(--space-7);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+}
+
+/* ---------- Icons ---------- */
+.icon {
+  width: var(--icon-size);
+  height: var(--icon-size);
+  flex-shrink: 0;
+  stroke-width: var(--icon-stroke); /* CSS beats the SVG's own stroke-width="2" */
+  color: inherit; /* Lucide draws with currentColor, so the icon follows the text color */
+}
+
+/* ---------- Cards ---------- */
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: var(--space-5);
+  box-shadow: var(--shadow);
+}
+
+.card__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-bottom: var(--space-3);
+}
+
+.card__title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-lg);
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
+  gap: var(--space-4);
+}
+
+.page-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between; /* in RTL: title on the right, the button on the left */
+  gap: var(--space-4);
+}
+
+.page-header__title {
+  font-size: var(--text-xl);
+}
+
+.btn--small {
+  min-height: 2.25rem;
+  padding: var(--space-1) var(--space-4);
+  font-size: var(--text-sm);
+}
+
+.section-title {
+  font-size: var(--text-lg);
+  margin-bottom: var(--space-3);
+}
+
+/* The hero: today's quote. It sits on the picture itself, with its own darker overlay. */
+.hero {
+  position: relative;
+  min-height: 13rem;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: var(--space-3);
+  padding: var(--space-6);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+  isolation: isolate; /* keeps the hero's layers (::before) inside the hero */
+  border: 1px solid var(--border);
+  background: var(--surface);
+}
+
+/* The picture fills the top of the card and fades out toward the bottom, where
+   the quote is. So the text always sits on the plain card color: readable on any photo. */
+.hero::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--bg-image) center / cover;
+  mask-image: linear-gradient(to top, transparent 25%, black);
+  opacity: 0.6;
+}
+
+.hero__quote {
+  font-size: var(--text-quote);
+  font-weight: 500;
+  line-height: 1.6;
+}
+
+.hero__author {
+  color: var(--text-muted);
+}
+
+.stat {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+.stat strong {
+  color: var(--text);
+  font-size: var(--text-base);
+}
+
+/* ---------- Signature element: "خط الأسبوع" ---------- */
+.week-path__drawing {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible; /* the bigger "today" dot may poke out of the box a little */
+}
+
+/* Day names under the drawing: 7 equal columns, in the same RTL order as the SVG. */
+.week-labels {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  margin-top: var(--space-2);
+  text-align: center;
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+}
+
+.week-labels .is-today {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.sig-line {
+  stroke: var(--border);
+  stroke-width: 3;
+  stroke-linecap: round;
+}
+
+.sig-line--done {
+  stroke: var(--accent-text);
+}
+
+.sig-dot {
+  fill: var(--surface);
+  stroke: var(--border);
+  stroke-width: 3;
+}
+
+.sig-dot--done {
+  fill: var(--accent-text);
+  stroke: var(--accent-text);
+}
+
+.sig-dot--missed {
+  stroke: var(--text-muted);
+}
+
+.sig-dot--future {
+  stroke-dasharray: 3 4;
+}
+
+.sig-dot--today {
+  stroke: var(--accent-text);
+  stroke-width: 4;
+}
+
+/* ---------- Category card ---------- */
+.category-card .card__header {
+  margin-bottom: var(--space-2);
+}
+
+.category-card__summary {
+  font-weight: 500;
+}
+
+/* ---------- Buttons ---------- */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-height: 2.75rem; /* 44px: easy to tap on a phone */
+  padding: var(--space-2) var(--space-5);
+  border: 1px solid transparent;
+  border-radius: var(--radius-pill);
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+  text-decoration: none;
+  transition:
+    background-color var(--motion-fast) var(--ease),
+    border-color var(--motion-fast) var(--ease),
+    color var(--motion-fast) var(--ease),
+    transform var(--motion-fast) var(--ease);
+}
+
+/* The "press" feeling: the button shrinks a little while held down. */
+.btn:active {
+  transform: scale(var(--press-scale));
+}
+
+.btn--primary {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.btn--primary:hover {
+  filter: brightness(1.06);
+}
+
+.btn--secondary {
+  background: var(--surface-2);
+  border-color: var(--border);
+  color: var(--text);
+}
+
+.btn--secondary:hover {
+  border-color: var(--text-muted);
+}
+
+.btn--ghost {
+  background: transparent;
+  color: var(--text-muted);
+}
+
+.btn--ghost:hover {
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+.btn--icon {
+  width: 2.75rem;
+  padding: 0;
+}
+
+.btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+  transform: none;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.row--between {
+  justify-content: space-between;
+}
+
+.note {
+  margin-top: var(--space-4);
+}
+
+/* ---------- Forms ---------- */
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.field__label {
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+}
+
+.input {
+  width: 100%;
+  min-height: 2.75rem;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  color: var(--text);
+  font: inherit;
+  transition: border-color var(--motion-fast) var(--ease);
+}
+
+.input:hover {
+  border-color: var(--text-muted);
+}
+
+.input:focus-visible {
+  outline: none;
+  border-color: var(--accent-text);
+}
+
+.field--wide {
+  grid-column: 1 / -1; /* takes the whole row of the form grid */
+}
+
+textarea.input {
+  min-height: 6rem;
+  resize: vertical;
+}
+
+.form-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr));
+  gap: var(--space-4);
+}
+
+/* A row of choices that look like one control (scale 1-5, yes/no, light/dark).
+   Real radio buttons underneath, so keyboards and screen readers just work. */
+.segmented {
+  display: inline-flex;
+  padding: var(--space-1);
+  gap: var(--space-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--surface-2);
+}
+
+.segmented input {
+  position: absolute;
+  opacity: 0; /* hidden but still focusable and clickable through its label */
+  pointer-events: none;
+}
+
+.segmented label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 2.5rem;
+  min-height: 2.25rem;
+  justify-content: center;
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-pill);
+  color: var(--text-muted);
+  cursor: pointer;
+  transition:
+    background-color var(--motion-fast) var(--ease),
+    color var(--motion-fast) var(--ease),
+    transform var(--motion-fast) var(--ease);
+}
+
+.segmented label:active {
+  transform: scale(var(--press-scale));
+}
+
+.segmented input:checked + label {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.segmented input:focus-visible + label {
+  outline: 2px solid var(--accent-text);
+  outline-offset: 2px;
+}
+
+/* Range slider (overlay, blur, font size). accent-color paints the native control. */
+.slider {
+  width: 100%;
+  accent-color: var(--accent-text);
+}
+
+.slider-value {
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+
+/* ---------- Quick-log window (a <dialog>) ----------
+ * A centered window on a computer, a "bottom sheet" sliding up on a phone. */
+.sheet {
+  width: min(28rem, calc(100% - 2 * var(--space-4)));
+  padding: var(--space-5);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--shadow);
+}
+
+.sheet[open] {
+  animation: sheet-in var(--motion-normal) var(--ease);
+}
+
+/* ::backdrop is the layer the browser puts behind a modal dialog. */
+.sheet::backdrop {
+  background: var(--bg);
+  opacity: 0.7;
+}
+
+@keyframes sheet-up {
+  from {
+    transform: translateY(100%);
+  }
+}
+
+@keyframes sheet-in {
+  from {
+    opacity: 0;
+    transform: translateY(1rem) scale(0.98);
+  }
+}
+
+.quick-log {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.quick-log__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.quick-log__main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  border: none;
+}
+
+/* The "رقم آخر" box only appears once that button is chosen.
+   :has() = "a .quick-log__main that contains a checked 'other' radio". */
+.quick-log__other {
+  display: none;
+}
+
+.quick-log__main:has(input[value="other"]:checked) .quick-log__other {
+  display: block;
+  animation: toast-in var(--motion-normal) var(--ease);
+}
+
+.quick-log__save {
+  width: 100%;
+}
+
+.form-error {
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  color: var(--danger);
+}
+
+/* Preset buttons (15, 30, 45...): big, easy to tap, wrapping onto a new line when needed. */
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.chips input {
+  position: absolute;
+  opacity: 0; /* the real radio is hidden; its label is the button */
+  pointer-events: none;
+}
+
+.chips label {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 3.5rem;
+  min-height: 2.75rem;
+  padding: 0 var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--surface-2);
+  color: var(--text);
+  cursor: pointer;
+  transition:
+    background-color var(--motion-fast) var(--ease),
+    border-color var(--motion-fast) var(--ease),
+    transform var(--motion-fast) var(--ease);
+}
+
+.chips label:hover {
+  border-color: var(--text-muted);
+}
+
+.chips label:active {
+  transform: scale(var(--press-scale));
+}
+
+.chips input:checked + label {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent);
+}
+
+.chips input:focus-visible + label {
+  outline: 2px solid var(--accent-text);
+  outline-offset: 2px;
+}
+
+/* "تفاصيل أكثر": closed by default, the body slides in when opened. */
+.more__toggle {
+  cursor: pointer;
+  color: var(--text-muted);
+  transition: color var(--motion-fast) var(--ease);
+}
+
+.more__toggle:hover {
+  color: var(--text);
+}
+
+.more__body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding-top: var(--space-4);
+}
+
+.more[open] .more__body {
+  animation: toast-in var(--motion-normal) var(--ease);
+}
+
+/* ---------- Toast ---------- */
+.toasts {
+  position: fixed;
+  inset-block-end: var(--space-5);
+  inset-inline-start: 50%;
+  translate: 50% 0; /* centered in RTL: start is the right edge, so we move right by half */
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  pointer-events: none;
+}
+
+.toast {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-5);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--shadow);
+  /* comes in, stays about 2.5 seconds, then fades out; the JS removes it at the end */
+  animation:
+    toast-in var(--motion-normal) var(--ease),
+    toast-out var(--motion-normal) var(--ease) 2.5s forwards;
+}
+
+.toast .icon {
+  color: var(--success);
+}
+
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(0.75rem);
+  }
+}
+
+@keyframes toast-out {
+  to {
+    opacity: 0;
+    transform: translateY(0.75rem);
+  }
+}
+
+/* HTMX adds this class while a request is running. A soft fade shows "working". */
+.htmx-request {
+  opacity: 0.6;
+  transition: opacity var(--motion-fast) var(--ease);
+}
+
+/* New content swapped in by HTMX fades in instead of popping. */
+.swap-in {
+  animation: toast-in var(--motion-normal) var(--ease);
+}
+
+/* With "reduce motion", animations jump straight to their end instead of moving.
+   The delay is kept on purpose: the toast still waits 2.5 s, then disappears at once. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0ms !important;
+  }
+}
+
+/* ---------- Phone: the sidebar becomes a bar at the bottom ---------- */
+@media (max-width: 760px) {
+  .layout {
+    grid-template-columns: 1fr;
+  }
+
+  .sidebar {
+    position: fixed;
+    inset-block-end: 0;
+    inset-inline: 0;
+    top: auto;
+    z-index: 5;
+    height: auto;
+    flex-direction: row;
+    padding: var(--space-1) var(--space-2);
+    border-inline-end: none;
+    border-top: 1px solid var(--border);
+  }
+
+  .sidebar__brand,
+  .clock {
+    display: none;
+  }
+
+  .nav {
+    flex-direction: row;
+    justify-content: space-around;
+    width: 100%;
+  }
+
+  .nav__link {
+    flex-direction: column;
+    gap: 0;
+    padding: var(--space-1) var(--space-2);
+    font-size: 0.75rem;
+  }
+
+  .content {
+    padding: var(--space-5) var(--space-4) calc(var(--space-7) * 2); /* room above the bottom bar */
+  }
+
+  .hero {
+    padding: var(--space-5);
+  }
+
+  .hero__quote {
+    font-size: var(--text-lg);
+  }
+
+  .toasts {
+    inset-block-end: calc(var(--space-7) + var(--space-5));
+  }
+
+  /* On a phone the window becomes a bottom sheet: full width, stuck to the bottom. */
+  .sheet {
+    width: 100%;
+    max-width: 100%;
+    margin: auto 0 0;
+    border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+    padding-bottom: var(--space-6);
+  }
+
+  .sheet[open] {
+    animation-name: sheet-up;
+  }
+}

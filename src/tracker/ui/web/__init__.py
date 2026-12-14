@@ -1,1 +1,1 @@
-"""The Streamlit web interface (Phase 3)."""
+"""The web interface (Phase 3): FastAPI + Jinja2 + HTMX."""

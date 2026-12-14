@@ -1,0 +1,163 @@
+/*
+ * theme.css: every design token of Masar in one place.
+ *
+ * A "token" is a named value (a color, a size, a speed). Components never
+ * write a raw color like #131B28: they use var(--bg). So changing the theme,
+ * or letting a user pick an accent, means changing variables here only.
+ *
+ * Colors: the dark theme is the default (:root). The light theme overrides
+ * the same names under [data-theme="light"]. tests/ui/web/test_theme.py reads
+ * this file and checks every text/background pair against WCAG AA (4.5:1).
+ */
+
+/* ---------- Font: IBM Plex Sans Arabic (SIL Open Font License, see fonts/OFL.txt) ----------
+ * Two files per weight: the Arabic letters and the Latin ones (digits, English).
+ * unicode-range lets the browser download only the file a page actually needs. */
+@font-face {
+  font-family: "IBM Plex Sans Arabic";
+  font-weight: 400;
+  font-display: swap; /* show text in a fallback font at once, swap when loaded */
+  src: url("../fonts/ibm-plex-sans-arabic-arabic-400.woff2") format("woff2");
+  unicode-range: U+0600-06FF, U+0750-077F, U+0870-088E, U+0890-0891, U+0898-08E1, U+08E3-08FF,
+    U+200C-200E, U+2010-2011, U+204F, U+2E41, U+FB50-FDFF, U+FE70-FE74, U+FE76-FEFC;
+}
+@font-face {
+  font-family: "IBM Plex Sans Arabic";
+  font-weight: 500;
+  font-display: swap;
+  src: url("../fonts/ibm-plex-sans-arabic-arabic-500.woff2") format("woff2");
+  unicode-range: U+0600-06FF, U+0750-077F, U+0870-088E, U+0890-0891, U+0898-08E1, U+08E3-08FF,
+    U+200C-200E, U+2010-2011, U+204F, U+2E41, U+FB50-FDFF, U+FE70-FE74, U+FE76-FEFC;
+}
+@font-face {
+  font-family: "IBM Plex Sans Arabic";
+  font-weight: 600;
+  font-display: swap;
+  src: url("../fonts/ibm-plex-sans-arabic-arabic-600.woff2") format("woff2");
+  unicode-range: U+0600-06FF, U+0750-077F, U+0870-088E, U+0890-0891, U+0898-08E1, U+08E3-08FF,
+    U+200C-200E, U+2010-2011, U+204F, U+2E41, U+FB50-FDFF, U+FE70-FE74, U+FE76-FEFC;
+}
+@font-face {
+  font-family: "IBM Plex Sans Arabic";
+  font-weight: 400;
+  font-display: swap;
+  src: url("../fonts/ibm-plex-sans-arabic-latin-400.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304,
+    U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "IBM Plex Sans Arabic";
+  font-weight: 500;
+  font-display: swap;
+  src: url("../fonts/ibm-plex-sans-arabic-latin-500.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304,
+    U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "IBM Plex Sans Arabic";
+  font-weight: 600;
+  font-display: swap;
+  src: url("../fonts/ibm-plex-sans-arabic-latin-600.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304,
+    U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+/* ---------- Tokens that are the same in both themes ---------- */
+:root {
+  /* Type. --font-scale is changed by the "font size" setting: everything is in rem,
+     so one number grows or shrinks the whole page. 1 = 16px body text. */
+  --font-family: "IBM Plex Sans Arabic", "Segoe UI", Tahoma, sans-serif;
+  --font-scale: 1;
+  --text-sm: 0.875rem;
+  --text-base: 1rem;
+  --text-lg: 1.25rem;
+  --text-xl: 1.625rem;
+  --text-quote: 1.875rem;
+  --line-height: 1.75; /* Arabic letters have tall shapes and dots: give lines room */
+
+  /* Spacing scale: multiples of 4px, so gaps always line up. */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.5rem;
+  --space-6: 2rem;
+  --space-7: 3rem;
+
+  /* Shapes */
+  --radius-sm: 10px;
+  --radius-md: 16px;
+  --radius-lg: 22px;
+  --radius-pill: 999px;
+  --sidebar-width: 15rem;
+  --content-width: 52rem;
+
+  /* Motion: every transition uses one of these two speeds (150-250ms). */
+  --motion-fast: 150ms;
+  --motion-normal: 220ms;
+  --ease: cubic-bezier(0.2, 0, 0, 1); /* starts quick, settles softly */
+  --press-scale: 0.97; /* how much a button shrinks while pressed */
+
+  /* Background picture. The overlay and blur sliders in Settings change these. */
+  --overlay-opacity: 0.72;
+  --bg-blur: 6px;
+
+  /* Icons: Lucide's default stroke is 2. 1.5 looks lighter and calmer. */
+  --icon-size: 1.25rem;
+  --icon-stroke: 1.5;
+}
+
+/* ---------- Dark theme (default) ---------- */
+:root,
+:root[data-theme="dark"] {
+  color-scheme: dark; /* native controls (scrollbars, date pickers) go dark too */
+  --bg: #131B28; /* deep navy, not black: softer on the eyes */
+  --surface: #1B2433; /* cards */
+  --surface-2: #232E40; /* inputs and hovered items, one step lighter */
+  --border: #2E3A4F;
+  --text: #E6EAF0; /* off-white, not pure white */
+  --text-muted: #A4AEBD;
+  --accent: #E8B89A; /* warm peach: buttons and the selected item */
+  --on-accent: #131B28; /* text on an accent button */
+  --accent-text: #E8B89A; /* accent used AS text or icon color on a surface */
+  --accent-soft: #3A3433; /* faint peach tint behind the selected nav item */
+  --danger: #E9A193;
+  --success: #A3C9A8;
+  --shadow: 0 8px 24px rgb(0 0 0 / 0.25);
+  /* Placeholder background until real photos arrive (step D7). */
+  --bg-image: radial-gradient(circle at 20% 20%, #2B3A55 0, transparent 45%),
+    radial-gradient(circle at 80% 70%, #4A3A3A 0, transparent 40%),
+    linear-gradient(160deg, #1A2436, #10161F);
+}
+
+/* ---------- Light theme ---------- */
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: #F4EEE4; /* warm light beige, not pure white */
+  --surface: #FBF8F3;
+  --surface-2: #EDE5D8;
+  --border: #DDD2C1;
+  --text: #1C2738; /* dark navy, not black */
+  --text-muted: #5B6576;
+  --accent: #E2A988; /* button fill only: too light to be text on beige */
+  --on-accent: #1C2738;
+  --accent-text: #94512F; /* the darker peach for text and selected icons */
+  --accent-soft: #F3DFD2;
+  --danger: #A8473A;
+  --success: #3E7048;
+  --shadow: 0 8px 24px rgb(60 45 30 / 0.1);
+  --bg-image: radial-gradient(circle at 20% 20%, #E9D9C4 0, transparent 45%),
+    radial-gradient(circle at 80% 70%, #D9E0E6 0, transparent 40%),
+    linear-gradient(160deg, #F6EFE5, #EDE3D4);
+}
+
+/* ---------- Reduce motion ----------
+ * People who get dizzy from animation can turn it off in their system settings.
+ * Setting the speeds to 0 here switches off every transition in the app at once. */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --motion-fast: 0ms;
+    --motion-normal: 0ms;
+    --press-scale: 1;
+  }
+}
