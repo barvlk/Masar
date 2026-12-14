@@ -3,7 +3,7 @@
 هذي الخريطة توريك **وين كل ملف**، **وش وظيفته**، و**وش حالته**.
 تتحدّث بعد كل خطوة نخلصها.
 
-> 📊 **الإنجاز الحالي: 30%** · ✅ المرحلة 1 خلصت · الجاي: المرحلة 2 (بعد ما تقول "انتقل للمرحلة 2")
+> 📊 **الإنجاز الحالي: 32.5%** · ✅ المرحلة 1 خلصت · 🚀 المرحلة 2: 1 من 8 · الجاي: `stats.py`
 
 ---
 
@@ -31,7 +31,7 @@ personal-tracker/
 ├── 📝 PROJECT_MAP.md .......... ✅ هذا الملف: خريطة المشروع
 ├── 📝 README.md ............... ✅ تعريف المشروع لزوار GitHub
 ├── 📝 IDEAS.md ................ ✅ أفكار مؤجلة (عشان ما تشتتنا)
-├── requirements.txt ........... ✅ المكتبات: bcrypt, pytest, ruff, tzdata
+├── requirements.txt ........... ✅ المكتبات: bcrypt, pytest, ruff, tzdata, pandas, matplotlib
 ├── pyproject.toml ............. ✅ إعدادات pytest و ruff + تثبيت الحزمة وأمر masar
 ├── .gitignore ................. ✅ قائمة الأشياء اللي ما ترتفع
 ├── .env.example ............... ✅ مثال لملف الأسرار (بدون أسرار حقيقية)
@@ -63,8 +63,8 @@ personal-tracker/
 │   │   └── database.py ........ ⬜ قاعدة البيانات (المرحلة 3)
 │   │
 │   ├── algorithms/ ............ 🧠 الخوارزميات
-│   │   ├── streaks.py ......... ⬜ عداد الأيام المتتالية — أنت تكتبه! (المرحلة 2)
-│   │   ├── stats.py ........... ⬜ التجميع الأسبوعي (المرحلة 2)
+│   │   ├── streaks.py ......... ✅ عداد الأيام المتتالية: السلسلة الحالية وأطول سلسلة
+│   │   ├── stats.py ........... ⏳ التجميع الأسبوعي (الخطوة الجاية)
 │   │   ├── correlation.py ..... ⬜ العلاقة بين الأقسام (المرحلة 2)
 │   │   ├── ranking.py ......... ⬜ ترتيب المصادر (المرحلة 2)
 │   │   └── prediction.py ...... ⬜ توقع التقدم (المرحلة 4)
@@ -90,6 +90,8 @@ personal-tracker/
 │   │   ├── test_passwords.py .. ✅ 🧪
 │   │   ├── test_recovery.py ... ✅ 🧪
 │   │   └── test_accounts.py ... ✅ 🧪
+│   ├── algorithms/
+│   │   └── test_streaks.py .... ✅ 🧪
 │   ├── core/
 │   │   ├── test_templates.py .. ✅ 🧪
 │   │   ├── test_validation.py . ✅ 🧪
@@ -197,4 +199,5 @@ personal-tracker/
 | `core/export.py` | `tests/core/test_export.py` | 22 |
 | `storage/file_storage.py` | `tests/storage/test_file_storage.py` | 48 |
 | `ui/cli.py` + `main.py` | `tests/ui/test_cli.py` | 16 |
-| **المجموع** | | **348** |
+| `algorithms/streaks.py` | `tests/algorithms/test_streaks.py` | 21 |
+| **المجموع** | | **369** |

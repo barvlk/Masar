@@ -3,7 +3,7 @@ name = "masar"
 version = "0.1.0"
 description = "A flexible personal tracker for daily life: study, gym, sleep, and anything you define."
 requires-python = ">=3.11"
-dependencies = ["bcrypt>=4.2", "tzdata>=2024.1"]
+dependencies = ["bcrypt>=4.2", "tzdata>=2024.1", "pandas>=2.2", "matplotlib>=3.9"]
 
 # `pip install -e .` creates a `masar` command that runs tracker.main:main().
 [project.scripts]

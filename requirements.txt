@@ -1,4 +1,4 @@
-# Phase 1 dependencies only. More libraries are added in later phases.
+# Phase 1 and Phase 2 dependencies. More libraries are added in later phases.
 
 # Password hashing (salted, slow on purpose). Never write our own crypto.
 bcrypt>=4.2
@@ -11,3 +11,10 @@ ruff>=0.8
 
 # Time zone database. Windows has none built in, so zoneinfo can't find "Asia/Riyadh" without it.
 tzdata>=2024.1
+
+# ---- Phase 2 ----
+# Tables in memory: weekly totals (groupby), wide tables (pivot), correlation.
+pandas>=2.2
+
+# Charts: a field over time, and how time is split between categories.
+matplotlib>=3.9
