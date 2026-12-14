@@ -3,7 +3,7 @@
 هذي الخريطة توريك **وين كل ملف**، **وش وظيفته**، و**وش حالته**.
 تتحدّث بعد كل خطوة نخلصها.
 
-> 📊 **الإنجاز الحالي: 47.5%** · ✅ المرحلة 1 خلصت · 🚀 المرحلة 2: 7 من 8 · الجاي: التقارير والمكتبة في الواجهة
+> 📊 **الإنجاز الحالي: 47.5%** · ✅ المرحلة 1 خلصت · 🚀 المرحلة 2: 7 من 8 (8a ✅) · الجاي: 8b قائمة التقارير
 
 ---
 
@@ -77,7 +77,13 @@ personal-tracker/
 │   │   └── weekly_summary.py .. ⬜ مراجعة أسبوعية من Claude (المرحلة 4)
 │   │
 │   └── ui/ .................... 🖥️ الواجهات
-│       ├── cli.py ............. ✅ واجهة التيرمنال: القوائم بس، بدون منطق
+│       ├── cli.py ............. ✅ البداية + قائمة البداية + القائمة الرئيسية (توزّع على الشاشات)
+│       ├── prompts.py ......... ✅ أدوات مشتركة: choose, ask_yes_no, ask_new_password
+│       ├── entries_menu.py .... ✅ شاشات التسجيل وآخر التسجيلات
+│       ├── categories_menu.py . ✅ شاشات إدارة الأقسام
+│       ├── account_menu.py .... ✅ شاشات الحساب
+│       ├── reports_menu.py .... ⏳ التقارير والرسومات والارتباط (8b)
+│       ├── library_menu.py .... ⬜ المكتبة (8c)
 │       ├── texts.py ........... ✅ كل نصوص الواجهة في مكان واحد (للترجمة)
 │       ├── console.py ......... ✅ قناة الكلام مع المستخدم (ask / ask_secret / show)
 │       └── web/ ............... ⬜ واجهة Streamlit (المرحلة 3)
@@ -207,7 +213,7 @@ personal-tracker/
 | `core/export.py` | `tests/core/test_export.py` | 23 |
 | `core/resources.py` | `tests/core/test_resources.py` | 62 |
 | `storage/file_storage.py` | `tests/storage/test_file_storage.py` | 48 |
-| `ui/cli.py` + `main.py` | `tests/ui/test_cli.py` | 16 |
+| `ui/` (كل الشاشات) + `main.py` | `tests/ui/test_cli.py` | 16 |
 | `algorithms/streaks.py` | `tests/algorithms/test_streaks.py` | 21 |
 | `algorithms/stats.py` | `tests/algorithms/test_stats.py` | 31 |
 | `algorithms/correlation.py` | `tests/algorithms/test_correlation.py` | 26 |
