@@ -56,6 +56,10 @@ RECOVERY_CODE_LENGTH: Final[int] = 8
 # Used to decide what "today" means for streaks and daily entries.
 DEFAULT_TIMEZONE: Final[str] = "Asia/Riyadh"
 
+# First day of the week for weekly stats and reports, using Python's numbering
+# (date.weekday(): Monday = 0 ... Sunday = 6). Sunday is the first day of the week in Saudi Arabia.
+WEEK_START: Final[int] = 6
+
 # The field types a category can have.
 FIELD_TYPES: Final[tuple[str, ...]] = ("number", "text", "yes/no", "scale")
 SCALE_MIN: Final[int] = 1

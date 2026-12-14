@@ -28,3 +28,8 @@ def test_username_limits_are_ordered() -> None:
 def test_scale_range_is_one_to_five() -> None:
     """Scale fields go from 1 to 5, as described in CLAUDE.md."""
     assert (config.SCALE_MIN, config.SCALE_MAX) == (1, 5)
+
+
+def test_week_start_is_a_valid_weekday() -> None:
+    """WEEK_START uses date.weekday() numbers, so it must be 0 (Monday) to 6 (Sunday)."""
+    assert 0 <= config.WEEK_START <= 6

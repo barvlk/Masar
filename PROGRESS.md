@@ -2,15 +2,15 @@
 
 ## Current status
 - **Phase:** 2 (analysis, algorithms, library). Started 2026-12-14 after "انتقل للمرحلة 2". Phase 1 finished and pushed (89b4ca6).
-- **Next step:** Phase 2, Part A, step 2: `algorithms/stats.py` (weekly groupby, pivot, % change). Explain first, then wait for approval.
-- **Overall progress:** 32.5% (Phase 0 + Phase 1 complete, Phase 2: 1 of 8 steps) (see "How progress % is counted" below).
+- **Next step:** Phase 2, Part A, step 3: `algorithms/correlation.py` (what r means, correlation is not causation, how many days are needed). Explain first, then wait for approval.
+- **Overall progress:** 35% (Phase 0 + Phase 1 complete, Phase 2: 2 of 8 steps) (see "How progress % is counted" below).
 
 ## Phase 2: in progress
 | Step | Status |
 |---|---|
 | A1. `algorithms/streaks.py` + `tests/algorithms/test_streaks.py`, pandas + matplotlib added | ✅ 369/369 tests pass, ruff clean |
-| A2. `algorithms/stats.py` | ⏳ next |
-| A3. `algorithms/correlation.py` | ⬜ |
+| A2. `algorithms/stats.py` + `tests/algorithms/test_stats.py` + `config.WEEK_START` | ✅ 404/404 tests pass, ruff clean |
+| A3. `algorithms/correlation.py` | ⏳ next |
 | A4. `algorithms/ranking.py` | ⬜ |
 | B5. `core/resources.py` | ⬜ |
 | C6. `analysis/reports.py` | ⬜ |
@@ -72,6 +72,7 @@ Report the % to the user after every finished step.
 | First commit + push | ✅ `7b3d309 chore: initial project setup for Masar` pushed to `origin/main` (2026-12-14) |
 
 ## Design decisions
+- **Weekly stats (2026-12-14):** `stats.py` takes plain `(date, category, field, value)` tuples, not `Entry`, so `algorithms/` never depends on `core/`. number and scale are kept. yes/no becomes 1/0, so the weekly average is the success rate, and `bool` is checked before `int` because `True` is an int in Python. text is dropped. Weeks start on Sunday (`config.WEEK_START = 6`) and are named by that day. In the wide daily table, a day without a value is NaN, not 0 ("not logged" is not "zero"), and values on the same day are added up. `percent_change` returns None when the old value is 0. In `compare_weeks`, a field missing from a week counts as a total of 0, and `change_pct` is forced to float64 so it is always NaN, never sometimes None. The reports step chooses which week to compare. Empty data returns empty tables with the right columns, never a crash.
 - **Streaks (2026-12-14):** any entry in a category makes the day count, even `goal_met = no`, because a streak measures the logging habit. Grace day: no entry today but one yesterday keeps the streak alive. Dates after today are ignored. The functions are pure (dates in, number out), and the reports step feeds them dates. `today` is passed in, from `entries.today(username)`. Plain loops, no pandas.
 - **Phase 2: Claude writes the code, including `streaks.py` (2026-12-14).** CLAUDE.md says the user writes the simple algorithms himself. The user chose to supervise and learn from the explanations instead, as in Phase 1. Each algorithm is still explained step by step before it is written, and line by line after.
 - **Working arrangement (2026-12-14):** The user supervises and Claude runs the commands. Claude still stops after each goal/phase. Git commit/push stays with the user unless they say otherwise.

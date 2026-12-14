@@ -3,7 +3,7 @@
 هذي الخريطة توريك **وين كل ملف**، **وش وظيفته**، و**وش حالته**.
 تتحدّث بعد كل خطوة نخلصها.
 
-> 📊 **الإنجاز الحالي: 32.5%** · ✅ المرحلة 1 خلصت · 🚀 المرحلة 2: 1 من 8 · الجاي: `stats.py`
+> 📊 **الإنجاز الحالي: 35%** · ✅ المرحلة 1 خلصت · 🚀 المرحلة 2: 2 من 8 · الجاي: `correlation.py`
 
 ---
 
@@ -64,8 +64,8 @@ personal-tracker/
 │   │
 │   ├── algorithms/ ............ 🧠 الخوارزميات
 │   │   ├── streaks.py ......... ✅ عداد الأيام المتتالية: السلسلة الحالية وأطول سلسلة
-│   │   ├── stats.py ........... ⏳ التجميع الأسبوعي (الخطوة الجاية)
-│   │   ├── correlation.py ..... ⬜ العلاقة بين الأقسام (المرحلة 2)
+│   │   ├── stats.py ........... ✅ التجميع الأسبوعي (groupby)، الجدول العريض (pivot)، نسبة التغير
+│   │   ├── correlation.py ..... ⏳ العلاقة بين الأقسام (الخطوة الجاية)
 │   │   ├── ranking.py ......... ⬜ ترتيب المصادر (المرحلة 2)
 │   │   └── prediction.py ...... ⬜ توقع التقدم (المرحلة 4)
 │   │
@@ -91,7 +91,8 @@ personal-tracker/
 │   │   ├── test_recovery.py ... ✅ 🧪
 │   │   └── test_accounts.py ... ✅ 🧪
 │   ├── algorithms/
-│   │   └── test_streaks.py .... ✅ 🧪
+│   │   ├── test_streaks.py .... ✅ 🧪
+│   │   └── test_stats.py ...... ✅ 🧪
 │   ├── core/
 │   │   ├── test_templates.py .. ✅ 🧪
 │   │   ├── test_validation.py . ✅ 🧪
@@ -187,7 +188,7 @@ personal-tracker/
 
 | ملف الكود | ملف الاختبار | عدد الاختبارات |
 |---|---|---|
-| `config.py` | `tests/test_config.py` | 5 |
+| `config.py` | `tests/test_config.py` | 6 |
 | `auth/rules.py` | `tests/auth/test_rules.py` | 28 |
 | `auth/passwords.py` | `tests/auth/test_passwords.py` | 12 |
 | `auth/recovery.py` | `tests/auth/test_recovery.py` | 11 |
@@ -200,4 +201,5 @@ personal-tracker/
 | `storage/file_storage.py` | `tests/storage/test_file_storage.py` | 48 |
 | `ui/cli.py` + `main.py` | `tests/ui/test_cli.py` | 16 |
 | `algorithms/streaks.py` | `tests/algorithms/test_streaks.py` | 21 |
-| **المجموع** | | **369** |
+| `algorithms/stats.py` | `tests/algorithms/test_stats.py` | 34 |
+| **المجموع** | | **404** |
