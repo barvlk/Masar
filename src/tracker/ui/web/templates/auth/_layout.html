@@ -1,0 +1,33 @@
+{% extends "skeleton.html" %}
+{# Shared layout of the account pages: a welcome side (what Masar is, why it helps)
+   next to the form, and the sun/moon theme switch under both. On a phone the two
+   sides stack, welcome first. #}
+
+{% block body %}
+<main class="auth">
+  <div class="auth__grid">
+    <section class="auth__intro">
+      <div class="auth__brand">{{ icon("flame") }} مسار</div>
+      <h1 class="auth__headline">{% block headline %}{% endblock %}</h1>
+      <p class="auth__lead">{% block lead %}{% endblock %}</p>
+      <ul class="auth__features">
+        <li>{{ icon("check") }}<span><strong>سجّل بضغطتين.</strong> مذاكرة، جيم، نوم… أي شي يهمك.</span></li>
+        <li>{{ icon("flame") }}<span><strong>سلسلة أيامك تحفّزك.</strong> كل يوم تسجّل فيه يطوّل مسارك.</span></li>
+        <li>{{ icon("chart-line") }}<span><strong>شوف تقدمك.</strong> أسبوع بأسبوع، بأرقام واضحة.</span></li>
+      </ul>
+    </section>
+
+    <div class="auth__panel">
+      {% block panel %}{% endblock %}
+    </div>
+  </div>
+
+  {# The page switches theme at once (app.js); HTMX saves the choice in the background. #}
+  <div class="theme-toggle" role="group" aria-label="الوضع">
+    <button class="theme-toggle__button" type="button" data-set-theme="light" aria-label="الوضع النهاري"
+            hx-post="/appearance/theme" hx-vals='{"theme": "light"}' hx-swap="none">{{ icon("sun") }}</button>
+    <button class="theme-toggle__button" type="button" data-set-theme="dark" aria-label="الوضع الليلي"
+            hx-post="/appearance/theme" hx-vals='{"theme": "dark"}' hx-swap="none">{{ icon("moon") }}</button>
+  </div>
+</main>
+{% endblock %}

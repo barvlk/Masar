@@ -1,40 +1,13 @@
-<!doctype html>
-{# The skeleton every page shares: head, background, sidebar, toast area, scripts.
-   Pages fill the "content" block. dir="rtl" + lang="ar" make the whole page right-to-left. #}
-{# data-theme is set here when the user picked dark or light; for "system",
-   theme-init.js reads the device setting instead. #}
-<html lang="ar" dir="rtl" data-digits="{{ digits }}"
-      {%- if appearance.theme != "system" %} data-theme="{{ appearance.theme }}"{% endif %}>
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{% block title %}مسار{% endblock %}</title>
-  {# Runs before the page is drawn, so the saved theme shows at once (no flash of the wrong theme). #}
-  <script src="{{ url_for('static', path='js/theme-init.js').path }}"></script>
-  <link rel="stylesheet" href="{{ url_for('static', path='css/theme.css').path }}">
-  <link rel="stylesheet" href="{{ url_for('static', path='css/components.css').path }}">
-  {# The user's own sizes override theme.css. Safe to write into CSS: they are numbers
-     already checked against fixed ranges in appearance.py, never raw text. #}
-  <style>
-    :root {
-      --font-scale: {{ appearance.font_scale }};
-      --overlay-opacity: {{ appearance.overlay }};
-      --bg-blur: {{ appearance.blur }}px;
-    }
-  </style>
-  {# defer: download now, run after the HTML is read, so the page isn't blocked. #}
-  <script src="{{ url_for('static', path='js/htmx.min.js').path }}" defer></script>
-  <script src="{{ url_for('static', path='js/app.js').path }}" defer></script>
-</head>
-<body>
-  <div class="backdrop" aria-hidden="true"><div class="backdrop__image"></div></div>
+{% extends "skeleton.html" %}
+{# Inside pages (logged in): the sidebar + the page content. Pages fill the "content" block. #}
 
+{% block body %}
   <div class="layout">
     <nav class="sidebar" aria-label="القائمة الرئيسية">
       <div class="sidebar__brand">{{ icon("flame") }} مسار</div>
       <ul class="nav">
-        {# active_nav comes from the route: the key of the page we are on. #}
-        {# "#" = a page that doesn't exist yet. "اليوم" shows the design page until step D6. #}
+        {# active_nav comes from the route: the key of the page we are on.
+           "#" = a page that doesn't exist yet. "اليوم" shows the design page until step D6. #}
         {% for key, label, icon_name, href in [
           ("today", "اليوم", "sun", "/design"),
           ("categories", "أقسامي", "layout-grid", "#"),
@@ -50,6 +23,17 @@
         </li>
         {% endfor %}
       </ul>
+
+      {% if user %}
+      {# Logout is a POST form (with the CSRF token), never a plain link. #}
+      <form class="sidebar__account" method="post" action="/logout">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        {# The display name, never the login name (that one is shown in Settings only). #}
+        <span class="muted">{{ display_name }}</span>
+        <button class="btn btn--ghost btn--small" type="submit">{{ icon("log-out") }}خروج</button>
+      </form>
+      {% endif %}
+
       <div class="clock" data-timezone="{{ timezone }}">
         <div class="clock__time" data-clock-time>--:--</div>
         <div class="clock__date" data-clock-date></div>
@@ -60,8 +44,4 @@
       {% block content %}{% endblock %}
     </main>
   </div>
-
-  {# HTMX adds toast messages here. aria-live makes screen readers announce them. #}
-  <div class="toasts" id="toasts" aria-live="polite"></div>
-</body>
-</html>
+{% endblock %}

@@ -1,12 +1,8 @@
-{# The hero card with one quote. Rendered inside the full page, AND returned alone
-   by /design/quote: HTMX then replaces the old card (outerHTML) with this one. #}
-<section class="hero swap-in" id="quote" aria-label="اقتباس اليوم">
-  <p class="hero__quote">{{ quote }}</p>
-  <div class="row row--between">
-    <span class="hero__author">{{ author }}</span>
-    <button class="btn btn--ghost" type="button"
-            hx-get="/design/quote?n={{ next_n }}" hx-target="#quote" hx-swap="outerHTML">
-      اقتباس ثاني
-    </button>
-  </div>
-</section>
+{# Today's quote, written straight on the page: no card, no background, no attribution.
+   The whole quote is a button: tapping it asks /design/quote for the next one, and
+   HTMX replaces this element (outerHTML) with the answer, which is this same template.
+   A real <button> (not a clickable <p>) so the keyboard and screen readers can use it too. #}
+<button class="quote swap-in" id="quote" type="button"
+        hx-get="/design/quote?n={{ next_n }}" hx-target="this" hx-swap="outerHTML">
+  <span class="quote__text">{{ quote }}</span>
+</button>

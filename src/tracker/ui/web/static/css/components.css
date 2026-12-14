@@ -233,42 +233,32 @@ p {
   margin-bottom: var(--space-3);
 }
 
-/* The hero: today's quote. It sits on the picture itself, with its own darker overlay. */
-.hero {
-  position: relative;
-  min-height: 13rem;
+/* Today's quote: plain text on the page itself (no card, no background).
+   It is a <button> (tap = next quote), so the browser's button look is removed. */
+.quote {
   display: flex;
   flex-direction: column;
-  justify-content: flex-end;
-  gap: var(--space-3);
-  padding: var(--space-6);
-  border-radius: var(--radius-lg);
-  overflow: hidden;
-  isolation: isolate; /* keeps the hero's layers (::before) inside the hero */
-  border: 1px solid var(--border);
-  background: var(--surface);
+  align-items: flex-start;
+  gap: var(--space-1);
+  width: 100%;
+  padding: var(--space-2) 0;
+  border: none;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
 }
 
-/* The picture fills the top of the card and fades out toward the bottom, where
-   the quote is. So the text always sits on the plain card color: readable on any photo. */
-.hero::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  background: var(--bg-image) center / cover;
-  mask-image: linear-gradient(to top, transparent 25%, black);
-  opacity: 0.6;
-}
-
-.hero__quote {
+.quote__text {
   font-size: var(--text-quote);
   font-weight: 500;
   line-height: 1.6;
+  transition: color var(--motion-fast) var(--ease);
 }
 
-.hero__author {
-  color: var(--text-muted);
+.quote:hover .quote__text {
+  color: var(--accent-text);
 }
 
 .stat {
@@ -282,6 +272,32 @@ p {
 .stat strong {
   color: var(--text);
   font-size: var(--text-base);
+}
+
+/* ---------- Welcome (right after sign-up) ----------
+ * Stays 30 seconds, then fades out. The delay is kept with "reduce motion" too
+ * (only the fade itself is skipped), so it never disappears before it is read. */
+.welcome {
+  padding: var(--space-4) var(--space-5);
+  border: 1px solid var(--border);
+  border-inline-start: 4px solid var(--accent-text);
+  border-radius: var(--radius-md);
+  background: var(--accent-soft);
+  animation:
+    toast-in var(--motion-normal) var(--ease),
+    welcome-out var(--motion-normal) var(--ease) 30s forwards;
+}
+
+.welcome__title {
+  font-size: var(--text-lg);
+  font-weight: 600;
+}
+
+@keyframes welcome-out {
+  to {
+    opacity: 0;
+    transform: translateY(-0.5rem);
+  }
 }
 
 /* ---------- Signature element: "خط الأسبوع" ---------- */
@@ -688,6 +704,218 @@ textarea.input {
   animation: toast-in var(--motion-normal) var(--ease);
 }
 
+/* ---------- Account pages (login, sign-up, recovery codes) ---------- */
+a {
+  color: var(--accent-text);
+}
+
+.auth {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center; /* centers the content both ways */
+  gap: var(--space-6);
+  padding: var(--space-6) var(--space-4);
+}
+
+/* Two sides on a computer: the welcome (right, in RTL) and the form (left). */
+.auth__grid {
+  width: min(60rem, 100%);
+  display: grid;
+  grid-template-columns: 1fr minmax(0, 26rem);
+  align-items: center;
+  gap: var(--space-7);
+}
+
+.auth__intro {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.auth__headline {
+  font-size: calc(var(--text-quote) * 1.15);
+  line-height: 1.35;
+}
+
+.auth__lead {
+  font-size: var(--text-lg);
+  color: var(--text-muted);
+}
+
+.auth__features {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.auth__features li {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+}
+
+/* Each feature icon sits in a soft peach circle: the one warm touch on the page. */
+.auth__features .icon {
+  width: 2.25rem;
+  height: 2.25rem;
+  padding: 0.5rem;
+  border-radius: var(--radius-pill);
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+
+.auth__panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.auth__card {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.auth__row {
+  display: grid;
+  grid-template-columns: 6rem 1fr; /* a short box for the age, the rest for gender */
+  gap: var(--space-4);
+}
+
+/* "أول مرة هنا؟": the invitation for people without an account, right under the form. */
+.auth__new {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-5);
+  border: 1px dashed var(--border);
+  border-radius: var(--radius-md);
+}
+
+.auth__brand {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--accent-text);
+  font-weight: 600;
+}
+
+.auth__title {
+  font-size: var(--text-xl);
+}
+
+/* Sun and moon under the page. The current theme's button is highlighted. */
+.theme-toggle {
+  display: inline-flex;
+  gap: var(--space-1);
+  padding: var(--space-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+}
+
+.theme-toggle__button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  border: none;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition:
+    background-color var(--motion-fast) var(--ease),
+    color var(--motion-fast) var(--ease),
+    transform var(--motion-fast) var(--ease);
+}
+
+.theme-toggle__button:hover {
+  color: var(--text);
+}
+
+.theme-toggle__button:active {
+  transform: scale(var(--press-scale));
+}
+
+.theme-toggle__button[aria-pressed="true"] {
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+
+@media (max-width: 760px) {
+  .auth__grid {
+    grid-template-columns: 1fr; /* stacked: welcome on top, form below */
+    gap: var(--space-5);
+  }
+
+  .auth__headline {
+    font-size: var(--text-quote);
+  }
+
+  .auth__lead {
+    font-size: var(--text-base);
+  }
+}
+
+.auth__submit {
+  width: 100%;
+}
+
+.auth__switch {
+  text-align: center;
+  font-size: var(--text-sm);
+}
+
+.field__hint {
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+}
+
+ul.form-error {
+  margin: 0;
+  padding-inline-start: var(--space-5);
+}
+
+/* Recovery codes: two columns of fixed-width text, easy to copy by hand. */
+.codes {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: var(--space-2) var(--space-5);
+  margin: 0;
+  padding: var(--space-4) var(--space-6);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+}
+
+.codes code {
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  font-size: var(--text-lg);
+  letter-spacing: 0.08em;
+}
+
+.sidebar__account {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin-top: auto; /* pushes the account row and the clock to the bottom */
+  padding: var(--space-3) var(--space-3) 0;
+  border-top: 1px solid var(--border);
+}
+
+.sidebar__account + .clock {
+  margin-top: 0;
+}
+
 /* ---------- Settings ---------- */
 .settings {
   display: flex;
@@ -827,6 +1055,7 @@ textarea.input {
   }
 
   .sidebar__brand,
+  .sidebar__account,
   .clock {
     display: none;
   }
@@ -848,12 +1077,8 @@ textarea.input {
     padding: var(--space-5) var(--space-4) calc(var(--space-7) * 2); /* room above the bottom bar */
   }
 
-  .hero {
-    padding: var(--space-5);
-  }
-
-  .hero__quote {
-    font-size: var(--text-lg);
+  .quote__text {
+    font-size: var(--text-xl);
   }
 
   .toasts {

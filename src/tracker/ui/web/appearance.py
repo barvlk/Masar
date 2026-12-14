@@ -1,4 +1,4 @@
-"""Appearance settings: theme, font size, overlay, blur and digits, and their allowed values.
+"""Appearance settings: theme, font size and digits, and their allowed values.
 
 Until step D7 stores them in the user's settings, they live in one browser cookie.
 A cookie is input from the browser, so it is never trusted: every value is checked
@@ -10,15 +10,15 @@ HTML attribute); a checked number can never carry HTML or CSS of its own.
 from collections.abc import Mapping
 from dataclasses import dataclass
 
+from starlette.responses import Response
+
 from tracker.ui.web import formatting
 
 COOKIE_NAME = "masar-appearance"
 COOKIE_MAX_AGE = 60 * 60 * 24 * 365  # one year, in seconds
 
 THEMES = ("system", "dark", "light")  # "system" follows the device's own setting
-FONT_SCALES = (0.875, 1.0, 1.125, 1.25)  # small, normal, large, larger
-OVERLAY_RANGE = (0.3, 0.95)  # below 0.3 the picture fights the text
-BLUR_RANGE = (0, 16)  # in px
+FONT_SCALES = (0.875, 1.0, 1.125)  # small, medium, large
 
 
 @dataclass(frozen=True)
@@ -27,8 +27,6 @@ class Appearance:
 
     theme: str = "system"
     font_scale: float = 1.0
-    overlay: float = 0.72
-    blur: int = 6
     digits: str = formatting.DEFAULT_DIGITS
 
 
@@ -44,9 +42,32 @@ def from_mapping(values: Mapping[str, str]) -> Appearance:
     return Appearance(
         theme=_choice(values.get("theme"), THEMES, DEFAULT.theme),
         font_scale=_float_choice(values.get("font_scale"), FONT_SCALES, DEFAULT.font_scale),
-        overlay=_float_in_range(values.get("overlay"), OVERLAY_RANGE, DEFAULT.overlay),
-        blur=round(_float_in_range(values.get("blur"), BLUR_RANGE, DEFAULT.blur)),
         digits=formatting.clean_digits(values.get("digits")),
+    )
+
+
+def with_theme(current: Appearance, theme: str) -> Appearance:
+    """Return `current` with only the theme changed (checked). Used by the sun/moon buttons."""
+    return Appearance(
+        theme=_choice(theme, THEMES, DEFAULT.theme),
+        font_scale=current.font_scale,
+        digits=current.digits,
+    )
+
+
+def set_cookie(response: Response, chosen: Appearance) -> None:
+    """Save `chosen` in the browser, for a year.
+
+    HttpOnly: page scripts never need to read it. SameSite=Lax: not sent along with
+    forms posted from other sites. No Secure flag needed: it holds no secret, only
+    how pages look.
+    """
+    response.set_cookie(
+        COOKIE_NAME,
+        to_cookie(chosen),
+        max_age=COOKIE_MAX_AGE,
+        httponly=True,
+        samesite="lax",
     )
 
 
@@ -59,8 +80,6 @@ def to_cookie(appearance: Appearance) -> str:
     pairs = {
         "theme": appearance.theme,
         "font_scale": appearance.font_scale,
-        "overlay": appearance.overlay,
-        "blur": appearance.blur,
         "digits": appearance.digits,
     }
     return "|".join(f"{key}:{value}" for key, value in pairs.items())
@@ -86,13 +105,6 @@ def _float_choice(value: str | None, allowed: tuple[float, ...], default: float)
     """Return `value` as a float if it is exactly one of `allowed`, else `default`."""
     number = _to_float(value)
     return number if number in allowed else default
-
-
-def _float_in_range(value: str | None, bounds: tuple[float, float], default: float) -> float:
-    """Return `value` as a float if it is inside `bounds` (inclusive), else `default`."""
-    number = _to_float(value)
-    low, high = bounds
-    return number if number is not None and low <= number <= high else default
 
 
 def _to_float(value: str | None) -> float | None:

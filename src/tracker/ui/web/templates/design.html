@@ -12,9 +12,19 @@
     </div>
   </header>
 
-  {% include "partials/week_path.html" %}
+  {# Right after sign-up only: "أهلًا مجيد", above the week path. It fades out by
+     itself after 30 seconds (CSS), and app.js removes it then. #}
+  {% if welcome %}
+  <section class="welcome" role="status">
+    <p class="welcome__title">أهلًا {{ display_name }}!</p>
+    <p class="muted">هذا مسارك. ابدأ بأول تسجيل، وكل يوم تسجّل فيه يطوّل خطّك.</p>
+  </section>
+  {% endif %}
 
+  {# Today's quote, written straight on the page (no card). Tap it for another one. #}
   {% include "partials/quote.html" %}
+
+  {% include "partials/week_path.html" %}
 
   {# ---------- Category cards: the + opens the quick-log window ---------- #}
   <section>
@@ -47,6 +57,4 @@
       <button class="btn btn--primary" type="button" disabled>معطّل</button>
     </div>
   </section>
-
-
 {% endblock %}

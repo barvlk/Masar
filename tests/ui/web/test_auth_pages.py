@@ -1,0 +1,355 @@
+"""Tests for the web accounts: sign up, log in, log out, private pages, CSRF, cookies, limits."""
+
+import re
+
+import pytest
+from fastapi.testclient import TestClient
+from support.cli_session import PASSWORD
+from support.web_client import csrf_from, log_in, make_client
+
+from tracker import config
+from tracker.auth import accounts
+from tracker.core import profile
+from tracker.ui.web import csrf, labels
+from tracker.ui.web.app import SESSION_COOKIE, create_app
+
+NEW_PASSWORD = "BrandNew456"
+
+
+def signup(
+    client: TestClient,
+    username: str = "sara",
+    password: str = NEW_PASSWORD,
+    follow_redirects: bool = True,
+    **extra: str,
+):
+    """Post the sign-up form. Profile values are filled in unless `extra` replaces them."""
+    data = {
+        "display_name": "سارة",
+        "age": "22",
+        "gender": "female",
+        "username": username,
+        "password": password,
+        "password_confirm": password,
+        **extra,
+    }
+    return client.post("/signup", data=data, follow_redirects=follow_redirects)
+
+
+# ---------------- private pages ----------------
+
+
+@pytest.mark.parametrize("path", ["/design", "/settings", "/design/log/study"])
+def test_private_pages_send_visitors_to_login(path: str) -> None:
+    response = make_client().get(path, follow_redirects=False)
+    assert response.status_code == 303
+    assert response.headers["location"] == "/login"
+
+
+def test_htmx_request_without_session_moves_the_whole_window() -> None:
+    """HTMX would put the login page inside a card; HX-Redirect reloads the page instead."""
+    response = make_client().get("/design/log/study", headers={"HX-Request": "true"})
+    assert response.headers["HX-Redirect"] == "/login"
+
+
+def test_front_door_depends_on_the_session(client: TestClient) -> None:
+    assert make_client().get("/", follow_redirects=False).headers["location"] == "/login"
+    assert client.get("/", follow_redirects=False).headers["location"] == "/design"
+
+
+# ---------------- sign up ----------------
+
+
+def test_signup_shows_eight_recovery_codes_once(anon: TestClient) -> None:
+    response = signup(anon)
+    assert response.status_code == 200
+    codes = re.findall(r"<code>([A-Z0-9]{4}-[A-Z0-9]{4}|[A-Z0-9]{8,9})</code>", response.text)
+    assert len(codes) == config.RECOVERY_CODE_COUNT
+    assert response.headers["Cache-Control"] == "no-store"
+
+
+def test_signup_logs_in(anon: TestClient) -> None:
+    signup(anon)
+    assert anon.get("/settings").status_code == 200
+
+
+def test_recovery_codes_are_not_in_the_cookie(anon: TestClient) -> None:
+    response = signup(anon)
+    code = re.search(r"<code>([^<]+)</code>", response.text).group(1)
+    assert code not in str(anon.cookies.get(SESSION_COOKIE))
+
+
+def test_sending_the_signup_form_again_is_refused_clearly(anon: TestClient) -> None:
+    """Refresh or back + send again after sign-up: the form carries the token from before
+    the login, so it's refused, with a clear page. No second account, still logged in."""
+    old_token = anon.headers[csrf.HEADER]
+    signup(anon)
+    anon.headers[csrf.HEADER] = old_token  # what the old page would send
+    again = signup(anon, follow_redirects=False)
+    assert again.status_code == 403
+    assert "هذي الصفحة قديمة" in again.text
+    assert anon.get("/settings").status_code == 200
+
+
+def test_htmx_with_an_old_token_reloads_the_page(client: TestClient) -> None:
+    client.headers[csrf.HEADER] = "old-token"
+    response = client.post("/settings/appearance", data={}, headers={"HX-Request": "true"})
+    assert response.status_code == 403
+    assert response.headers["HX-Refresh"] == "true"
+
+
+@pytest.mark.parametrize("page", ["/signup", "/login"])
+def test_slow_forms_can_only_be_sent_once(anon: TestClient, page: str) -> None:
+    """The button is locked on the first click (app.js reads data-submit-once)."""
+    html = anon.get(page).text
+    assert "data-submit-once" in html
+    assert "data-busy-label=" in html
+
+
+def test_weak_password_lists_every_problem_in_arabic(anon: TestClient) -> None:
+    response = signup(anon, password="short")
+    assert response.status_code == 400
+    assert "كلمة المرور لازم تكون من 8" in response.text
+    assert "كلمة المرور لازم فيها رقم" in response.text
+
+
+def test_passwords_must_match(anon: TestClient) -> None:
+    response = signup(anon, password_confirm="Different123")
+    assert labels.PASSWORDS_DIFFER in response.text
+
+
+def test_taken_username_is_refused(anon: TestClient, ali: str) -> None:
+    assert "اسم المستخدم هذا مأخوذ" in signup(anon, username="ALI").text
+
+
+def test_typed_password_is_never_sent_back(anon: TestClient) -> None:
+    """After a refused sign-up, the username is kept in the form; the password never is."""
+    response = signup(anon, password=NEW_PASSWORD, password_confirm="Other1234")
+    assert 'value="sara"' in response.text
+    assert NEW_PASSWORD not in response.text
+
+
+def test_signup_saves_the_profile(anon: TestClient) -> None:
+    signup(anon, username="sara", display_name="سارة", age="22", gender="female")
+    saved = profile.get_profile("sara")
+    assert (saved.display_name, saved.gender) == ("سارة", "female")
+
+
+def test_bad_profile_creates_nothing_and_lists_every_problem(anon: TestClient) -> None:
+    """Everything is checked BEFORE the account is created."""
+    response = signup(anon, display_name="", age="5", gender="", password="short")
+    assert response.status_code == 400
+    for message in ("الاسم لازم", "العمر رقم صحيح", "اختر الجنس", "كلمة المرور لازم تكون"):
+        assert message in response.text
+    with pytest.raises(accounts.AccountError):
+        accounts.account_summary("sara")
+
+
+def test_typed_profile_is_kept_after_a_mistake(anon: TestClient) -> None:
+    response = signup(anon, display_name="سارة", age="22", password_confirm="Other1234")
+    assert 'value="سارة"' in response.text
+    assert 'value="22"' in response.text
+    assert re.search(r'value="female"\s+checked', response.text)
+
+
+def test_welcome_appears_once_after_signup(anon: TestClient) -> None:
+    signup(anon, display_name="سارة")
+    first = anon.get("/design").text
+    assert "أهلًا سارة!" in first
+    assert "أهلًا سارة!" not in anon.get("/design").text  # only once
+
+
+def test_no_welcome_after_a_normal_login(client: TestClient) -> None:
+    assert 'class="welcome"' not in client.get("/design").text
+
+
+def test_sidebar_shows_the_display_name_not_the_login_name(anon: TestClient) -> None:
+    signup(anon, username="sara_99", display_name="سارة")
+    html = anon.get("/design").text
+    assert '<span class="muted">سارة</span>' in html
+    assert "sara_99" not in html
+
+
+def test_login_page_invites_new_people(anon: TestClient) -> None:
+    html = anon.get("/login").text
+    assert "أهلًا فيك من جديد" in html
+    assert "أول مرة هنا؟" in html
+    assert 'href="/signup"' in html
+
+
+# ---------------- log in / log out ----------------
+
+
+def test_login_goes_home(anon: TestClient, ali: str) -> None:
+    response = anon.post("/login", data={"username": "ali", "password": PASSWORD})
+    assert response.url.path == "/design"
+
+
+def test_login_failure_never_reveals_if_the_name_exists(anon: TestClient, ali: str) -> None:
+    wrong_password = anon.post("/login", data={"username": "ali", "password": "Wrong1234"})
+    unknown_name = anon.post("/login", data={"username": "ghost", "password": "Wrong1234"})
+    assert wrong_password.status_code == unknown_name.status_code == 400
+    assert labels.LOGIN_FAILED in wrong_password.text
+    assert labels.LOGIN_FAILED in unknown_name.text
+
+
+def test_fifth_wrong_password_locks(anon: TestClient, ali: str) -> None:
+    for _ in range(config.MAX_LOGIN_ATTEMPTS - 1):
+        anon.post("/login", data={"username": "ali", "password": "Wrong1234"})
+    last = anon.post("/login", data={"username": "ali", "password": "Wrong1234"})
+    assert labels.ACCOUNT_LOCKED in last.text
+
+
+def test_typed_username_is_escaped(anon: TestClient) -> None:
+    response = anon.post("/login", data={"username": "<script>x</script>", "password": "x"})
+    assert "<script>x</script>" not in response.text
+    assert "&lt;script&gt;" in response.text
+
+
+@pytest.mark.parametrize("page", ["/login", "/signup"])
+def test_logged_in_device_says_whose_account_is_open(client: TestClient, page: str) -> None:
+    """On a shared device the next person must SEE it's someone else's account,
+    and get a way out, instead of being dropped into it."""
+    profile.save_profile("ali", profile.Profile("علي", 2004, "male"))
+    html = client.get(page).text
+    assert "أنت داخل باسم علي" in html
+    assert "مو أنت؟ سجّل خروج" in html
+    assert 'name="password"' not in html  # no login form on top of someone's session
+
+
+def test_not_you_logout_then_the_form_is_back(client: TestClient) -> None:
+    client.post("/logout")
+    assert 'name="password"' in client.get("/login").text
+
+
+def test_logout_ends_the_session(client: TestClient) -> None:
+    response = client.post("/logout", follow_redirects=False)
+    assert response.headers["location"] == "/login"
+    assert client.get("/settings", follow_redirects=False).status_code == 303
+
+
+def test_logout_is_not_a_get_link(client: TestClient) -> None:
+    """A GET could be fired by any page (<img src=/logout>), so only POST logs out."""
+    assert client.get("/logout").status_code == 405
+
+
+def test_deleted_account_ends_the_session(client: TestClient) -> None:
+    accounts.delete_account("ali", PASSWORD, "ali")
+    assert client.get("/settings", follow_redirects=False).status_code == 303
+
+
+def test_sidebar_has_a_logout_form(client: TestClient) -> None:
+    assert 'action="/logout"' in client.get("/design").text
+
+
+# ---------------- CSRF ----------------
+
+
+@pytest.mark.parametrize(
+    ("path", "data"),
+    [
+        ("/logout", {}),
+        ("/settings/appearance", {"theme": "light"}),
+        ("/design/log/study", {"duration": "45"}),
+    ],
+)
+def test_changing_requests_without_the_token_are_refused(
+    client: TestClient, path: str, data: dict[str, str]
+) -> None:
+    del client.headers[csrf.HEADER]
+    assert client.post(path, data=data).status_code == 403
+
+
+def test_wrong_token_is_refused(client: TestClient) -> None:
+    client.headers[csrf.HEADER] = "made-up-token"
+    assert client.post("/settings/appearance", data={"theme": "light"}).status_code == 403
+
+
+def test_login_form_needs_the_token_too(ali: str) -> None:
+    """Login CSRF: an evil site could log you in to ITS account and watch what you log."""
+    browser = make_client()
+    response = browser.post("/login", data={"username": "ali", "password": PASSWORD})
+    assert response.status_code == 403
+
+
+def test_token_in_the_form_field_works(ali: str) -> None:
+    """Plain HTML forms (no HTMX) send the token as a hidden field."""
+    browser = make_client()
+    token = csrf_from(browser.get("/login").text)
+    data = {"username": "ali", "password": PASSWORD, "csrf_token": token}
+    assert browser.post("/login", data=data).url.path == "/design"
+
+
+def test_login_gives_a_new_token(ali: str) -> None:
+    browser = make_client()
+    before = csrf_from(browser.get("/login").text)
+    log_in(browser)
+    assert browser.headers[csrf.HEADER] != before
+
+
+# ---------------- session cookie ----------------
+
+
+def test_session_cookie_is_http_only_and_same_site_lax(anon: TestClient, ali: str) -> None:
+    response = anon.post(
+        "/login", data={"username": "ali", "password": PASSWORD}, follow_redirects=False
+    )
+    cookie = response.headers["set-cookie"]
+    assert cookie.startswith(f"{SESSION_COOKIE}=")
+    assert "httponly" in cookie.lower()
+    assert "samesite=lax" in cookie.lower()
+    assert f"Max-Age={config.SESSION_IDLE_DAYS * 24 * 60 * 60}" in cookie
+
+
+def test_session_cookie_is_secure_outside_dev() -> None:
+    browser = TestClient(create_app(secret_key="k", dev=False), base_url="https://testserver")
+    assert "secure" in browser.get("/login").headers["set-cookie"].lower()
+
+
+def test_forged_session_cookie_is_ignored() -> None:
+    """Without the secret key nobody can sign a session, so a made-up one is just ignored."""
+    browser = make_client()
+    browser.cookies.set(SESSION_COOKIE, "eyJ1c2VyIjogImFsaSJ9.fake.signature")
+    assert browser.get("/settings", follow_redirects=False).status_code == 303
+
+
+def test_server_refuses_to_start_without_a_secret_key(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("MASAR_SECRET_KEY", raising=False)
+    with pytest.raises(RuntimeError, match="MASAR_SECRET_KEY"):
+        create_app(dev=False)
+
+
+# ---------------- rate limits ----------------
+
+
+def test_too_many_logins_from_one_address(anon: TestClient) -> None:
+    limit, _window = config.LOGIN_RATE_LIMIT
+    for _ in range(limit):
+        anon.post("/login", data={"username": "ghost", "password": "Wrong1234"})
+    response = anon.post("/login", data={"username": "ghost", "password": "Wrong1234"})
+    assert response.status_code == 429
+    assert labels.RATE_LIMITED in response.text
+
+
+def test_too_many_signups_from_one_address(anon: TestClient) -> None:
+    limit, _window = config.SIGNUP_RATE_LIMIT
+    for number in range(limit):
+        signup(anon, username=f"user{number}", password_confirm="mismatch")
+    assert signup(anon, username="last_one").status_code == 429
+
+
+# ---------------- security headers ----------------
+
+
+@pytest.mark.parametrize("path", ["/login", "/static/css/theme.css"])
+def test_security_headers_on_every_response(path: str) -> None:
+    headers = make_client().get(path).headers
+    assert "frame-ancestors 'none'" in headers["Content-Security-Policy"]
+    assert "script-src 'self'" in headers["Content-Security-Policy"]
+    assert headers["X-Content-Type-Options"] == "nosniff"
+    assert headers["X-Frame-Options"] == "DENY"
+
+
+def test_pages_are_not_stored_by_the_browser(client: TestClient) -> None:
+    """After logout, the back button must not show a cached private page."""
+    assert client.get("/settings").headers["Cache-Control"] == "no-store"

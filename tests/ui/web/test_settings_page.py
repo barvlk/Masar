@@ -4,34 +4,41 @@ import re
 
 import pytest
 from fastapi.testclient import TestClient
+from support.web_client import use_appearance
 
+from tracker.core import profile
 from tracker.ui.web import appearance
-from tracker.ui.web.app import create_app
 from tracker.ui.web.appearance import Appearance
 
-CHOICES = {
-    "theme": "light",
-    "font_scale": "1.125",
-    "overlay": "0.5",
-    "blur": "10",
-    "digits": "latin",
-}
-
-
-@pytest.fixture
-def client() -> TestClient:
-    return TestClient(create_app())
-
-
-def client_with(chosen: Appearance) -> TestClient:
-    """A test browser that already saved `chosen` in Settings."""
-    return TestClient(create_app(), cookies={appearance.COOKIE_NAME: appearance.to_cookie(chosen)})
+CHOICES = {"theme": "light", "font_scale": "1.125", "digits": "latin"}
 
 
 def test_settings_page_has_every_look_option(client: TestClient) -> None:
     html = client.get("/settings").text
-    for name in ("theme", "font_scale", "digits", "overlay", "blur"):
+    for name in ("theme", "font_scale", "digits"):
         assert f'name="{name}"' in html
+
+
+def test_overlay_and_blur_are_gone(client: TestClient) -> None:
+    """Removed at the user's request: they didn't help."""
+    html = client.get("/settings").text
+    assert 'name="overlay"' not in html
+    assert 'name="blur"' not in html
+
+
+def test_font_sizes_are_small_medium_large(client: TestClient) -> None:
+    html = client.get("/settings").text
+    for label in ("صغير", "وسط", "كبير"):
+        assert f">{label}</label>" in html
+
+
+def test_account_section_shows_the_login_name_and_profile(client: TestClient) -> None:
+    """The login name is shown here, and only here."""
+    profile.save_profile("ali", profile.Profile("علي", 2004, "male"))
+    html = client.get("/settings").text
+    assert '<dd dir="ltr">ali</dd>' in html
+    assert "<dd>علي</dd>" in html
+    assert "<dd>ذكر</dd>" in html
 
 
 def test_settings_is_the_current_nav_item(client: TestClient) -> None:
@@ -39,11 +46,11 @@ def test_settings_is_the_current_nav_item(client: TestClient) -> None:
     assert 'href="/settings" aria-current="page"' in html
 
 
-def test_saved_choices_come_back_selected() -> None:
-    html = client_with(Appearance(theme="dark", font_scale=1.25)).get("/settings").text
+def test_saved_choices_come_back_selected(client: TestClient) -> None:
+    html = use_appearance(client, Appearance(theme="dark", font_scale=1.125)).get("/settings").text
     # \s+ = any spaces or new lines between the attributes.
     assert re.search(r'value="dark"\s+checked', html)
-    assert re.search(r'value="1.25"\s+checked', html)
+    assert re.search(r'value="1.125"\s+checked', html)
     assert not re.search(r'value="light"\s+checked', html)
 
 
@@ -67,7 +74,7 @@ def test_save_sets_the_cookie_and_answers_with_a_toast(client: TestClient) -> No
     assert response.headers["HX-Trigger"] == "settings-saved"
     assert 'class="toast"' in response.text
     saved = appearance.from_cookie(response.cookies[appearance.COOKIE_NAME])
-    assert saved == Appearance("light", 1.125, 0.5, 10, "latin")
+    assert saved == Appearance("light", 1.125, "latin")
 
 
 def test_cookie_is_http_only_and_same_site_lax(client: TestClient) -> None:
@@ -77,7 +84,7 @@ def test_cookie_is_http_only_and_same_site_lax(client: TestClient) -> None:
 
 
 def test_tampered_form_can_only_save_allowed_values(client: TestClient) -> None:
-    data = {"theme": "<b>", "font_scale": "9", "overlay": "5", "blur": "-3", "digits": "x"}
+    data = {"theme": "<b>", "font_scale": "9", "digits": "x"}
     response = client.post("/settings/appearance", data=data)
     assert appearance.from_cookie(response.cookies[appearance.COOKIE_NAME]) == appearance.DEFAULT
 
@@ -96,12 +103,10 @@ def test_other_changes_do_not_reload(client: TestClient) -> None:
 
 
 @pytest.mark.parametrize("page", ["/design", "/settings"])
-def test_saved_look_is_applied_before_the_first_paint(page: str) -> None:
-    html = client_with(Appearance("light", 1.25, 0.4, 12, "latin")).get(page).text
+def test_saved_look_is_applied_before_the_first_paint(page: str, client: TestClient) -> None:
+    html = use_appearance(client, Appearance("light", 1.125, "latin")).get(page).text
     assert 'data-theme="light"' in html
-    assert "--font-scale: 1.25;" in html
-    assert "--overlay-opacity: 0.4;" in html
-    assert "--bg-blur: 12px;" in html
+    assert "--font-scale: 1.125;" in html
 
 
 def test_system_theme_leaves_the_choice_to_the_device(client: TestClient) -> None:
@@ -109,10 +114,38 @@ def test_system_theme_leaves_the_choice_to_the_device(client: TestClient) -> Non
     assert "data-theme=" not in client.get("/design").text
 
 
-def test_tampered_cookie_never_reaches_the_css() -> None:
+def test_tampered_cookie_never_reaches_the_css(client: TestClient) -> None:
     """Values written into <style> are checked numbers, so CSS or HTML can't sneak in."""
     evil = "font_scale:1;}body{display:none|blur:1px;color:red|theme:</style><script>"
-    html = TestClient(create_app(), cookies={appearance.COOKIE_NAME: evil}).get("/design").text
+    client.cookies.set(appearance.COOKIE_NAME, evil)
+    html = client.get("/design").text
     assert "display:none" not in html
     assert "<script>" not in html.split("</style>")[0]
     assert "--font-scale: 1.0;" in html
+
+
+# ---------------- sun / moon (before login) ----------------
+
+
+def test_theme_can_be_saved_before_login(anon: TestClient) -> None:
+    response = anon.post("/appearance/theme", data={"theme": "light"})
+    assert response.status_code == 204
+    assert appearance.from_cookie(response.cookies[appearance.COOKIE_NAME]).theme == "light"
+
+
+def test_theme_button_keeps_the_other_choices(client: TestClient) -> None:
+    use_appearance(client, Appearance("dark", 1.125, "arabic"))
+    response = client.post("/appearance/theme", data={"theme": "light"})
+    saved = appearance.from_cookie(response.cookies[appearance.COOKIE_NAME])
+    assert saved == Appearance("light", 1.125, "arabic")
+
+
+def test_theme_button_needs_the_csrf_token(anon: TestClient) -> None:
+    del anon.headers["X-CSRF-Token"]
+    assert anon.post("/appearance/theme", data={"theme": "light"}).status_code == 403
+
+
+def test_login_page_has_the_sun_and_moon(anon: TestClient) -> None:
+    html = anon.get("/login").text
+    assert 'data-set-theme="light"' in html
+    assert 'data-set-theme="dark"' in html

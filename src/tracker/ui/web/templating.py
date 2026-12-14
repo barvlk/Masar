@@ -19,7 +19,8 @@ from jinja2.runtime import Context
 from markupsafe import Markup
 
 from tracker import config
-from tracker.ui.web import appearance, formatting, labels
+from tracker.core import profile
+from tracker.ui.web import appearance, auth, csrf, formatting, labels
 
 WEB_DIR = Path(__file__).resolve().parent
 TEMPLATES_DIR = WEB_DIR / "templates"
@@ -91,14 +92,23 @@ def digits_for(request: Request) -> str:
 
 
 def _appearance_processor(request: Request) -> dict[str, Any]:
-    """Add `appearance` and `digits` to EVERY template, full pages and HTMX partials alike.
+    """Add the shared values to EVERY template, full pages and HTMX partials alike.
 
     A "context processor" runs before each render, so no route can forget it.
     base.html uses `appearance` to set the theme and CSS variables before the first paint.
     """
     chosen = appearance_for(request)
-    # The time zone is the default for now; step D6 uses the logged-in user's own.
-    return {"appearance": chosen, "digits": chosen.digits, "timezone": config.DEFAULT_TIMEZONE}
+    user = auth.session_user(request)  # only for showing who is logged in, never for access
+    return {
+        "appearance": chosen,
+        "digits": chosen.digits,
+        # The time zone is the default for now; step D6 uses the logged-in user's own.
+        "timezone": config.DEFAULT_TIMEZONE,
+        "csrf_token": csrf.csrf_token(request),  # every form and HTMX request needs it
+        "user": user,
+        # The name we greet the user with (their chosen name, or the username).
+        "display_name": profile.display_name(user) if user else None,
+    }
 
 
 templates = Jinja2Templates(env=_build_environment(), context_processors=[_appearance_processor])

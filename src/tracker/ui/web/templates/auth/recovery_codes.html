@@ -1,0 +1,21 @@
+{% extends "auth/_layout.html" %}
+{# Shown ONCE, right after sign-up. Only bcrypt hashes of these codes are saved,
+   so after this page nobody, not even the server, can show them again. #}
+
+{% block title %}رموز الاسترداد · مسار{% endblock %}
+{% block headline %}حسابك جاهز!{% endblock %}
+{% block lead %}خطوة أخيرة صغيرة قبل ما تبدأ مسارك.{% endblock %}
+
+{% block panel %}
+  <section class="card auth__card">
+    <h2 class="auth__title">احفظ رموز الاسترداد</h2>
+    <p>إذا نسيت كلمة المرور، كل رمز من هذي يرجّع لك حسابك مرة وحدة.</p>
+    <p class="form-error" role="note">تنعرض لك الحين بس، ولا نقدر نعرضها مرة ثانية. اكتبها أو صوّرها واحفظها بمكان آمن.</p>
+
+    <ol class="codes" dir="ltr">
+      {% for code in codes %}<li><code>{{ code }}</code></li>{% endfor %}
+    </ol>
+
+    <a class="btn btn--primary auth__submit" href="/">حفظتها، كمّل</a>
+  </section>
+{% endblock %}

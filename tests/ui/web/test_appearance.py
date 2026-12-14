@@ -3,7 +3,14 @@
 import pytest
 
 from tracker.ui.web import appearance
-from tracker.ui.web.appearance import DEFAULT, Appearance, from_cookie, from_mapping, to_cookie
+from tracker.ui.web.appearance import (
+    DEFAULT,
+    Appearance,
+    from_cookie,
+    from_mapping,
+    to_cookie,
+    with_theme,
+)
 
 
 def test_nothing_saved_means_defaults() -> None:
@@ -12,18 +19,23 @@ def test_nothing_saved_means_defaults() -> None:
 
 
 def test_defaults_match_the_design() -> None:
-    """Follow the device's theme, 16px text, Latin digits."""
-    assert Appearance("system", 1.0, 0.72, 6, "latin") == DEFAULT
+    """Follow the device's theme, 16px text (medium), Latin digits."""
+    assert Appearance("system", 1.0, "latin") == DEFAULT
+
+
+def test_three_font_sizes() -> None:
+    """Small, medium, large."""
+    assert appearance.FONT_SCALES == (0.875, 1.0, 1.125)
 
 
 def test_cookie_round_trip() -> None:
-    chosen = Appearance("light", 1.125, 0.5, 10, "arabic")
+    chosen = Appearance("light", 1.125, "arabic")
     assert from_cookie(to_cookie(chosen)) == chosen
 
 
 def test_cookie_uses_only_cookie_safe_characters() -> None:
     """No "=", ",", ";", spaces or quotes, which would break or be quoted in a cookie."""
-    value = to_cookie(Appearance("dark", 1.25, 0.95, 16, "arabic"))
+    value = to_cookie(Appearance("dark", 1.125, "arabic"))
     assert not set(value) & set('=,; "')
 
 
@@ -32,14 +44,10 @@ def test_cookie_uses_only_cookie_safe_characters() -> None:
     [
         ("theme", "purple"),
         ("theme", '"><script>'),
-        ("font_scale", "3"),  # not one of the four sizes
+        ("font_scale", "1.25"),  # the old "larger" size is gone
+        ("font_scale", "3"),
         ("font_scale", "abc"),
-        ("overlay", "0.1"),  # below the range
-        ("overlay", "2"),
-        ("overlay", "nan"),
-        ("blur", "-1"),
-        ("blur", "100"),
-        ("blur", "inf"),
+        ("font_scale", "nan"),
         ("digits", "roman"),
     ],
 )
@@ -49,16 +57,15 @@ def test_a_bad_value_falls_back_to_its_default(field: str, bad: str) -> None:
 
 
 def test_one_bad_value_keeps_the_good_ones() -> None:
-    result = from_mapping({"theme": "light", "blur": "999"})
+    result = from_mapping({"theme": "light", "font_scale": "999"})
     assert result.theme == "light"
-    assert result.blur == DEFAULT.blur
+    assert result.font_scale == DEFAULT.font_scale
 
 
-def test_range_edges_are_allowed() -> None:
-    low = from_mapping({"overlay": "0.3", "blur": "0"})
-    high = from_mapping({"overlay": "0.95", "blur": "16"})
-    assert (low.overlay, low.blur) == (0.3, 0)
-    assert (high.overlay, high.blur) == (0.95, 16)
+def test_old_cookie_with_removed_options_still_works() -> None:
+    """Cookies saved before overlay/blur were removed still load: the extra parts are ignored."""
+    old = "theme:dark|font_scale:1.125|overlay:0.5|blur:10|digits:arabic"
+    assert from_cookie(old) == Appearance("dark", 1.125, "arabic")
 
 
 def test_damaged_cookie_does_not_crash() -> None:
@@ -69,3 +76,12 @@ def test_damaged_cookie_does_not_crash() -> None:
 @pytest.mark.parametrize("scale", appearance.FONT_SCALES)
 def test_every_font_size_is_accepted(scale: float) -> None:
     assert from_mapping({"font_scale": str(scale)}).font_scale == scale
+
+
+def test_with_theme_changes_only_the_theme() -> None:
+    chosen = Appearance("dark", 1.125, "arabic")
+    assert with_theme(chosen, "light") == Appearance("light", 1.125, "arabic")
+
+
+def test_with_theme_refuses_unknown_themes() -> None:
+    assert with_theme(DEFAULT, "<script>").theme == DEFAULT.theme

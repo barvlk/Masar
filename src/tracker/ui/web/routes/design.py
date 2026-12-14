@@ -21,17 +21,18 @@ from tracker.core import templates as category_templates
 from tracker.core.entries import Entry
 from tracker.core.templates import Category, Field
 from tracker.core.validation import FieldValue, ValidationError, parse_value
-from tracker.ui.web import labels
+from tracker.ui.web import auth, labels
 from tracker.ui.web.formatting import format_number, format_value
 from tracker.ui.web.templating import digits_for, templates
 
 router = APIRouter(prefix="/design")
 
 # Sample quotes for the demo only. The real ones come from data/quotes.json (step D6).
-SAMPLE_QUOTES: tuple[tuple[str, str], ...] = (
-    ("من جدّ وجد، ومن زرع حصد.", "مثل عربي"),
-    ("العلم في الصغر كالنقش على الحجر.", "مثل عربي"),
-    ("ما لا يُدرك كله لا يُترك جلّه.", "قول مأثور"),
+# Text only: the user asked not to show a source line ("مثل عربي") under them.
+SAMPLE_QUOTES: tuple[str, ...] = (
+    "من جدّ وجد، ومن زرع حصد.",
+    "العلم في الصغر كالنقش على الحجر.",
+    "ما لا يُدرك كله لا يُترك جلّه.",
 )
 
 # A sample week for "خط الأسبوع": was something logged that day? Sunday first.
@@ -68,6 +69,7 @@ def design_page(request: Request) -> HTMLResponse:
             **_sample_week_context(),
             "cards": [_card_context(key, digits_for(request)) for key in DEMO_CATEGORIES],
             "active_nav": "today",
+            "welcome": auth.take_welcome(request),  # True once, right after sign-up
         },
     )
 
@@ -280,5 +282,4 @@ def _sample_week_context() -> dict[str, object]:
 def _quote_context(n: int) -> dict[str, object]:
     """Pick quote `n`, wrapping around, so any number (even a negative one) is valid."""
     index = n % len(SAMPLE_QUOTES)  # % keeps the index inside the list
-    text, author = SAMPLE_QUOTES[index]
-    return {"quote": text, "author": author, "next_n": index + 1}
+    return {"quote": SAMPLE_QUOTES[index], "next_n": index + 1}

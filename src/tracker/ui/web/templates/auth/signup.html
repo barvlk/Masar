@@ -1,0 +1,72 @@
+{% extends "auth/_layout.html" %}
+{# Sign-up. The rules are shown BEFORE typing, so mistakes are rare; the server checks
+   everything anyway and lists every problem at once. The passwords are never sent back. #}
+
+{% block title %}حساب جديد · مسار{% endblock %}
+{% block headline %}مرحبًا فيك في مسار{% endblock %}
+{% block lead %}ابدأ اليوم: اختر اللي يهمك، سجّل بضغطتين، وخلّ أيامك المتتالية تحفّزك.{% endblock %}
+
+{% block panel %}
+{% if user %}
+  {% include "auth/_already_logged_in.html" %}
+{% else %}
+  <form class="card auth__card" method="post" action="/signup" data-submit-once>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <h2 class="auth__title">حساب جديد</h2>
+
+    {% if errors %}
+    <ul class="form-error" role="alert">
+      {% for message in errors %}<li>{{ message }}</li>{% endfor %}
+    </ul>
+    {% endif %}
+
+    <label class="field">
+      <span class="field__label">وش نناديك؟</span>
+      <input class="input" name="display_name" value="{{ form.display_name }}" maxlength="30"
+             placeholder="مثلًا: مجيد" autocomplete="nickname" required autofocus>
+    </label>
+
+    <div class="auth__row">
+      <label class="field">
+        <span class="field__label">العمر</span>
+        {# text, not type="number": it accepts Arabic digits too, and the server checks the range. #}
+        <input class="input" name="age" value="{{ form.age }}" inputmode="numeric" maxlength="3" required>
+      </label>
+      <div class="field">
+        <span class="field__label" id="gender-label">الجنس</span>
+        <div class="segmented" role="radiogroup" aria-labelledby="gender-label">
+          {% for value, label in genders %}
+          <input type="radio" name="gender" id="gender-{{ value }}" value="{{ value }}"
+                 {% if form.gender == value %}checked{% endif %} required>
+          <label for="gender-{{ value }}">{{ label }}</label>
+          {% endfor %}
+        </div>
+      </div>
+    </div>
+
+    <label class="field">
+      <span class="field__label">اسم الدخول</span>
+      <input class="input" name="username" value="{{ form.username }}" dir="ltr"
+             autocomplete="username" autocapitalize="none" spellcheck="false"
+             minlength="3" maxlength="20" required aria-describedby="username-hint">
+      <span class="field__hint" id="username-hint">للدخول بس، ما يشوفه غيرك. من 3 إلى 20: حروف إنجليزية وأرقام و _</span>
+    </label>
+    <label class="field">
+      <span class="field__label">كلمة المرور</span>
+      <input class="input" type="password" name="password" dir="ltr" autocomplete="new-password"
+             minlength="8" maxlength="64" required aria-describedby="password-hint">
+      <span class="field__hint" id="password-hint">من 8 إلى 64، فيها حرف ورقم على الأقل</span>
+    </label>
+    <label class="field">
+      <span class="field__label">أعد كتابة كلمة المرور</span>
+      <input class="input" type="password" name="password_confirm" dir="ltr"
+             autocomplete="new-password" required>
+    </label>
+
+    {# Creating an account takes 2-3 s (bcrypt hashes the password and 8 codes, slowly on purpose).
+       data-busy-label shows that something is happening, so nobody clicks twice. #}
+    <button class="btn btn--primary auth__submit" type="submit" data-busy-label="جاري إنشاء الحساب…">ابدأ مسارك</button>
+    <p class="muted auth__switch">عندك حساب؟ <a href="/login">سجّل دخول</a></p>
+  </form>
+{% endif %}
+{% endblock %}

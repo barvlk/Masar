@@ -1,0 +1,36 @@
+<!doctype html>
+{# The outer shell of EVERY page (logged in or not): head, background, toasts, scripts.
+   base.html adds the sidebar for inside pages; the login pages use this shell directly.
+   data-theme is set here when the user picked dark or light; for "system",
+   theme-init.js reads the device setting instead. #}
+<html lang="ar" dir="rtl" data-digits="{{ digits }}"
+      {%- if appearance.theme != "system" %} data-theme="{{ appearance.theme }}"{% endif %}>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  {# The CSRF token, readable by tests and tools; HTMX gets it from hx-headers below. #}
+  <meta name="csrf-token" content="{{ csrf_token }}">
+  <title>{% block title %}مسار{% endblock %}</title>
+  {# Runs before the page is drawn, so the theme shows at once (no flash of the wrong theme). #}
+  <script src="{{ url_for('static', path='js/theme-init.js').path }}"></script>
+  <link rel="stylesheet" href="{{ url_for('static', path='css/theme.css').path }}">
+  <link rel="stylesheet" href="{{ url_for('static', path='css/components.css').path }}">
+  {# The user's font size overrides theme.css. Safe to write into CSS: it is a number
+     already checked against a fixed list in appearance.py, never raw text. #}
+  <style>:root { --font-scale: {{ appearance.font_scale }}; }</style>
+  {# defer: download now, run after the HTML is read, so the page isn't blocked. #}
+  <script src="{{ url_for('static', path='js/htmx.min.js').path }}" defer></script>
+  <script src="{{ url_for('static', path='js/app.js').path }}" defer></script>
+</head>
+{# hx-headers: HTMX adds this header to every request it sends from this page,
+   so each HTMX POST carries the CSRF token without each button repeating it.
+   tojson writes valid JSON and escapes characters that could break out of the attribute. #}
+<body hx-headers='{{ {"X-CSRF-Token": csrf_token} | tojson }}'>
+  <div class="backdrop" aria-hidden="true"><div class="backdrop__image"></div></div>
+
+  {% block body %}{% endblock %}
+
+  {# HTMX adds toast messages here. aria-live makes screen readers announce them. #}
+  <div class="toasts" id="toasts" aria-live="polite"></div>
+</body>
+</html>

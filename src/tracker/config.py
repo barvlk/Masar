@@ -45,6 +45,17 @@ BCRYPT_ROUNDS: int = 12
 MAX_LOGIN_ATTEMPTS: Final[int] = 5
 LOCKOUT_MINUTES: Final[int] = 15
 
+# ---------------- Web (Phase 3) ----------------
+# A web session ends after this many days without any request (idle timeout).
+# Long on purpose: the user asked not to log in every time. Logging out ends it at once,
+# and every page shows whose account is open (so a shared device is noticed).
+SESSION_IDLE_DAYS: Final[int] = 30
+# Rate limits per IP address: (max requests, window in seconds). These sit ON TOP of the
+# per-account lockout: the lockout protects one account, these slow down one attacker
+# who tries many accounts (or locks other people out on purpose).
+LOGIN_RATE_LIMIT: Final[tuple[int, int]] = (10, 5 * 60)
+SIGNUP_RATE_LIMIT: Final[tuple[int, int]] = (5, 60 * 60)
+
 # Recovery codes (there's no email, so these are the way back in after a forgotten password).
 # 8 characters from a 31-symbol alphabet = about 850 billion possibilities per code,
 # and wrong tries share the login lockout, so guessing one is hopeless.
@@ -71,6 +82,12 @@ SCALE_MAX: Final[int] = 5
 # Largest value a number field accepts. Far above any real daily value (minutes, pages,
 # steps), but small enough that adding up years of entries can never overflow to inf.
 NUMBER_MAX: Final[int] = 1_000_000
+# Profile (set at sign-up): the name we call the user by, their age and gender.
+# Age and gender let later steps suggest categories; they are never shown to anyone else.
+DISPLAY_NAME_MAX_LENGTH: Final[int] = 30
+AGE_MIN: Final[int] = 10
+AGE_MAX: Final[int] = 100
+GENDERS: Final[tuple[str, ...]] = ("male", "female")
 # Longest value a text field accepts. Enough for a note, but stops someone pasting a whole book.
 TEXT_MAX_LENGTH: Final[int] = 200
 

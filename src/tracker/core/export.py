@@ -15,7 +15,7 @@ from pathlib import Path
 
 from tracker import config
 from tracker.auth import accounts
-from tracker.core import categories, entries, resources
+from tracker.core import categories, entries, profile, resources
 from tracker.storage import file_storage
 
 # Excel and LibreOffice run a cell as a formula if it starts with one of these
@@ -36,6 +36,7 @@ resources.csv  Your library: one row per saved resource (link, rating, note).
 settings.json  Your categories (active and archived), their fields, and your time zone.
 account.json   Your username, when the account was created, when this export was made,
                and how many recovery codes you have left.
+profile.json   The name you chose, your birth year and gender (empty if never set).
 
 Your password and recovery codes are NOT in this export, on purpose.
 """
@@ -61,6 +62,7 @@ def export_user_data(
         "resources.csv": _csv_file(name, resources.RESOURCES_FILENAME, config.RESOURCE_COLUMNS),
         "settings.json": _to_json(_settings(name)),
         "account.json": _to_json(account_info),
+        "profile.json": _to_json(_profile(name)),
         "README.txt": README_TEXT,
     }
     path = destination_dir / f"masar-export-{name}-{now:%Y%m%d-%H%M%S}.zip"
@@ -99,6 +101,12 @@ def _settings(username: str) -> dict[str, object]:
         "timezone": entries.get_timezone(username),
         "categories": [asdict(category) for category in all_categories],
     }
+
+
+def _profile(username: str) -> dict[str, object]:
+    """The user's profile as plain data, or {} for an account without one (made in the CLI)."""
+    saved = profile.get_profile(username)
+    return asdict(saved) if saved else {}
 
 
 def _to_json(data: dict[str, object]) -> str:

@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{# Settings: everything that changes the look of Masar. Changes preview at once, but are
+{# Settings: how Masar looks, and the account. Look changes preview at once, but are
    only kept after "حفظ". The save bar appears only when something differs from what is saved. #}
 
 {% block title %}الإعدادات · مسار{% endblock %}
@@ -50,28 +50,6 @@
       </div>
     </section>
 
-    <section class="card settings-group">
-      <h2 class="section-title">الخلفية</h2>
-
-      <label class="field">
-        <span class="field__label">التعتيم:
-          <span class="slider-value" data-slider-value>{{ (appearance.overlay * 100) | round | num }}%</span>
-        </span>
-        <input class="slider" type="range" name="overlay" data-format="percent"
-               min="{{ overlay_range[0] }}" max="{{ overlay_range[1] }}" step="0.05" value="{{ appearance.overlay }}">
-      </label>
-
-      <label class="field">
-        <span class="field__label">التغبيش:
-          <span class="slider-value" data-slider-value>{{ appearance.blur | num }}px</span>
-        </span>
-        <input class="slider" type="range" name="blur" data-format="px"
-               min="{{ blur_range[0] }}" max="{{ blur_range[1] }}" step="1" value="{{ appearance.blur }}">
-      </label>
-
-      <p class="muted">الصور ورفع خلفيتك الخاصة تجي في خطوة الخلفيات.</p>
-    </section>
-
     {# Hidden until something changes. type="reset" puts every field back to what is saved. #}
     <div class="save-bar" data-save-bar role="region" aria-label="تغييرات غير محفوظة">
       <span>عندك تغييرات ما انحفظت</span>
@@ -81,4 +59,22 @@
       </div>
     </div>
   </form>
+
+  {# A separate form: forms can't be nested, and logging out has nothing to do with saving. #}
+  <section class="card settings-group">
+    <h2 class="section-title">الحساب</h2>
+    <dl class="details">
+      {% if profile %}
+      <div><dt>الاسم</dt><dd>{{ profile.display_name }}</dd></div>
+      <div><dt>العمر</dt><dd>{{ age | num }}</dd></div>
+      <div><dt>الجنس</dt><dd>{{ gender_label }}</dd></div>
+      {% endif %}
+      {# The login name: shown only here, everywhere else we use the display name. #}
+      <div><dt>اسم الدخول</dt><dd dir="ltr">{{ username }}</dd></div>
+    </dl>
+    <form method="post" action="/logout">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <button class="btn btn--secondary" type="submit">{{ icon("log-out") }}تسجيل خروج</button>
+    </form>
+  </section>
 {% endblock %}

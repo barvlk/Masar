@@ -3,6 +3,11 @@
 Ideas we'll consider later, so they don't distract from the current phase.
 For each one: the idea, which phase it fits, and how complex it is.
 
+## Server-side sessions
+- **Idea:** Keep a `sessions` table (random id, user, created, last seen). The cookie then holds only the id. Logout deletes the row, so a copied cookie dies at once. "Log out everywhere" becomes possible, and an absolute lifetime (e.g. 7 days) on top of the 30-minute idle timeout.
+- **Phase:** 3, with the database (C3/C4).
+- **Complexity:** Low to medium.
+
 ## Hide the /design demo page in production
 - **Idea:** `/design` is a workbench with no login. Mount it only when a `DEBUG` setting is on, or delete it once all pages exist.
 - **Phase:** 3, step F13 (deploy) at the latest.

@@ -32,5 +32,8 @@ jinja2>=3.1
 # Reads submitted HTML forms (request.form()). FastAPI needs it for any form.
 python-multipart>=0.0.20
 
+# Signs the session cookie (used by Starlette's SessionMiddleware), so it can't be forged.
+itsdangerous>=2.2
+
 # Used by FastAPI's TestClient: tests call the app like a browser, without a real server.
 httpx>=0.28

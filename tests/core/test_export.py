@@ -14,7 +14,7 @@ import pytest
 
 from tracker import config
 from tracker.auth import accounts
-from tracker.core import categories, entries, export, resources
+from tracker.core import categories, entries, export, profile, resources
 
 NOW = datetime(2026, 12, 14, 12, 30, 5, tzinfo=UTC)
 
@@ -60,8 +60,8 @@ def test_normal_cells_are_unchanged(cell: str) -> None:
 # ---------------- export_user_data ----------------
 
 
-def test_export_creates_a_named_zip_with_five_files(ali: str, tmp_path: Path) -> None:
-    """One ZIP named after the user and time, holding the five expected files."""
+def test_export_creates_a_named_zip_with_six_files(ali: str, tmp_path: Path) -> None:
+    """One ZIP named after the user and time, holding the six expected files."""
     path = export.export_user_data(ali, tmp_path / "exports", now=NOW)
     assert path == tmp_path / "exports" / "masar-export-ali-20261214-123005.zip"
     assert set(read_zip(path)) == {
@@ -69,8 +69,20 @@ def test_export_creates_a_named_zip_with_five_files(ali: str, tmp_path: Path) ->
         "resources.csv",
         "settings.json",
         "account.json",
+        "profile.json",
         "README.txt",
     }
+
+
+def test_export_includes_the_profile(ali: str, tmp_path: Path) -> None:
+    """ "Export ALL my data" includes the name, birth year and gender."""
+    profile.save_profile(ali, profile.Profile("مجيد", 2004, "male"))
+    saved = json.loads(read_zip(export.export_user_data(ali, tmp_path, now=NOW))["profile.json"])
+    assert saved == {"display_name": "مجيد", "birth_year": 2004, "gender": "male"}
+
+
+def test_account_without_a_profile_exports_an_empty_one(ali: str, tmp_path: Path) -> None:
+    assert read_zip(export.export_user_data(ali, tmp_path, now=NOW))["profile.json"] == "{}"
 
 
 def test_entries_csv_is_excel_ready_and_safe(ali: str, tmp_path: Path) -> None:

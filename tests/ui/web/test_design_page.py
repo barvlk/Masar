@@ -4,18 +4,12 @@ from datetime import date
 
 import pytest
 from fastapi.testclient import TestClient
+from support.web_client import use_appearance
 
 from tracker.core.entries import Entry
 from tracker.ui.web import appearance, formatting, labels
-from tracker.ui.web.app import create_app
 from tracker.ui.web.routes import design
 from tracker.ui.web.templating import icon, templates
-
-
-@pytest.fixture
-def client() -> TestClient:
-    """A test browser talking to a fresh app, without starting a real server."""
-    return TestClient(create_app())
 
 
 def test_design_page_is_arabic_and_right_to_left(client: TestClient) -> None:
@@ -216,10 +210,10 @@ def test_typed_text_is_escaped(client: TestClient) -> None:
 # ---------------- digits ----------------
 
 
-def arabic_client() -> TestClient:
-    """A test browser that saved Arabic digits in Settings."""
-    cookie = appearance.to_cookie(appearance.Appearance(digits=formatting.ARABIC))
-    return TestClient(create_app(), cookies={appearance.COOKIE_NAME: cookie})
+@pytest.fixture
+def arabic(client: TestClient) -> TestClient:
+    """The logged-in test browser, after saving Arabic digits in Settings."""
+    return use_appearance(client, appearance.Appearance(digits=formatting.ARABIC))
 
 
 def test_latin_digits_by_default(client: TestClient) -> None:
@@ -228,15 +222,15 @@ def test_latin_digits_by_default(client: TestClient) -> None:
     assert "4 من 7 أيام" in html
 
 
-def test_arabic_digits_everywhere_when_chosen() -> None:
-    html = arabic_client().get("/design").text
+def test_arabic_digits_everywhere_when_chosen(arabic: TestClient) -> None:
+    html = arabic.get("/design").text
     assert 'data-digits="arabic"' in html
     assert "٤ من ٧ أيام" in html
 
 
-def test_presets_look_arabic_but_send_plain_digits() -> None:
+def test_presets_look_arabic_but_send_plain_digits(arabic: TestClient) -> None:
     """The button reads ٤٥ دقيقة, but the form still sends "45": data stays Latin."""
-    html = arabic_client().get("/design/log/study").text
+    html = arabic.get("/design/log/study").text
     assert "٤٥ دقيقة" in html
     assert 'value="45"' in html
 
@@ -247,14 +241,13 @@ def test_typing_arabic_digits_is_accepted(client: TestClient) -> None:
     assert "25 دقيقة" in client.post("/design/log/study", data=data).text
 
 
-def test_saved_card_uses_arabic_digits_when_chosen() -> None:
-    assert "٤٥ دقيقة" in arabic_client().post("/design/log/study", data={"duration": "45"}).text
+def test_saved_card_uses_arabic_digits_when_chosen(arabic: TestClient) -> None:
+    assert "٤٥ دقيقة" in arabic.post("/design/log/study", data={"duration": "45"}).text
 
 
-def test_tampered_digits_cookie_is_ignored_and_never_echoed() -> None:
-    payload = 'digits:"><script>x</script>'
-    evil = TestClient(create_app(), cookies={appearance.COOKIE_NAME: payload})
-    html = evil.get("/design").text
+def test_tampered_digits_cookie_is_ignored_and_never_echoed(client: TestClient) -> None:
+    client.cookies.set(appearance.COOKIE_NAME, 'digits:"><script>x</script>')
+    html = client.get("/design").text
     assert 'data-digits="latin"' in html
     assert "<script>x</script>" not in html
 
@@ -263,3 +256,40 @@ def test_no_mixed_digits_in_the_default_page(client: TestClient) -> None:
     """With Latin chosen, no Arabic-Indic digit may appear anywhere in the page."""
     html = client.get("/design").text
     assert not any("\u0660" <= char <= "\u0669" for char in html)
+
+
+# ---------------- quote (review round 2) ----------------
+
+
+def test_quote_is_above_the_week_path_without_a_card(client: TestClient) -> None:
+    html = client.get("/design").text
+    assert html.index('id="quote"') < html.index("مسارك هذا الأسبوع")
+    assert 'class="quote swap-in"' in html  # plain text on the page, not a "card"
+
+
+def test_quote_has_no_source_line(client: TestClient) -> None:
+    html = client.get("/design").text
+    assert "مثل عربي" not in html
+    assert "قول مأثور" not in html
+
+
+def test_tapping_the_quote_loads_the_next_one(client: TestClient) -> None:
+    """The quote itself is the button: it asks for the next quote and replaces itself."""
+    html = client.get("/design/quote", params={"n": 0}).text
+    assert html.lstrip().startswith("<button")
+    assert 'hx-get="/design/quote?n=1"' in html
+    assert 'hx-target="this"' in html
+
+
+def test_quotes_change_in_turn(client: TestClient) -> None:
+    texts = {client.get("/design/quote", params={"n": n}).text for n in range(3)}
+    assert len(texts) == 3
+
+
+def test_quote_has_no_hint_text(client: TestClient) -> None:
+    """Removed at the user's request: the quote alone, no "tap for another" line."""
+    assert "اضغط لاقتباس ثاني" not in client.get("/design").text
+
+
+def test_button_examples_are_back(client: TestClient) -> None:
+    assert "الأزرار" in client.get("/design").text

@@ -1,0 +1,17 @@
+{% extends "skeleton.html" %}
+{# Shown when a form arrives with an old or missing CSRF token. Usually innocent: the
+   form was sent again from an old page (refresh or back button after logging in).
+   Nothing was changed, so we just send the user somewhere current. #}
+
+{% block title %}الصفحة قديمة · مسار{% endblock %}
+
+{% block body %}
+<main class="auth">
+  <section class="card auth__card">
+    <div class="auth__brand">{{ icon("flame") }} مسار</div>
+    <h1 class="auth__title">هذي الصفحة قديمة</h1>
+    <p>انرسل النموذج من صفحة قديمة (مثلًا بعد التحديث أو الرجوع للخلف)، فما سوّينا أي تغيير.</p>
+    <a class="btn btn--primary auth__submit" href="/">رجوع لمسار</a>
+  </section>
+</main>
+{% endblock %}

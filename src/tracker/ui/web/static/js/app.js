@@ -11,11 +11,6 @@ function digitLocale() {
   return "ar-u-nu-" + digits + "-ca-gregory";
 }
 
-// Same rules as format_number() in Python: at most 2 decimals, thousands separator.
-function formatNumber(value) {
-  return new Intl.NumberFormat(digitLocale(), { maximumFractionDigits: 2 }).format(value);
-}
-
 // ---------- Clock (in the user's time zone, not the computer's) ----------
 function startClock() {
   var clock = document.querySelector(".clock");
@@ -60,15 +55,6 @@ function setupSettingsForm() {
     var theme = data.get("theme");
     root.dataset.theme = theme === "system" ? deviceTheme : theme;
     root.style.setProperty("--font-scale", data.get("font_scale"));
-    root.style.setProperty("--overlay-opacity", data.get("overlay"));
-    root.style.setProperty("--bg-blur", data.get("blur") + "px");
-    form.querySelectorAll(".slider").forEach(function (slider) {
-      var label = slider.closest(".field").querySelector("[data-slider-value]");
-      var value = Number(slider.value);
-      label.textContent = slider.dataset.format === "percent"
-        ? formatNumber(Math.round(value * 100)) + "%"
-        : formatNumber(value) + "px";
-    });
   }
 
   function updateSaveBar() {
@@ -139,13 +125,70 @@ function setupQuickLog() {
   });
 }
 
+// ---------- Sun / moon buttons (account pages) ----------
+// The theme changes at once here; HTMX (hx-post on the same button) saves it on the server.
+function setupThemeToggle() {
+  var buttons = document.querySelectorAll("[data-set-theme]");
+  if (!buttons.length) return;
+  var root = document.documentElement;
+
+  function markCurrent() {
+    buttons.forEach(function (button) {
+      // aria-pressed tells screen readers (and our CSS) which one is on.
+      button.setAttribute("aria-pressed", String(button.dataset.setTheme === root.dataset.theme));
+    });
+  }
+
+  buttons.forEach(function (button) {
+    button.addEventListener("click", function () {
+      root.dataset.theme = button.dataset.setTheme;
+      markCurrent();
+    });
+  });
+  markCurrent();
+}
+
+// ---------- Forms that must be sent only once ----------
+// Sign-up takes 2-3 seconds (bcrypt is slow on purpose). Without this, a second click
+// sends the form again: the account is created by the first request, the second one
+// answers "name taken", and the recovery codes from the first answer are never seen.
+document.addEventListener("submit", function (event) {
+  var form = event.target;
+  if (!form.matches("[data-submit-once]")) return;
+  if (form.dataset.sending) {
+    event.preventDefault(); // already on its way: ignore the extra click
+    return;
+  }
+  form.dataset.sending = "true";
+  var button = form.querySelector("[type=submit]");
+  if (button) {
+    button.disabled = true; // the form is still sent: the submit event has already fired
+    if (button.dataset.busyLabel) button.textContent = button.dataset.busyLabel;
+  }
+});
+
+// Coming BACK to a page (back button) can show it from the browser's memory, with the
+// button still disabled. "pageshow" fires then too, so we make the forms usable again.
+window.addEventListener("pageshow", function (event) {
+  if (!event.persisted) return; // a fresh load: nothing to undo
+  document.querySelectorAll("[data-submit-once]").forEach(function (form) {
+    delete form.dataset.sending;
+    var button = form.querySelector("[type=submit]");
+    if (button) button.disabled = false;
+  });
+});
+
 // ---------- Toasts remove themselves after fading out ----------
 document.addEventListener("animationend", function (event) {
-  if (event.animationName === "toast-out") event.target.remove();
+  // Toasts and the welcome message remove themselves once they have faded out.
+  if (event.animationName === "toast-out" || event.animationName === "welcome-out") {
+    event.target.remove();
+  }
 });
 
 document.addEventListener("DOMContentLoaded", function () {
   startClock();
   setupQuickLog();
   setupSettingsForm();
+  setupThemeToggle();
 });
