@@ -3,7 +3,7 @@
 هذي الخريطة توريك **وين كل ملف**، **وش وظيفته**، و**وش حالته**.
 تتحدّث بعد كل خطوة نخلصها.
 
-> 📊 **الإنجاز الحالي: 20%** · المرحلة 1 · الخطوة الجاية: 8.5 (أرشفة الأقسام)
+> 📊 **الإنجاز الحالي: 22%** · المرحلة 1 · الخطوة الجاية: C2a (تغيير كلمة المرور)
 
 ---
 
@@ -47,11 +47,12 @@ personal-tracker/
 │   │   ├── rules.py ........... ✅ 🔐 حارس البوابة: شروط اسم المستخدم وكلمة المرور
 │   │   ├── passwords.py ....... ✅ 🔐 آلة البصمة: bcrypt hash + verify
 │   │   └── accounts.py ........ ✅ 🔐 الاستقبال: إنشاء حساب، دخول، قفل بعد 5 محاولات
+│   │                            ⏳ 🔐 + تغيير كلمة المرور، رموز الاسترداد، حذف الحساب (C2)
 │   │
 │   ├── core/ .................. 🧩 منطق التطبيق
 │   │   ├── templates.py ....... ✅ كتالوج الأقسام الجاهزة (Study, Gym, Sleep...)
 │   │   ├── validation.py ...... ✅ مفتش الجودة: يتحقق من القيم ويحوّلها
-│   │   ├── categories.py ...... ✅ أقسام كل مستخدم (من القوالب أو خاصة)
+│   │   ├── categories.py ...... ✅ أقسام كل مستخدم (من القوالب أو خاصة) + الأرشفة والإرجاع
 │   │   ├── entries.py ......... ✅ التسجيلات اليومية: إضافة، عرض، تعديل، حذف
 │   │   └── resources.py ....... ⬜ مكتبة المصادر (المرحلة 2)
 │   │
@@ -95,7 +96,7 @@ personal-tracker/
 └── 🚫 data/ ................... بيانات المستخدمين (تنسوى لما تشغّل البرنامج)
     ├── users.json ............. 🔐 الحسابات: اسم + بصمة + عداد المحاولات
     └── users/<username>/ ...... مجلد خاص لكل مستخدم
-        ├── config.json ........ أقسامه + منطقته الزمنية
+        ├── config.json ........ أقسامه (النشطة والمؤرشفة) + منطقته الزمنية
         └── entries.csv ........ تسجيلاته (Long Format)
 ```
 
@@ -156,6 +157,7 @@ personal-tracker/
 | تضيف قالب جديد أو تغيّر حقول قالب | [templates.py](src/tracker/core/templates.py) |
 | تغيّر وش يُقبل في الأرقام أو yes/no | [validation.py](src/tracker/core/validation.py) |
 | تفهم حماية المسارات (Path Traversal) | [file_storage.py](src/tracker/storage/file_storage.py) (دالة `user_file`) |
+| تفهم الأرشفة وليش ما نحذف الأقسام | [categories.py](src/tracker/core/categories.py) (دوال `archive_category` و `_set_archived`) |
 | تفهم الحفظ الآمن (ملف مؤقت ثم `os.replace`) | [file_storage.py](src/tracker/storage/file_storage.py) (دالة `_atomic_write`) |
 | تعرف ليش اتخذنا قرار معيّن | [PROGRESS.md](PROGRESS.md) (قسم Design decisions) |
 | تشغّل الاختبارات | `python -m pytest` في التيرمنال، بعد ما تفعّل الـ venv |
@@ -171,9 +173,9 @@ personal-tracker/
 | `auth/rules.py` | `tests/auth/test_rules.py` | 28 |
 | `auth/passwords.py` | `tests/auth/test_passwords.py` | 12 |
 | `auth/accounts.py` | `tests/auth/test_accounts.py` | 18 |
-| `core/templates.py` | `tests/core/test_templates.py` | 27 |
+| `core/templates.py` | `tests/core/test_templates.py` | 28 |
 | `core/validation.py` | `tests/core/test_validation.py` | 57 |
-| `core/categories.py` | `tests/core/test_categories.py` | 33 |
-| `core/entries.py` | `tests/core/test_entries.py` | 26 |
+| `core/categories.py` | `tests/core/test_categories.py` | 41 |
+| `core/entries.py` | `tests/core/test_entries.py` | 29 |
 | `storage/file_storage.py` | `tests/storage/test_file_storage.py` | 38 |
-| **المجموع** | | **244** |
+| **المجموع** | | **256** |

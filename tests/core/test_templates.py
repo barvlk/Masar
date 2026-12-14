@@ -80,5 +80,11 @@ def test_template_converts_to_plain_dict() -> None:
             {"name": "hours", "type": "number", "unit": "hours"},
             {"name": "quality", "type": "scale", "unit": None},
         ),
+        "archived": False,
     }
     assert json.loads(json.dumps(sleep))["fields"][0]["unit"] == "hours"
+
+
+def test_templates_are_never_archived() -> None:
+    """A template is a fresh category: it always starts active."""
+    assert not any(t.archived for t in ALL_TEMPLATES)

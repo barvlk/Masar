@@ -2,8 +2,8 @@
 
 ## Current status
 - **Phase:** 1 (accounts, categories, entries: CLI). Started 2026-12-14.
-- **Next step:** Phase 1, Part C, step 8.5: archive a category instead of deleting it, and restore it from the archive. Explain first.
-- **Overall progress:** ~20% (see "How progress % is counted" below).
+- **Next step:** Phase 1, Part C2, step C2a: change password (after entering the old one). Explain first.
+- **Overall progress:** ~22% (see "How progress % is counted" below).
 
 ## Phase 1: in progress
 | Step | Status |
@@ -17,8 +17,8 @@
 | B6. `core/categories.py` + `file_storage.user_file` + `tests/core/test_categories.py` | ✅ 201/201 tests pass, ruff clean |
 | C7. `file_storage.py` CSV part (`read_csv`, `write_csv`, shared `_atomic_write`) + tests | ✅ 218/218 tests pass, ruff clean |
 | C8. `core/entries.py` + `tests/core/test_entries.py` + `tzdata` | ✅ 244/244 tests pass, ruff clean |
-| C8.5. Archive / restore a category | ⏳ Next |
-| C2a. Change password | |
+| C8.5. Archive / restore a category (in `categories.py`) + tests | ✅ 256/256 tests pass, ruff clean |
+| C2a. Change password | ⏳ Next |
 | C2b. Recovery codes | |
 | C2c. Export data (⚠️ neutralize CSV injection, see decisions) | |
 | C2d. Delete account | |
@@ -90,3 +90,6 @@ Report the % to the user after every finished step.
 - **Values in the CSV:** `True`/`False` → `"yes"`/`"no"`, and whole floats → `"45"` (not `"45.0"`). Reading back uses the field type from the user's categories. Reading does not re-apply validation rules, so old data stays readable if a rule changes later. An unknown field type falls back to text.
 - **`update_entry`:** Empty answers keep the old value. The date and category don't change. The new rows go where the old ones were, so the file order is kept.
 - **`PROJECT_MAP.md` (2026-12-14):** An Arabic map of every file with status marks, requested by the user. **Update its marks after every finished step**, together with this file.
+- **Archiving = an `archived: bool = False` field on `Category` (approved 2026-12-14):** One source of truth, not a separate list. Files saved earlier have no key, so `item.get("archived", False)` keeps them working (backward compatibility). `_set_archived` changes the flag in place, so a restored category keeps its position.
+- **Archived categories:** `list_categories` returns active ones only, unless `include_archived=True`. `get_category` refuses archived ones unless `include_archived=True`. Adding a name that is in the archive is refused, with a hint to restore it. No new entries in an archived category, but its old entries can still be edited or deleted. ⚠️ `entries._field_types` must include archived categories, or old values come back as text.
+- **Archiving single fields is postponed** to Phase 3, together with editing fields (see IDEAS.md).

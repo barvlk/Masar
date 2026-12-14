@@ -230,3 +230,32 @@ def test_delete_unknown_entry_raises() -> None:
     """Deleting an id that isn't there is reported."""
     with pytest.raises(EntryError, match="No entry found"):
         entries.delete_entry("ali", "does-not-exist")
+
+
+# ---------------- archived categories ----------------
+
+
+def test_cannot_log_into_an_archived_category() -> None:
+    """New entries need an active category."""
+    categories.archive_category("ali", "Sleep")
+    with pytest.raises(CategoryError, match="Restore it first"):
+        entries.add_entry("ali", "Sleep", {"hours": "7"}, now=NOW)
+
+
+def test_old_entries_of_archived_category_keep_their_types() -> None:
+    """The key reason for soft delete: 7.5 must come back as a number, not the text "7.5"."""
+    old = entries.add_entry("ali", "Sleep", {"hours": "7.5", "quality": "4"}, now=NOW)
+    categories.archive_category("ali", "Sleep")
+    [loaded] = entries.list_entries("ali", "Sleep")
+    assert loaded == old
+    assert loaded.values == {"hours": 7.5, "quality": 4}
+
+
+def test_old_entries_of_archived_category_can_be_fixed_or_deleted() -> None:
+    """Correcting history is still allowed after archiving."""
+    old = entries.add_entry("ali", "Sleep", {"hours": "7"}, now=NOW)
+    categories.archive_category("ali", "Sleep")
+    fixed = entries.update_entry("ali", old.entry_id, {"hours": "8"})
+    assert fixed.values["hours"] == 8.0
+    entries.delete_entry("ali", old.entry_id)
+    assert entries.list_entries("ali") == []

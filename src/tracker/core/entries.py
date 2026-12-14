@@ -89,6 +89,7 @@ def add_entry(
     `raw_values` maps field name -> what the user typed. Empty answers are skipped,
     but at least one field must be filled. `entry_date` defaults to today; past dates
     are allowed (forgot to log yesterday), future dates are not.
+    Archived categories are refused (get_category raises CategoryError).
     """
     category = categories.get_category(username, category_name)
     values = _parse_values(category, raw_values)
@@ -137,7 +138,8 @@ def update_entry(username: str, entry_id: str, raw_values: dict[str, str]) -> En
         raise EntryError(ENTRY_NOT_FOUND_ERROR)
 
     old_entry = _rows_to_entries(username, old_rows)[0]
-    category = categories.get_category(username, old_entry.category)
+    # Fixing an old entry is fine even if its category was archived since.
+    category = categories.get_category(username, old_entry.category, include_archived=True)
     changes = _parse_values(category, raw_values)
     if not changes:
         return old_entry  # Nothing typed: nothing to save.
@@ -252,10 +254,14 @@ def _rows_to_entries(username: str, rows: list[dict[str, str]]) -> list[Entry]:
 
 
 def _field_types(username: str) -> dict[tuple[str, str], str]:
-    """Map (category name, field name) -> field type, for all the user's categories."""
+    """Map (category name, field name) -> field type, for all the user's categories.
+
+    Archived categories are included on purpose: without them, old entries of an
+    archived category would come back as text ("60") instead of numbers (60.0).
+    """
     return {
         (category.name, field.name): field.type
-        for category in categories.list_categories(username)
+        for category in categories.list_categories(username, include_archived=True)
         for field in category.fields
     }
 

@@ -1,10 +1,14 @@
 """Each user's own categories: picked from templates or built from scratch.
 
 Saved in data/users/<username>/config.json as:
-    {"categories": [{"name": "Study", "fields": [{"name": ..., "type": ..., "unit": ...}]}]}
+    {"categories": [{"name": "Study", "fields": [...], "archived": false}]}
 
 Every function takes the username and only touches that user's file, so one user
-can never read or change another user's categories. Archiving (soft delete) is a later step.
+can never read or change another user's categories.
+
+Categories are never deleted, only archived (soft delete): an archived category is
+hidden from daily use, but its definition stays, so its old entries keep their
+field types and old reports stay correct. It can be restored at any time.
 """
 
 import re
@@ -22,6 +26,12 @@ CONFIG_FILENAME = "config.json"
 CATEGORY_NAME_ERROR = f"Category name must be 1-{config.CATEGORY_NAME_MAX_LENGTH} characters long."
 CATEGORY_EXISTS_ERROR = "You already have a category named {name}."
 CATEGORY_NOT_FOUND_ERROR = "You have no category named {name}."
+CATEGORY_ARCHIVED_ERROR = "{name} is in your archive. Restore it first."
+CATEGORY_IN_ARCHIVE_ERROR = (
+    "{name} is already in your archive. Restore it instead of adding it again."
+)
+ALREADY_ARCHIVED_ERROR = "{name} is already archived."
+NOT_ARCHIVED_ERROR = "{name} is not in your archive."
 FIELD_COUNT_ERROR = f"A category needs 1-{config.MAX_FIELDS_PER_CATEGORY} fields."
 FIELD_NAME_ERROR = (
     "Field name {name!r} must start with an English letter and use only English letters, "
@@ -40,17 +50,34 @@ class CategoryError(Exception):
     """Raised when a category can't be added or found. The message is safe to show the user."""
 
 
-def list_categories(username: str) -> list[Category]:
-    """Return this user's categories, in the order they were added."""
+def list_categories(username: str, include_archived: bool = False) -> list[Category]:
+    """Return this user's active categories, in the order they were added.
+
+    Pass include_archived=True to get archived ones too (needed to read old entries).
+    """
     data = _load(username)
-    return [_category_from_dict(item) for item in data["categories"]]
+    all_categories = [_category_from_dict(item) for item in data["categories"]]
+    if include_archived:
+        return all_categories
+    return [category for category in all_categories if not category.archived]
 
 
-def get_category(username: str, name: str) -> Category:
-    """Return one of this user's categories by name, ignoring case and outer spaces."""
+def list_archived_categories(username: str) -> list[Category]:
+    """Return only this user's archived categories."""
+    return [c for c in list_categories(username, include_archived=True) if c.archived]
+
+
+def get_category(username: str, name: str, include_archived: bool = False) -> Category:
+    """Return one of this user's categories by name, ignoring case and outer spaces.
+
+    An archived category raises CategoryError unless include_archived=True,
+    so nothing new can be logged into it by mistake.
+    """
     wanted = name.strip().casefold()
-    for category in list_categories(username):
+    for category in list_categories(username, include_archived=True):
         if category.name.casefold() == wanted:
+            if category.archived and not include_archived:
+                raise CategoryError(CATEGORY_ARCHIVED_ERROR.format(name=category.name))
             return category
     raise CategoryError(CATEGORY_NOT_FOUND_ERROR.format(name=name.strip()))
 
@@ -78,6 +105,16 @@ def add_custom_category(username: str, name: str, fields: list[Field]) -> Catego
     return category
 
 
+def archive_category(username: str, name: str) -> Category:
+    """Hide a category from daily use without deleting it or its entries. Return it."""
+    return _set_archived(username, name, archived=True)
+
+
+def restore_category(username: str, name: str) -> Category:
+    """Bring an archived category back into daily use, in its old position. Return it."""
+    return _set_archived(username, name, archived=False)
+
+
 def normalize_field_name(raw: str) -> str:
     """Turn what the user typed into a field key: "Pages Read" -> "pages_read"."""
     # Spaces and dashes become one underscore each run, so "a  -  b" -> "a_b".
@@ -100,21 +137,52 @@ def _load(username: str) -> dict[str, Any]:
 
 
 def _save_new_category(username: str, category: Category) -> None:
-    """Append a category to the user's file, refusing a name they already use."""
+    """Append a category to the user's file, refusing a name they already use.
+
+    Archived names count too: a second "Gym" would mix its entries with the old one.
+    """
     data = _load(username)
-    taken = {item["name"].casefold() for item in data["categories"]}
-    if category.name.casefold() in taken:
-        raise CategoryError(CATEGORY_EXISTS_ERROR.format(name=category.name))
+    existing = _find(data, category.name)
+    if existing is not None:
+        message = CATEGORY_IN_ARCHIVE_ERROR if existing.get("archived") else CATEGORY_EXISTS_ERROR
+        raise CategoryError(message.format(name=existing["name"]))
 
     data["categories"].append(asdict(category))
     file_storage.write_json(_config_path(username), data)
+
+
+def _set_archived(username: str, name: str, archived: bool) -> Category:
+    """Set one category's archived flag and save. Shared by archive and restore."""
+    data = _load(username)
+    item = _find(data, name)
+    if item is None:
+        raise CategoryError(CATEGORY_NOT_FOUND_ERROR.format(name=name.strip()))
+    if item.get("archived", False) == archived:
+        message = ALREADY_ARCHIVED_ERROR if archived else NOT_ARCHIVED_ERROR
+        raise CategoryError(message.format(name=item["name"]))
+
+    # The item stays where it is in the list, so a restored category keeps its position.
+    item["archived"] = archived
+    file_storage.write_json(_config_path(username), data)
+    return _category_from_dict(item)
+
+
+def _find(data: dict[str, Any], name: str) -> dict[str, Any] | None:
+    """Return the saved category dict with this name (ignoring case), or None."""
+    wanted = name.strip().casefold()
+    for item in data["categories"]:
+        if item["name"].casefold() == wanted:
+            return item
+    return None
 
 
 def _category_from_dict(item: dict[str, Any]) -> Category:
     """Rebuild a Category from its JSON form (the opposite of asdict)."""
     # Field(**field) passes each dict key as a keyword: Field(name=..., type=..., unit=...).
     fields = tuple(Field(**field) for field in item["fields"])
-    return Category(item["name"], fields)
+    # .get with a default: files saved before archiving existed have no "archived" key,
+    # and they must keep working (backward compatibility).
+    return Category(item["name"], fields, item.get("archived", False))
 
 
 def _clean_field(field: Field) -> Field:

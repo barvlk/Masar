@@ -30,6 +30,8 @@ class Category:
 
     name: str
     fields: tuple[Field, ...]  # A tuple, not a list, so it can't be changed either
+    # Archived = hidden from daily use but kept, so old entries still read correctly.
+    archived: bool = False
 
 
 # Every activity uses the same "duration" field in minutes, so Phase 2 can compare

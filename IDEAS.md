@@ -13,8 +13,8 @@ For each one: the idea, which phase it fits, and how complex it is.
 - **Phase:** Late Phase 1 (custom categories) or Phase 3 (the `fields` table can hold `min_value` and `max_value` columns).
 - **Complexity:** Low to medium. Add optional `min`/`max` to `Field`, and `_parse_number` checks them.
 
-## Rename a category (and edit its fields)
-- **Idea:** Let the user rename a category or add a field to it later.
+## Rename a category, edit its fields, archive a single field
+- **Idea:** Let the user rename a category, add a field to it later, or archive one field. Archiving keeps the field's definition so its old values still read correctly, the same way category archiving works.
 - **Why it waits:** In Phase 1, `entries.csv` stores the category **name**, so a rename would split old entries from new ones. Adding a field is safe. Removing one should archive it, not delete it.
 - **Phase:** 3. The `categories` table gives each category a stable `category_id`, and entries point to that, so a rename becomes a one-row update.
 - **Complexity:** Low in Phase 3. Medium if done in Phase 1, because every row in `entries.csv` would need rewriting.

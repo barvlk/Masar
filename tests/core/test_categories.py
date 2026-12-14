@@ -5,6 +5,7 @@ so these tests never touch the real data/ folder.
 """
 
 import re
+from dataclasses import asdict
 
 import pytest
 
@@ -173,3 +174,83 @@ def test_refused_category_is_not_saved() -> None:
         categories.add_custom_category("ali", "Bad", [])
     saved = file_storage.read_json(file_storage.user_file("ali", categories.CONFIG_FILENAME))
     assert [c["name"] for c in saved["categories"]] == ["Gym"]
+
+
+# ---------------- archive / restore ----------------
+
+
+def test_archived_category_is_hidden_but_kept() -> None:
+    """Archiving hides it from daily use, but it stays in the file with archived: true."""
+    categories.add_template("ali", "Study")
+    categories.add_template("ali", "Gym")
+    archived = categories.archive_category("ali", "gym")
+
+    assert archived.archived is True
+    assert [c.name for c in categories.list_categories("ali")] == ["Study"]
+    assert [c.name for c in categories.list_archived_categories("ali")] == ["Gym"]
+    saved = file_storage.read_json(file_storage.user_file("ali", categories.CONFIG_FILENAME))
+    gym = saved["categories"][1]
+    assert (gym["name"], gym["archived"]) == ("Gym", True)
+
+
+def test_restore_brings_it_back_in_the_same_position() -> None:
+    """A restored category is active again and keeps its old place in the list."""
+    for name in ("Study", "Gym", "Sleep"):
+        categories.add_template("ali", name)
+    categories.archive_category("ali", "Gym")
+    restored = categories.restore_category("ali", "GYM")
+
+    assert restored.archived is False
+    assert [c.name for c in categories.list_categories("ali")] == ["Study", "Gym", "Sleep"]
+    assert categories.list_archived_categories("ali") == []
+
+
+def test_get_archived_category_needs_permission() -> None:
+    """By default an archived category is refused, with a hint to restore it."""
+    categories.add_template("ali", "Gym")
+    categories.archive_category("ali", "Gym")
+    with pytest.raises(CategoryError, match="in your archive. Restore it first"):
+        categories.get_category("ali", "Gym")
+    assert categories.get_category("ali", "Gym", include_archived=True).archived is True
+
+
+@pytest.mark.parametrize("add_again", ["template", "custom"])
+def test_cannot_add_a_name_that_is_in_the_archive(add_again: str) -> None:
+    """A second "Gym" would mix with the archived one's entries, so we point to restore."""
+    categories.add_template("ali", "Gym")
+    categories.archive_category("ali", "Gym")
+    with pytest.raises(CategoryError, match="Restore it instead"):
+        if add_again == "template":
+            categories.add_template("ali", "gym")
+        else:
+            categories.add_custom_category("ali", "GYM", [PAGES])
+
+
+def test_archive_and_restore_report_wrong_states() -> None:
+    """Missing, already archived, and not archived are all clear errors."""
+    categories.add_template("ali", "Gym")
+    with pytest.raises(CategoryError, match="no category named Nope"):
+        categories.archive_category("ali", "Nope")
+    with pytest.raises(CategoryError, match="not in your archive"):
+        categories.restore_category("ali", "Gym")
+    categories.archive_category("ali", "Gym")
+    with pytest.raises(CategoryError, match="already archived"):
+        categories.archive_category("ali", "Gym")
+
+
+def test_archiving_only_affects_that_user() -> None:
+    """ali archiving his Study leaves sara's Study active."""
+    categories.add_template("ali", "Study")
+    categories.add_template("sara", "Study")
+    categories.archive_category("ali", "Study")
+    assert [c.name for c in categories.list_categories("sara")] == ["Study"]
+
+
+def test_old_config_without_archived_key_still_loads() -> None:
+    """Files saved before archiving existed have no "archived" key: they count as active."""
+    path = file_storage.user_file("ali", categories.CONFIG_FILENAME)
+    old_format = {"categories": [{"name": "Reading", "fields": [asdict(PAGES)]}]}
+    file_storage.write_json(path, old_format)
+    [reading] = categories.list_categories("ali")
+    assert reading.name == "Reading"
+    assert reading.archived is False
