@@ -11,6 +11,7 @@ import pytest
 
 from tracker import config
 from tracker.auth import accounts
+from tracker.core import categories
 from tracker.storage import file_storage
 
 PASSWORD = "MySecret123"
@@ -367,3 +368,96 @@ def test_account_summary_of_unknown_user_raises(users_file: Path) -> None:
     """There is nothing to summarize for a name with no account."""
     with pytest.raises(accounts.AccountError):
         accounts.account_summary("nobody", users_file)
+
+
+# ---------------- delete_account ----------------
+
+
+def give_data(name: str) -> Path:
+    """Put some real data in the user's folder (a category) and return the folder."""
+    categories.add_template(name, "Study")
+    folder = config.USERS_DIR / name
+    assert folder.is_dir()
+    return folder
+
+
+def test_delete_removes_the_folder_and_the_account(ali: str, users_file: Path) -> None:
+    """Everything goes: the data folder, the hash, the codes; login no longer works."""
+    folder = give_data("ali")
+    accounts.delete_account("ali", PASSWORD, "ali", users_file)
+
+    assert not folder.exists()
+    saved = file_storage.read_json(users_file)
+    assert "ali" not in saved["users"]
+    assert "ali" not in saved["login_attempts"]
+    with pytest.raises(accounts.LoginError):
+        accounts.login("ali", PASSWORD, users_file)
+
+
+def test_delete_leaves_other_users_untouched(ali: str, users_file: Path) -> None:
+    """sara's account and folder survive ali's deletion."""
+    accounts.create_account("sara", "HerSecret123", users_file)
+    sara_folder = give_data("sara")
+    give_data("ali")
+
+    accounts.delete_account("ali", PASSWORD, "ali", users_file)
+    assert sara_folder.is_dir()
+    assert accounts.login("sara", "HerSecret123", users_file) == "sara"
+
+
+@pytest.mark.parametrize("typed", ["", "al", "sara", "yes"])
+def test_wrong_confirmation_deletes_nothing(ali: str, users_file: Path, typed: str) -> None:
+    """The typed name must match; otherwise nothing is touched and no attempt is counted."""
+    folder = give_data("ali")
+    with pytest.raises(accounts.AccountError) as error:
+        accounts.delete_account("ali", WRONG_PASSWORD, typed, users_file)
+    assert error.value.messages == [accounts.DELETE_CONFIRMATION_MESSAGE]
+    assert folder.is_dir()
+    assert "ali" not in file_storage.read_json(users_file)["login_attempts"]
+
+
+def test_confirmation_ignores_case_and_spaces(ali: str, users_file: Path) -> None:
+    """ " ALI " confirms the account "ali", like everywhere else."""
+    accounts.delete_account("ali", PASSWORD, " ALI ", users_file)
+    assert "ali" not in file_storage.read_json(users_file)["users"]
+
+
+def test_wrong_password_deletes_nothing_and_counts(ali: str, users_file: Path) -> None:
+    """A wrong password keeps everything and counts toward the lockout."""
+    folder = give_data("ali")
+    with pytest.raises(accounts.AccountError) as error:
+        accounts.delete_account("ali", WRONG_PASSWORD, "ali", users_file)
+    assert error.value.messages == [accounts.WRONG_CURRENT_PASSWORD_MESSAGE]
+    assert folder.is_dir()
+    assert file_storage.read_json(users_file)["login_attempts"]["ali"]["failed"] == 1
+
+
+def test_account_without_a_data_folder_can_be_deleted(ali: str, users_file: Path) -> None:
+    """A user who never added anything has no folder; deleting still works."""
+    assert not (config.USERS_DIR / "ali").exists()
+    accounts.delete_account("ali", PASSWORD, "ali", users_file)
+    assert "ali" not in file_storage.read_json(users_file)["users"]
+
+
+def test_if_folder_delete_fails_the_account_stays(
+    ali: str, users_file: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Folder first, account second: a failure in between leaves a usable account."""
+    give_data("ali")
+
+    def broken_rmtree(path: object) -> None:
+        raise OSError("disk error")
+
+    monkeypatch.setattr(file_storage.shutil, "rmtree", broken_rmtree)
+    with pytest.raises(OSError):
+        accounts.delete_account("ali", PASSWORD, "ali", users_file)
+    assert accounts.login("ali", PASSWORD, users_file) == "ali"
+
+
+def test_same_name_can_sign_up_again_and_starts_empty(ali: str, users_file: Path) -> None:
+    """After deletion the name is free, and the new owner sees none of the old data."""
+    give_data("ali")
+    accounts.delete_account("ali", PASSWORD, "ali", users_file)
+
+    accounts.create_account("ali", "NewOwner123", users_file)
+    assert categories.list_categories("ali") == []

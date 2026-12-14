@@ -30,6 +30,7 @@ WRONG_CURRENT_PASSWORD_MESSAGE = "Current password is wrong."
 SAME_PASSWORD_MESSAGE = "New password must be different from the current one."
 # Same idea as LOGIN_FAILED_MESSAGE: never reveal whether the username exists.
 RECOVERY_FAILED_MESSAGE = "Wrong username or recovery code."
+DELETE_CONFIRMATION_MESSAGE = "To confirm, type your username exactly."
 
 
 class AccountError(Exception):
@@ -203,6 +204,38 @@ def regenerate_recovery_codes(
     data["users"][name]["recovery_codes"] = recovery.hash_codes(codes)
     file_storage.write_json(users_file, data)
     return codes
+
+
+def delete_account(
+    username: str,
+    password: str,
+    confirmation: str,
+    users_file: Path | None = None,
+    now: datetime | None = None,
+) -> None:
+    """Permanently delete the account and ALL its data. There is no undo.
+
+    Needs two confirmations: `confirmation` must be the username (stops accidents),
+    and `password` must be right (stops someone else at an unlocked computer).
+    Raises AccountError if either check fails; nothing is deleted then.
+    """
+    users_file = users_file or config.USERS_FILE
+
+    # Check the typed confirmation first: no bcrypt, no failed attempt counted.
+    if rules.normalize_username(confirmation) != rules.normalize_username(username):
+        raise AccountError([DELETE_CONFIRMATION_MESSAGE])
+    name = _confirm_password(username, password, users_file, now)
+
+    # Order matters. Delete the data folder FIRST, then the account. If we stop in
+    # between, the worst case is an account with no data (the user can retry). The other
+    # order could leave a data folder with no account, and someone who later signs up
+    # with the same name would inherit the old user's data.
+    file_storage.delete_user_folder(name)
+
+    data = _load_accounts(users_file)
+    del data["users"][name]
+    data["login_attempts"].pop(name, None)
+    file_storage.write_json(users_file, data)
 
 
 def account_summary(username: str, users_file: Path | None = None) -> dict[str, Any]:

@@ -8,6 +8,7 @@ import csv
 import json
 import os
 import re
+import shutil
 import tempfile
 import zipfile
 from collections.abc import Callable, Sequence
@@ -23,19 +24,41 @@ def user_file(username: str, filename: str) -> Path:
     Every per-user file path is built here, so the path-traversal guard lives in one place.
     Raises ValueError if the result would point anywhere outside that user's own folder.
     """
-    # Layer 1: the name must look like a real username (rules.py already enforces this
-    # at sign-up; checking again here is "defense in depth").
-    if re.fullmatch(config.USERNAME_PATTERN, username) is None:
-        raise ValueError(f"Invalid username for a data path: {username!r}")
-
-    # Layer 2: resolve() turns "a/../b" into its real location. If the final path
+    user_dir = _user_dir(username)
+    # resolve() turns "a/../b" into its real location. If the final path
     # isn't inside the user's folder, something tried to escape it.
-    user_dir = (config.USERS_DIR / username).resolve()
     path = (user_dir / filename).resolve()
     # path == user_dir means the filename was "" or ".": that's the folder, not a file.
     if path == user_dir or not path.is_relative_to(user_dir):
         raise ValueError(f"Path escapes the user folder: {filename!r}")
     return path
+
+
+def delete_user_folder(username: str) -> None:
+    """Permanently delete data/users/<username>/ and everything in it.
+
+    The most dangerous operation in the app, so it goes through the same guard as
+    user_file: it can only ever remove one user's own folder. A missing folder is fine.
+    """
+    user_dir = _user_dir(username)
+    if user_dir.exists():
+        shutil.rmtree(user_dir)
+
+
+def _user_dir(username: str) -> Path:
+    """Return data/users/<username>/ after checking it can't point anywhere else."""
+    # Layer 1: the name must look like a real username (rules.py already enforces this
+    # at sign-up; checking again here is "defense in depth").
+    if re.fullmatch(config.USERNAME_PATTERN, username) is None:
+        raise ValueError(f"Invalid username for a data path: {username!r}")
+
+    # Layer 2: after resolve() (which also follows links), the folder must sit
+    # directly inside the users folder: not the users folder itself, not elsewhere.
+    users_dir = config.USERS_DIR.resolve()
+    user_dir = (users_dir / username).resolve()
+    if user_dir.parent != users_dir:
+        raise ValueError(f"User folder escapes the users folder: {username!r}")
+    return user_dir
 
 
 def read_json(path: Path) -> dict[str, Any]:

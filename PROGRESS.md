@@ -2,8 +2,8 @@
 
 ## Current status
 - **Phase:** 1 (accounts, categories, entries: CLI). Started 2026-12-14.
-- **Next step:** Phase 1, Part C2, step C2d: delete the account and all its data permanently (with confirmation). Explain first.
-- **Overall progress:** ~27% (see "How progress % is counted" below).
+- **Next step:** Phase 1, Part D, step 9: `ui/cli.py` + `main.py` (start menu: sign up / log in / recover; main menu: daily entry / manage categories / recent entries / account / quit). Explain first. This is the LAST step of Phase 1. After it comes the end-of-phase review (tests, code review, security review, summary + 3 questions).
+- **Overall progress:** ~28% (see "How progress % is counted" below).
 
 ## Phase 1: in progress
 | Step | Status |
@@ -21,8 +21,8 @@
 | C2a. Change password (`accounts.change_password`) + tests | ✅ 266/266 tests pass, ruff clean |
 | C2b. Recovery codes (`auth/recovery.py` + `accounts.recover_account` / `regenerate_recovery_codes`) + tests | ✅ 287/287 tests pass, ruff clean |
 | C2c. Export data (`core/export.py` + `file_storage.write_zip` + `accounts.account_summary`) + tests | ✅ 313/313 tests pass, ruff clean |
-| C2d. Delete account | ⏳ Next |
-| D9. `cli.py` + `main.py` | |
+| C2d. Delete account (`accounts.delete_account` + `file_storage.delete_user_folder`) + tests | ✅ 332/332 tests pass, ruff clean |
+| D9. `cli.py` + `main.py` | ⏳ Next |
 
 ## How progress % is counted
 Each phase gets a weight based on its size: Phase 0 = 5%, 1 = 25%, 2 = 20%, 3 = 35%, 4 = 10%, 5 = 5%.
@@ -105,3 +105,6 @@ Report the % to the user after every finished step.
 - **CSV injection handled at export (output), as planned:** `neutralize_cell` prefixes `'` to cells starting with `= + - @ \t \r` (OWASP). The stored data is unchanged. The exported CSV starts with a BOM so Excel shows Arabic correctly.
 - **`_atomic_write(..., binary=True)`:** Supports `write_zip`. ZIP files are bytes, not text.
 - **Export needs no password in the CLI** (the user is logged in and nothing changes). ⚠️ Revisit in Phase 3 (web): consider re-authentication before export.
+- **`delete_account(username, password, confirmation)` (2026-12-14):** Two confirmations. Typing the username stops accidents, and is checked first (no bcrypt, no attempt counted). The password goes through `_confirm_password` with the lockout, which stops someone else at an unlocked computer.
+- **Deletion order: data folder FIRST, then the account entry:** A failure in between leaves an account with no data, which is safe and can be retried. The reverse order could leave an orphan folder that a future sign-up with the same name would inherit (a privacy leak). This is tested by breaking `shutil.rmtree`.
+- **`file_storage.delete_user_folder` and the shared `_user_dir` guard:** The resolved folder must sit directly inside `USERS_DIR` (never `USERS_DIR` itself, never elsewhere, links followed). `user_file` uses the same guard. Exports saved outside `data/` are the user's own copies and are not touched.

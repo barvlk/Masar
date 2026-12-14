@@ -3,7 +3,7 @@
 هذي الخريطة توريك **وين كل ملف**، **وش وظيفته**، و**وش حالته**.
 تتحدّث بعد كل خطوة نخلصها.
 
-> 📊 **الإنجاز الحالي: 27%** · المرحلة 1 · الخطوة الجاية: C2d (حذف الحساب)
+> 📊 **الإنجاز الحالي: 28%** · المرحلة 1 · الخطوة الجاية: 9 (واجهة التيرمنال) — آخر خطوة في المرحلة 1
 
 ---
 
@@ -41,14 +41,14 @@ personal-tracker/
 ├── src/tracker/ ............... 📦 كود التطبيق كله هنا
 │   ├── __init__.py ............ ✅ يخلي المجلد "حزمة" بايثون تقدر تستورد منها
 │   ├── config.py .............. ✅ لوحة الإعدادات: المسارات وكل الأرقام الثابتة
-│   ├── main.py ................ ⬜ نقطة تشغيل البرنامج (الخطوة 9)
+│   ├── main.py ................ ⏳ نقطة تشغيل البرنامج (الخطوة 9)
 │   │
 │   ├── auth/ .................. 🔐 الأمان والحسابات
 │   │   ├── rules.py ........... ✅ 🔐 حارس البوابة: شروط اسم المستخدم وكلمة المرور
 │   │   ├── passwords.py ....... ✅ 🔐 آلة البصمة: bcrypt hash + verify
 │   │   ├── recovery.py ........ ✅ 🔐 رموز الاسترداد: توليد (secrets) + بصمة + بحث بوقت ثابت
-│   │   └── accounts.py ........ ✅ 🔐 الاستقبال: إنشاء حساب، دخول، قفل، تغيير كلمة المرور، استرداد
-│   │                            ⬜ 🔐 + حذف الحساب (C2d)
+│   │   └── accounts.py ........ ✅ 🔐 الاستقبال: إنشاء حساب، دخول، قفل، تغيير كلمة المرور،
+│   │                                 استرداد، حذف الحساب نهائيًا
 │   │
 │   ├── core/ .................. 🧩 منطق التطبيق
 │   │   ├── templates.py ....... ✅ كتالوج الأقسام الجاهزة (Study, Gym, Sleep...)
@@ -59,7 +59,7 @@ personal-tracker/
 │   │   └── resources.py ....... ⬜ مكتبة المصادر (المرحلة 2)
 │   │
 │   ├── storage/ ............... 💾 الحفظ والقراءة
-│   │   ├── file_storage.py .... ✅ 🔐 أمين المستودع: JSON و CSV و ZIP + حماية المسارات
+│   │   ├── file_storage.py .... ✅ 🔐 أمين المستودع: JSON و CSV و ZIP + حماية المسارات + حذف مجلد مستخدم
 │   │   └── database.py ........ ⬜ قاعدة البيانات (المرحلة 3)
 │   │
 │   ├── algorithms/ ............ 🧠 الخوارزميات
@@ -77,7 +77,7 @@ personal-tracker/
 │   │   └── weekly_summary.py .. ⬜ مراجعة أسبوعية من Claude (المرحلة 4)
 │   │
 │   └── ui/ .................... 🖥️ الواجهات
-│       ├── cli.py ............. ⬜ واجهة التيرمنال (الخطوة 9)
+│       ├── cli.py ............. ⏳ واجهة التيرمنال (الخطوة 9)
 │       └── web/ ............... ⬜ واجهة Streamlit (المرحلة 3)
 │
 ├── tests/ ..................... 🧪 الاختبارات (نفس تقسيم src)
@@ -166,6 +166,7 @@ personal-tracker/
 | تفهم حماية المسارات (Path Traversal) | [file_storage.py](src/tracker/storage/file_storage.py) (دالة `user_file`) |
 | تفهم الأرشفة وليش ما نحذف الأقسام | [categories.py](src/tracker/core/categories.py) (دوال `archive_category` و `_set_archived`) |
 | تفهم الحماية من CSV Injection (تحقق عند الإدخال، ونظّف عند الإخراج) | [export.py](src/tracker/core/export.py) (دالة `neutralize_cell`) |
+| تفهم ليش نحذف المجلد قبل الحساب | [accounts.py](src/tracker/auth/accounts.py) (دالة `delete_account`) |
 | تفهم الحفظ الآمن (ملف مؤقت ثم `os.replace`) | [file_storage.py](src/tracker/storage/file_storage.py) (دالة `_atomic_write`) |
 | تعرف ليش اتخذنا قرار معيّن | [PROGRESS.md](PROGRESS.md) (قسم Design decisions) |
 | تشغّل الاختبارات | `python -m pytest` في التيرمنال، بعد ما تفعّل الـ venv |
@@ -181,11 +182,11 @@ personal-tracker/
 | `auth/rules.py` | `tests/auth/test_rules.py` | 28 |
 | `auth/passwords.py` | `tests/auth/test_passwords.py` | 12 |
 | `auth/recovery.py` | `tests/auth/test_recovery.py` | 11 |
-| `auth/accounts.py` | `tests/auth/test_accounts.py` | 40 |
+| `auth/accounts.py` | `tests/auth/test_accounts.py` | 51 |
 | `core/templates.py` | `tests/core/test_templates.py` | 28 |
 | `core/validation.py` | `tests/core/test_validation.py` | 57 |
 | `core/categories.py` | `tests/core/test_categories.py` | 41 |
 | `core/entries.py` | `tests/core/test_entries.py` | 29 |
 | `core/export.py` | `tests/core/test_export.py` | 22 |
-| `storage/file_storage.py` | `tests/storage/test_file_storage.py` | 40 |
-| **المجموع** | | **313** |
+| `storage/file_storage.py` | `tests/storage/test_file_storage.py` | 48 |
+| **المجموع** | | **332** |

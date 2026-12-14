@@ -242,3 +242,30 @@ def test_failed_zip_write_leaves_nothing_behind(tmp_path: Path) -> None:
     with pytest.raises(AttributeError):
         file_storage.write_zip(tmp_path / "export.zip", {"a.txt": None})  # type: ignore[dict-item]
     assert list(tmp_path.iterdir()) == []
+
+
+# ---------------- delete_user_folder ----------------
+
+
+def test_delete_user_folder_removes_only_that_folder() -> None:
+    """ali's folder and its files go; sara's folder stays."""
+    file_storage.write_json(file_storage.user_file("ali", "config.json"), {"a": 1})
+    file_storage.write_json(file_storage.user_file("sara", "config.json"), {"b": 2})
+
+    file_storage.delete_user_folder("ali")
+    assert not (config.USERS_DIR / "ali").exists()
+    assert (config.USERS_DIR / "sara" / "config.json").is_file()
+
+
+def test_delete_missing_user_folder_is_fine() -> None:
+    """Nothing to delete is not an error."""
+    file_storage.delete_user_folder("ghost")
+
+
+@pytest.mark.parametrize("username", ["..", "../users", "", ".", "ali/..", "Ali"])
+def test_delete_user_folder_refuses_anything_but_one_user(username: str) -> None:
+    """It can never be pointed at the users folder itself, or outside it."""
+    file_storage.write_json(file_storage.user_file("sara", "config.json"), {"b": 2})
+    with pytest.raises(ValueError):
+        file_storage.delete_user_folder(username)
+    assert (config.USERS_DIR / "sara" / "config.json").is_file()
