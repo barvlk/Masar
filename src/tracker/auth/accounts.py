@@ -1,20 +1,23 @@
-"""Creating accounts and logging in, with lockout after too many wrong passwords.
+"""Accounts: sign-up, login, password change and recovery, with lockout.
 
 Accounts are saved in data/users.json with this shape:
     {
-      "users":          {"ali": {"password_hash": "$2b$...", "created_at": "<UTC time>"}},
+      "users": {"ali": {"password_hash": "$2b$...", "recovery_codes": ["$2b$...", ...],
+                        "created_at": "<UTC time>"}},
       "login_attempts": {"ali": {"failed": 2, "locked_until": null}}
     }
-Plain passwords are never saved: only their bcrypt hash.
+Plain passwords and recovery codes are never saved: only their bcrypt hashes.
 """
 
+from collections.abc import Callable
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from functools import cache
 from pathlib import Path
 from typing import Any
 
 from tracker import config
-from tracker.auth import passwords, rules
+from tracker.auth import passwords, recovery, rules
 from tracker.storage import file_storage
 
 # One message for "no such user" AND "wrong password", so attackers can't
@@ -25,6 +28,8 @@ USERNAME_TAKEN_MESSAGE = "This username is already taken."
 # The user is already logged in when changing a password, so this message can be specific.
 WRONG_CURRENT_PASSWORD_MESSAGE = "Current password is wrong."
 SAME_PASSWORD_MESSAGE = "New password must be different from the current one."
+# Same idea as LOGIN_FAILED_MESSAGE: never reveal whether the username exists.
+RECOVERY_FAILED_MESSAGE = "Wrong username or recovery code."
 
 
 class AccountError(Exception):
@@ -47,8 +52,19 @@ class AccountLockedError(LoginError):
     """
 
 
-def create_account(username: str, password: str, users_file: Path | None = None) -> str:
-    """Create a new account and return its normalized username.
+@dataclass(frozen=True)
+class NewAccount:
+    """What create_account returns: the username and its recovery codes.
+
+    This is the ONLY time the codes exist as plain text. Show them to the user once.
+    """
+
+    username: str
+    recovery_codes: tuple[str, ...]
+
+
+def create_account(username: str, password: str, users_file: Path | None = None) -> NewAccount:
+    """Create a new account. Return its normalized username and fresh recovery codes.
 
     Raises AccountError if the username or password breaks the rules,
     or if the username is already taken (case-insensitive).
@@ -65,14 +81,16 @@ def create_account(username: str, password: str, users_file: Path | None = None)
     if name in data["users"]:
         raise AccountError([USERNAME_TAKEN_MESSAGE])
 
+    codes = recovery.generate_codes()
     data["users"][name] = {
         "password_hash": passwords.hash_password(password),
+        "recovery_codes": recovery.hash_codes(codes),
         "created_at": datetime.now(UTC).isoformat(),
     }
     # Failed attempts recorded before this name existed shouldn't lock out its new owner.
     data["login_attempts"].pop(name, None)
     file_storage.write_json(users_file, data)
-    return name
+    return NewAccount(name, tuple(codes))
 
 
 def login(
@@ -83,45 +101,20 @@ def login(
 ) -> str:
     """Check the username and password. Return the normalized username on success.
 
-    Raises LoginError with a generic message on any failure, and locks the name
-    for a while after too many wrong passwords in a row.
-    `now` is only passed by tests, to pretend time has passed.
+    Raises LoginError with a generic message on any failure, and AccountLockedError
+    after too many wrong tries in a row. `now` is only passed by tests.
     """
-    users_file = users_file or config.USERS_FILE
-    now = now or datetime.now(UTC)
-    name = rules.normalize_username(username)
 
-    # A badly formed name can't belong to any account. We still run bcrypt so the
-    # reply time looks the same, but we don't record it (it could never be locked anyway).
-    if rules.validate_username(name):
-        passwords.verify_password(password, _dummy_hash())
-        raise LoginError(LOGIN_FAILED_MESSAGE)
+    def password_matches(user: dict[str, Any] | None) -> bool:
+        # bcrypt runs even for a missing user (against a dummy hash), so the
+        # timing is the same and doesn't reveal whether the name exists.
+        stored_hash = user["password_hash"] if user else _dummy_hash()
+        return passwords.verify_password(password, stored_hash)
 
-    data = _load_accounts(users_file)
-    attempts = data["login_attempts"].get(name)
-    # While locked, even the right password is refused. Otherwise an attacker
-    # could keep guessing during the lock and still learn when a guess is correct.
-    if attempts and _is_locked(attempts, now):
-        raise AccountLockedError(ACCOUNT_LOCKED_MESSAGE)
-
-    user = data["users"].get(name)
-    stored_hash = user["password_hash"] if user else _dummy_hash()
-    # bcrypt runs in both cases (real or dummy hash), so the timing is the same.
-    password_ok = passwords.verify_password(password, stored_hash)
-
-    if user and password_ok:
-        if attempts:  # Only rewrite the file if there is a counter to clear.
-            del data["login_attempts"][name]
-            file_storage.write_json(users_file, data)
-        return name
-
-    # Failures are counted for ANY well-formed name, existing or not, so the
-    # "locked" message can't be used to discover which accounts exist.
-    just_locked = _record_failure(data, name, now)
-    file_storage.write_json(users_file, data)
-    if just_locked:
-        raise AccountLockedError(ACCOUNT_LOCKED_MESSAGE)
-    raise LoginError(LOGIN_FAILED_MESSAGE)
+    name, _ = _check_with_lockout(
+        username, password_matches, LOGIN_FAILED_MESSAGE, users_file or config.USERS_FILE, now
+    )
+    return name
 
 
 def change_password(
@@ -146,19 +139,132 @@ def change_password(
     if errors:
         raise AccountError(errors)
 
-    # Reuse login() to check the current password, so wrong guesses here are
-    # counted and locked exactly like on the login screen. Without this, someone
-    # using an unlocked computer could guess the password here without limit.
+    name = _confirm_password(username, old_password, users_file, now)
+    data = _load_accounts(users_file)  # Reload: login() may have just saved the file.
+    data["users"][name]["password_hash"] = passwords.hash_password(new_password)
+    file_storage.write_json(users_file, data)
+
+
+def recover_account(
+    username: str,
+    code: str,
+    new_password: str,
+    users_file: Path | None = None,
+    now: datetime | None = None,
+) -> int:
+    """Set a new password using a recovery code. Return how many codes are left.
+
+    The used code is deleted, so it can never work twice. Wrong codes count toward
+    the same lockout as wrong passwords; otherwise attackers would guess codes instead.
+    Raises AccountError with a generic message on any failure.
+    """
+    users_file = users_file or config.USERS_FILE
+    errors = rules.validate_password(new_password)
+    if errors:
+        raise AccountError(errors)
+
+    matched_index: int | None = None
+
+    def code_matches(user: dict[str, Any] | None) -> bool:
+        nonlocal matched_index  # Lets this inner function set the variable above.
+        code_hashes = user.get("recovery_codes", []) if user else []
+        matched_index = recovery.find_matching_code(code, code_hashes, _dummy_hash())
+        return matched_index is not None
+
     try:
-        name = login(username, old_password, users_file, now)
+        name, data = _check_with_lockout(
+            username, code_matches, RECOVERY_FAILED_MESSAGE, users_file, now
+        )
+    except LoginError as error:  # Also catches AccountLockedError (it's a subclass).
+        raise AccountError([str(error)]) from None
+
+    user = data["users"][name]
+    del user["recovery_codes"][matched_index]
+    user["password_hash"] = passwords.hash_password(new_password)
+    file_storage.write_json(users_file, data)
+    return len(user["recovery_codes"])
+
+
+def regenerate_recovery_codes(
+    username: str,
+    password: str,
+    users_file: Path | None = None,
+    now: datetime | None = None,
+) -> list[str]:
+    """Replace all of the user's recovery codes with new ones, and return the new codes.
+
+    For when codes run out or get lost. Needs the current password; old codes stop working.
+    """
+    users_file = users_file or config.USERS_FILE
+    name = _confirm_password(username, password, users_file, now)
+
+    codes = recovery.generate_codes()
+    data = _load_accounts(users_file)
+    data["users"][name]["recovery_codes"] = recovery.hash_codes(codes)
+    file_storage.write_json(users_file, data)
+    return codes
+
+
+# ---------------- helpers ----------------
+
+
+def _check_with_lockout(
+    username: str,
+    check: Callable[[dict[str, Any] | None], bool],
+    failed_message: str,
+    users_file: Path,
+    now: datetime | None,
+) -> tuple[str, dict[str, Any]]:
+    """Run a secret check (password or recovery code) behind the shared lockout.
+
+    `check` gets the user's saved record, or None if the name doesn't exist, and must
+    do the same slow work in both cases. Returns (username, accounts data) on success.
+    All login-style protections live here, once: generic messages, timing, lockout.
+    """
+    now = now or datetime.now(UTC)
+    name = rules.normalize_username(username)
+
+    # A badly formed name can't belong to any account. We still run the check so the
+    # reply time looks the same, but we don't record it (it could never be locked anyway).
+    if rules.validate_username(name):
+        check(None)
+        raise LoginError(failed_message)
+
+    data = _load_accounts(users_file)
+    attempts = data["login_attempts"].get(name)
+    # While locked, even the right secret is refused. Otherwise an attacker could
+    # keep guessing during the lock and still learn when a guess is correct.
+    if attempts and _is_locked(attempts, now):
+        raise AccountLockedError(ACCOUNT_LOCKED_MESSAGE)
+
+    user = data["users"].get(name)
+    if check(user) and user is not None:
+        if attempts:  # Only rewrite the file if there is a counter to clear.
+            del data["login_attempts"][name]
+            file_storage.write_json(users_file, data)
+        return name, data
+
+    # Failures are counted for ANY well-formed name, existing or not, so the
+    # "locked" message can't be used to discover which accounts exist.
+    just_locked = _record_failure(data, name, now)
+    file_storage.write_json(users_file, data)
+    if just_locked:
+        raise AccountLockedError(ACCOUNT_LOCKED_MESSAGE)
+    raise LoginError(failed_message)
+
+
+def _confirm_password(username: str, password: str, users_file: Path, now: datetime | None) -> str:
+    """Check the current password of a logged-in user, through login() and its lockout.
+
+    Used before sensitive changes. Without the lockout, someone at an unlocked
+    computer could guess the password here without limit. Raises AccountError.
+    """
+    try:
+        return login(username, password, users_file, now)
     except AccountLockedError as error:
         raise AccountError([str(error)]) from None
     except LoginError:
         raise AccountError([WRONG_CURRENT_PASSWORD_MESSAGE]) from None
-
-    data = _load_accounts(users_file)  # Reload: login() may have just saved the file.
-    data["users"][name]["password_hash"] = passwords.hash_password(new_password)
-    file_storage.write_json(users_file, data)
 
 
 @cache

@@ -27,7 +27,7 @@ def users_file(tmp_path: Path) -> Path:
 @pytest.fixture
 def ali(users_file: Path) -> str:
     """An existing account named 'ali' with PASSWORD."""
-    return accounts.create_account("ali", PASSWORD, users_file)
+    return accounts.create_account("ali", PASSWORD, users_file).username
 
 
 def fail_login(name: str, users_file: Path, times: int, now: datetime = START) -> str:
@@ -45,7 +45,7 @@ def fail_login(name: str, users_file: Path, times: int, now: datetime = START) -
 
 def test_create_account_returns_normalized_name(users_file: Path) -> None:
     """ " Ali " is saved and returned as "ali"."""
-    assert accounts.create_account(" Ali ", PASSWORD, users_file) == "ali"
+    assert accounts.create_account(" Ali ", PASSWORD, users_file).username == "ali"
 
 
 def test_password_is_never_saved_as_plain_text(ali: str, users_file: Path) -> None:
@@ -239,3 +239,112 @@ def test_lock_raises_the_specific_locked_error(ali: str, users_file: Path) -> No
     with pytest.raises(accounts.AccountLockedError):
         accounts.login("ali", PASSWORD, users_file, now=START)
     assert issubclass(accounts.AccountLockedError, accounts.LoginError)
+
+
+# ---------------- recovery codes ----------------
+
+NEW_AFTER_RECOVERY = "Recovered789"
+
+
+@pytest.fixture
+def ali_codes(users_file: Path) -> list[str]:
+    """Create 'ali' and return his plain recovery codes (shown only this once)."""
+    return list(accounts.create_account("ali", PASSWORD, users_file).recovery_codes)
+
+
+def test_new_account_gets_recovery_codes(ali_codes: list[str], users_file: Path) -> None:
+    """Sign-up returns RECOVERY_CODE_COUNT different codes; only hashes are saved."""
+    assert len(ali_codes) == config.RECOVERY_CODE_COUNT
+    assert len(set(ali_codes)) == len(ali_codes)
+
+    file_text = users_file.read_text(encoding="utf-8")
+    for code in ali_codes:
+        assert code not in file_text
+        assert code.replace("-", "") not in file_text
+    saved = file_storage.read_json(users_file)["users"]["ali"]["recovery_codes"]
+    assert len(saved) == config.RECOVERY_CODE_COUNT
+    assert all(h.startswith("$2b$") for h in saved)
+
+
+def test_recover_sets_new_password_and_uses_up_the_code(
+    ali_codes: list[str], users_file: Path
+) -> None:
+    """A valid code resets the password, and that code can't be used again."""
+    left = accounts.recover_account("ali", ali_codes[3], NEW_AFTER_RECOVERY, users_file)
+
+    assert left == config.RECOVERY_CODE_COUNT - 1
+    assert accounts.login("ali", NEW_AFTER_RECOVERY, users_file) == "ali"
+    with pytest.raises(accounts.LoginError):
+        accounts.login("ali", PASSWORD, users_file)
+    with pytest.raises(accounts.AccountError, match="recovery code"):
+        accounts.recover_account("ali", ali_codes[3], "Another123", users_file)
+
+
+@pytest.mark.parametrize("typed", ["lower", "no_dash", "spaces"])
+def test_recovery_code_is_forgiving_about_format(
+    ali_codes: list[str], users_file: Path, typed: str
+) -> None:
+    """Lowercase, missing dash, or spaces all still work."""
+    code = ali_codes[0]
+    variants = {
+        "lower": code.lower(),
+        "no_dash": code.replace("-", ""),
+        "spaces": f"  {code.replace('-', ' ')}  ",
+    }
+    accounts.recover_account("ali", variants[typed], NEW_AFTER_RECOVERY, users_file)
+    assert accounts.login("ali", NEW_AFTER_RECOVERY, users_file) == "ali"
+
+
+def test_wrong_code_and_unknown_user_get_the_same_message(
+    ali_codes: list[str], users_file: Path
+) -> None:
+    """Recovery must not reveal whether a username exists, just like login."""
+    messages = []
+    for name, code in [("ali", "AAAA-AAAA"), ("nobody", ali_codes[0]), ("../x", ali_codes[0])]:
+        with pytest.raises(accounts.AccountError) as error:
+            accounts.recover_account(name, code, NEW_AFTER_RECOVERY, users_file)
+        messages.append(error.value.messages)
+    assert messages == [[accounts.RECOVERY_FAILED_MESSAGE]] * 3
+
+
+def test_wrong_codes_share_the_login_lockout(ali_codes: list[str], users_file: Path) -> None:
+    """Guessing codes locks the account, and then even a real code is refused."""
+    for _ in range(config.MAX_LOGIN_ATTEMPTS):
+        with pytest.raises(accounts.AccountError):
+            accounts.recover_account("ali", "AAAA-AAAA", NEW_AFTER_RECOVERY, users_file, now=START)
+
+    with pytest.raises(accounts.AccountError, match="Too many failed attempts"):
+        accounts.recover_account("ali", ali_codes[0], NEW_AFTER_RECOVERY, users_file, now=START)
+    # And the lock applies to normal login too: it's one shared counter.
+    with pytest.raises(accounts.AccountLockedError):
+        accounts.login("ali", PASSWORD, users_file, now=START)
+
+
+def test_weak_new_password_is_refused_before_checking_the_code(
+    ali_codes: list[str], users_file: Path
+) -> None:
+    """The code isn't spent (or even checked) if the new password is too weak."""
+    with pytest.raises(accounts.AccountError, match="Password must"):
+        accounts.recover_account("ali", ali_codes[0], "weak", users_file)
+    saved = file_storage.read_json(users_file)["users"]["ali"]["recovery_codes"]
+    assert len(saved) == config.RECOVERY_CODE_COUNT
+
+
+def test_regenerate_replaces_all_old_codes(ali_codes: list[str], users_file: Path) -> None:
+    """New codes work; every old code stops working."""
+    new_codes = accounts.regenerate_recovery_codes("ali", PASSWORD, users_file)
+    assert len(new_codes) == config.RECOVERY_CODE_COUNT
+    assert not set(new_codes) & set(ali_codes)
+
+    with pytest.raises(accounts.AccountError, match="recovery code"):
+        accounts.recover_account("ali", ali_codes[0], NEW_AFTER_RECOVERY, users_file)
+    accounts.recover_account("ali", new_codes[0], NEW_AFTER_RECOVERY, users_file)
+
+
+def test_regenerate_needs_the_current_password(ali_codes: list[str], users_file: Path) -> None:
+    """Without the right password, the old codes stay as they were."""
+    before = file_storage.read_json(users_file)["users"]["ali"]["recovery_codes"]
+    with pytest.raises(accounts.AccountError) as error:
+        accounts.regenerate_recovery_codes("ali", WRONG_PASSWORD, users_file)
+    assert error.value.messages == [accounts.WRONG_CURRENT_PASSWORD_MESSAGE]
+    assert file_storage.read_json(users_file)["users"]["ali"]["recovery_codes"] == before

@@ -2,8 +2,8 @@
 
 ## Current status
 - **Phase:** 1 (accounts, categories, entries: CLI). Started 2026-12-14.
-- **Next step:** Phase 1, Part C2, step C2b: recovery codes (shown once at sign-up, stored hashed, used to reset a forgotten password). Explain first.
-- **Overall progress:** ~23% (see "How progress % is counted" below).
+- **Next step:** Phase 1, Part C2, step C2c: export all of a user's data (⚠️ neutralize CSV injection). Explain first.
+- **Overall progress:** ~25% (see "How progress % is counted" below).
 
 ## Phase 1: in progress
 | Step | Status |
@@ -19,8 +19,8 @@
 | C8. `core/entries.py` + `tests/core/test_entries.py` + `tzdata` | ✅ 244/244 tests pass, ruff clean |
 | C8.5. Archive / restore a category (in `categories.py`) + tests | ✅ 256/256 tests pass, ruff clean |
 | C2a. Change password (`accounts.change_password`) + tests | ✅ 266/266 tests pass, ruff clean |
-| C2b. Recovery codes | ⏳ Next |
-| C2c. Export data (⚠️ neutralize CSV injection, see decisions) | |
+| C2b. Recovery codes (`auth/recovery.py` + `accounts.recover_account` / `regenerate_recovery_codes`) + tests | ✅ 287/287 tests pass, ruff clean |
+| C2c. Export data (⚠️ neutralize CSV injection, see decisions) | ⏳ Next |
 | C2d. Delete account | |
 | D9. `cli.py` + `main.py` | |
 
@@ -95,3 +95,8 @@ Report the % to the user after every finished step.
 - **Archiving single fields is postponed** to Phase 3, together with editing fields (see IDEAS.md).
 - **`change_password` checks the current password through `login()` (2026-12-14):** Wrong guesses on the change screen are counted and locked exactly like on the login screen, so someone at an unlocked computer can't guess the password without limit. The new password is checked first (rules, and it must differ from the old one), so a weak request never runs bcrypt or counts an attempt. The "Current password is wrong" message is specific, because the user is already logged in.
 - **`AccountLockedError(LoginError)`:** A subclass, so code can tell "locked" from "wrong password" without comparing message text. Old code catching `LoginError` still works.
+- **Recovery codes (2026-12-14):** 8 codes of 8 characters, generated with `secrets` (not `random`, which is predictable). The alphabet has 31 symbols, with no 0/O/1/I/L. Only bcrypt hashes are stored, in `users[name]["recovery_codes"]`. Input is forgiving (case, spaces and dashes are ignored). A used code is deleted. `create_account` now returns `NewAccount(username, recovery_codes)`, the only time the codes exist in plain text.
+- **One shared lockout for passwords and recovery codes:** `_check_with_lockout(username, check, failed_message, ...)` holds the generic message, dummy-work timing protection and lockout in one place. `login` and `recover_account` both use it. Without the shared counter, attackers would guess codes instead of passwords.
+- **`find_matching_code` always does `RECOVERY_CODE_COUNT` bcrypt checks:** It pads with the dummy hash and never stops early, so timing reveals neither whether the user exists nor how many codes are left. Cost: about 2 s per recovery, and sign-up is about 2 s slower (8 hashes). Acceptable for rare operations.
+- **`regenerate_recovery_codes` needs the current password:** It goes through `_confirm_password`, i.e. `login()` with the lockout, shared with `change_password`. Old codes stop working.
+- **`recover_account` checks the new password first,** so a weak password never spends or even checks a code.

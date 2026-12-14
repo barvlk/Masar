@@ -3,7 +3,7 @@
 هذي الخريطة توريك **وين كل ملف**، **وش وظيفته**، و**وش حالته**.
 تتحدّث بعد كل خطوة نخلصها.
 
-> 📊 **الإنجاز الحالي: 23%** · المرحلة 1 · الخطوة الجاية: C2b (رموز الاسترداد)
+> 📊 **الإنجاز الحالي: 25%** · المرحلة 1 · الخطوة الجاية: C2c (تصدير البيانات)
 
 ---
 
@@ -46,8 +46,9 @@ personal-tracker/
 │   ├── auth/ .................. 🔐 الأمان والحسابات
 │   │   ├── rules.py ........... ✅ 🔐 حارس البوابة: شروط اسم المستخدم وكلمة المرور
 │   │   ├── passwords.py ....... ✅ 🔐 آلة البصمة: bcrypt hash + verify
-│   │   └── accounts.py ........ ✅ 🔐 الاستقبال: إنشاء حساب، دخول، قفل بعد 5 محاولات، تغيير كلمة المرور
-│   │                            ⏳ 🔐 + رموز الاسترداد، حذف الحساب (C2b، C2d)
+│   │   ├── recovery.py ........ ✅ 🔐 رموز الاسترداد: توليد (secrets) + بصمة + بحث بوقت ثابت
+│   │   └── accounts.py ........ ✅ 🔐 الاستقبال: إنشاء حساب، دخول، قفل، تغيير كلمة المرور، استرداد
+│   │                            ⬜ 🔐 + حذف الحساب (C2d)
 │   │
 │   ├── core/ .................. 🧩 منطق التطبيق
 │   │   ├── templates.py ....... ✅ كتالوج الأقسام الجاهزة (Study, Gym, Sleep...)
@@ -84,6 +85,7 @@ personal-tracker/
 │   ├── auth/
 │   │   ├── test_rules.py ...... ✅ 🧪
 │   │   ├── test_passwords.py .. ✅ 🧪
+│   │   ├── test_recovery.py ... ✅ 🧪
 │   │   └── test_accounts.py ... ✅ 🧪
 │   ├── core/
 │   │   ├── test_templates.py .. ✅ 🧪
@@ -94,7 +96,7 @@ personal-tracker/
 │       └── test_file_storage.py ✅ 🧪
 │
 └── 🚫 data/ ................... بيانات المستخدمين (تنسوى لما تشغّل البرنامج)
-    ├── users.json ............. 🔐 الحسابات: اسم + بصمة + عداد المحاولات
+    ├── users.json ............. 🔐 الحسابات: اسم + بصمة كلمة المرور + بصمات رموز الاسترداد + عداد المحاولات
     └── users/<username>/ ...... مجلد خاص لكل مستخدم
         ├── config.json ........ أقسامه (النشطة والمؤرشفة) + منطقته الزمنية
         └── entries.csv ........ تسجيلاته (Long Format)
@@ -155,6 +157,8 @@ personal-tracker/
 | تشوف كيف تنحفظ كلمة المرور | [passwords.py](src/tracker/auth/passwords.py) |
 | تفهم حماية تسجيل الدخول (الرسالة العامة، هجوم التوقيت، القفل) | [accounts.py](src/tracker/auth/accounts.py) |
 | تفهم ليش تغيير كلمة المرور يستخدم `login()` | [accounts.py](src/tracker/auth/accounts.py) (دالة `change_password`) |
+| تفهم القفل المشترك بين الدخول والاسترداد | [accounts.py](src/tracker/auth/accounts.py) (دالة `_check_with_lockout`) |
+| تفهم رموز الاسترداد وليش `secrets` مو `random` | [recovery.py](src/tracker/auth/recovery.py) |
 | تضيف قالب جديد أو تغيّر حقول قالب | [templates.py](src/tracker/core/templates.py) |
 | تغيّر وش يُقبل في الأرقام أو yes/no | [validation.py](src/tracker/core/validation.py) |
 | تفهم حماية المسارات (Path Traversal) | [file_storage.py](src/tracker/storage/file_storage.py) (دالة `user_file`) |
@@ -173,10 +177,11 @@ personal-tracker/
 | `config.py` | `tests/test_config.py` | 5 |
 | `auth/rules.py` | `tests/auth/test_rules.py` | 28 |
 | `auth/passwords.py` | `tests/auth/test_passwords.py` | 12 |
-| `auth/accounts.py` | `tests/auth/test_accounts.py` | 28 |
+| `auth/recovery.py` | `tests/auth/test_recovery.py` | 11 |
+| `auth/accounts.py` | `tests/auth/test_accounts.py` | 38 |
 | `core/templates.py` | `tests/core/test_templates.py` | 28 |
 | `core/validation.py` | `tests/core/test_validation.py` | 57 |
 | `core/categories.py` | `tests/core/test_categories.py` | 41 |
 | `core/entries.py` | `tests/core/test_entries.py` | 29 |
 | `storage/file_storage.py` | `tests/storage/test_file_storage.py` | 38 |
-| **المجموع** | | **266** |
+| **المجموع** | | **287** |

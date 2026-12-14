@@ -45,6 +45,12 @@ BCRYPT_ROUNDS: int = 12
 MAX_LOGIN_ATTEMPTS: Final[int] = 5
 LOCKOUT_MINUTES: Final[int] = 15
 
+# Recovery codes (there's no email, so these are the way back in after a forgotten password).
+# 8 characters from a 31-symbol alphabet = about 850 billion possibilities per code,
+# and wrong tries share the login lockout, so guessing one is hopeless.
+RECOVERY_CODE_COUNT: Final[int] = 8
+RECOVERY_CODE_LENGTH: Final[int] = 8
+
 # ---------------- Data ----------------
 
 # Used to decide what "today" means for streaks and daily entries.
