@@ -5,6 +5,7 @@ so the real data/ folder is never touched.
 """
 
 import json
+import zipfile
 from pathlib import Path
 
 import pytest
@@ -222,3 +223,22 @@ def test_failed_csv_write_keeps_old_file_and_cleans_up(
 
     assert file_storage.read_csv(path, COLUMNS) == [make_row()]
     assert [p.name for p in tmp_path.iterdir()] == ["entries.csv"]
+
+
+# ---------------- ZIP ----------------
+
+
+def test_write_zip_stores_every_file(tmp_path: Path) -> None:
+    """Each name/text pair comes back out of the ZIP unchanged, Arabic included."""
+    path = tmp_path / "export.zip"
+    files = {"a.txt": "hello", "b.csv": "\ufeffx,y\n1,مذاكرة\n"}
+    file_storage.write_zip(path, files)
+    with zipfile.ZipFile(path) as archive:
+        assert {n: archive.read(n).decode("utf-8") for n in archive.namelist()} == files
+
+
+def test_failed_zip_write_leaves_nothing_behind(tmp_path: Path) -> None:
+    """If building the ZIP fails, no half-written ZIP or temp file is left."""
+    with pytest.raises(AttributeError):
+        file_storage.write_zip(tmp_path / "export.zip", {"a.txt": None})  # type: ignore[dict-item]
+    assert list(tmp_path.iterdir()) == []

@@ -205,6 +205,25 @@ def regenerate_recovery_codes(
     return codes
 
 
+def account_summary(username: str, users_file: Path | None = None) -> dict[str, Any]:
+    """Return safe-to-share facts about an account (for data export).
+
+    Never includes the password hash or recovery code hashes: they are useless to the
+    user, and a leaked export could let someone try to crack them offline.
+    Raises AccountError if the account doesn't exist.
+    """
+    users_file = users_file or config.USERS_FILE
+    name = rules.normalize_username(username)
+    user = _load_accounts(users_file)["users"].get(name)
+    if user is None:
+        raise AccountError([LOGIN_FAILED_MESSAGE])
+    return {
+        "username": name,
+        "created_at": user["created_at"],
+        "recovery_codes_left": len(user.get("recovery_codes", [])),
+    }
+
+
 # ---------------- helpers ----------------
 
 

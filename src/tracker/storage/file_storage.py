@@ -1,4 +1,4 @@
-"""Reading and writing data files: JSON (settings, accounts) and CSV (entries).
+"""Reading and writing data files: JSON (settings, accounts), CSV (entries), ZIP (export).
 
 This is the only module that opens files. The rest of the app asks it to load
 or save data, so switching to a database later (Phase 3) only changes the storage folder.
@@ -9,9 +9,10 @@ import json
 import os
 import re
 import tempfile
+import zipfile
 from collections.abc import Callable, Sequence
 from pathlib import Path
-from typing import Any, TextIO
+from typing import Any, BinaryIO, TextIO
 
 from tracker import config
 
@@ -108,13 +109,32 @@ def write_csv(path: Path, columns: Sequence[str], rows: list[dict[str, str]]) ->
     _atomic_write(path, dump, newline="")
 
 
+def write_zip(path: Path, files: dict[str, str]) -> None:
+    """Save several text files into one ZIP archive, safely (all-or-nothing).
+
+    `files` maps the name inside the ZIP (e.g. "entries.csv") to its text content.
+    """
+
+    def dump(file: BinaryIO) -> None:
+        # ZIP_DEFLATED compresses the files; the default (ZIP_STORED) doesn't.
+        with zipfile.ZipFile(file, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+            for name, text in files.items():
+                archive.writestr(name, text.encode("utf-8"))
+
+    _atomic_write(path, dump, binary=True)
+
+
 def _atomic_write(
-    path: Path, write_contents: Callable[[TextIO], None], newline: str | None = None
+    path: Path,
+    write_contents: Callable[[Any], None],
+    newline: str | None = None,
+    binary: bool = False,
 ) -> None:
     """Write a file all-or-nothing: fill a temp file, then swap it in with os.replace.
 
     If anything fails midway, the old file stays complete and the temp file is removed.
-    Creates the folder if needed. Shared by write_json and write_csv (one place to fix).
+    Creates the folder if needed. Shared by write_json, write_csv and write_zip.
+    `binary=True` opens the file for bytes (a ZIP isn't text).
     """
     path.parent.mkdir(parents=True, exist_ok=True)
 
@@ -122,7 +142,11 @@ def _atomic_write(
     # (all-or-nothing) when both files are on the same drive.
     fd, temp_name = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".tmp")
     try:
-        with os.fdopen(fd, "w", encoding="utf-8", newline=newline) as file:
+        if binary:
+            file = os.fdopen(fd, "wb")
+        else:
+            file = os.fdopen(fd, "w", encoding="utf-8", newline=newline)
+        with file:
             write_contents(file)
         os.replace(temp_name, path)
     except BaseException:

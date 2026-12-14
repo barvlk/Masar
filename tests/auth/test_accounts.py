@@ -348,3 +348,22 @@ def test_regenerate_needs_the_current_password(ali_codes: list[str], users_file:
         accounts.regenerate_recovery_codes("ali", WRONG_PASSWORD, users_file)
     assert error.value.messages == [accounts.WRONG_CURRENT_PASSWORD_MESSAGE]
     assert file_storage.read_json(users_file)["users"]["ali"]["recovery_codes"] == before
+
+
+# ---------------- account_summary ----------------
+
+
+def test_account_summary_has_no_hashes(ali_codes: list[str], users_file: Path) -> None:
+    """Safe facts only: name, creation time, codes left. Never a hash."""
+    accounts.recover_account("ali", ali_codes[0], NEW_AFTER_RECOVERY, users_file)
+    summary = accounts.account_summary(" ALI ", users_file)
+    assert set(summary) == {"username", "created_at", "recovery_codes_left"}
+    assert summary["username"] == "ali"
+    assert summary["recovery_codes_left"] == config.RECOVERY_CODE_COUNT - 1
+    assert "$2b$" not in str(summary)
+
+
+def test_account_summary_of_unknown_user_raises(users_file: Path) -> None:
+    """There is nothing to summarize for a name with no account."""
+    with pytest.raises(accounts.AccountError):
+        accounts.account_summary("nobody", users_file)

@@ -3,7 +3,7 @@
 هذي الخريطة توريك **وين كل ملف**، **وش وظيفته**، و**وش حالته**.
 تتحدّث بعد كل خطوة نخلصها.
 
-> 📊 **الإنجاز الحالي: 25%** · المرحلة 1 · الخطوة الجاية: C2c (تصدير البيانات)
+> 📊 **الإنجاز الحالي: 27%** · المرحلة 1 · الخطوة الجاية: C2d (حذف الحساب)
 
 ---
 
@@ -55,10 +55,11 @@ personal-tracker/
 │   │   ├── validation.py ...... ✅ مفتش الجودة: يتحقق من القيم ويحوّلها
 │   │   ├── categories.py ...... ✅ أقسام كل مستخدم (من القوالب أو خاصة) + الأرشفة والإرجاع
 │   │   ├── entries.py ......... ✅ التسجيلات اليومية: إضافة، عرض، تعديل، حذف
+│   │   ├── export.py .......... ✅ 🔐 تصدير كل بيانات المستخدم في ZIP + حماية من CSV Injection
 │   │   └── resources.py ....... ⬜ مكتبة المصادر (المرحلة 2)
 │   │
 │   ├── storage/ ............... 💾 الحفظ والقراءة
-│   │   ├── file_storage.py .... ✅ 🔐 أمين المستودع: JSON و CSV + حماية المسارات
+│   │   ├── file_storage.py .... ✅ 🔐 أمين المستودع: JSON و CSV و ZIP + حماية المسارات
 │   │   └── database.py ........ ⬜ قاعدة البيانات (المرحلة 3)
 │   │
 │   ├── algorithms/ ............ 🧠 الخوارزميات
@@ -91,7 +92,8 @@ personal-tracker/
 │   │   ├── test_templates.py .. ✅ 🧪
 │   │   ├── test_validation.py . ✅ 🧪
 │   │   ├── test_categories.py . ✅ 🧪
-│   │   └── test_entries.py .... ✅ 🧪
+│   │   ├── test_entries.py .... ✅ 🧪
+│   │   └── test_export.py ..... ✅ 🧪
 │   └── storage/
 │       └── test_file_storage.py ✅ 🧪
 │
@@ -163,6 +165,7 @@ personal-tracker/
 | تغيّر وش يُقبل في الأرقام أو yes/no | [validation.py](src/tracker/core/validation.py) |
 | تفهم حماية المسارات (Path Traversal) | [file_storage.py](src/tracker/storage/file_storage.py) (دالة `user_file`) |
 | تفهم الأرشفة وليش ما نحذف الأقسام | [categories.py](src/tracker/core/categories.py) (دوال `archive_category` و `_set_archived`) |
+| تفهم الحماية من CSV Injection (تحقق عند الإدخال، ونظّف عند الإخراج) | [export.py](src/tracker/core/export.py) (دالة `neutralize_cell`) |
 | تفهم الحفظ الآمن (ملف مؤقت ثم `os.replace`) | [file_storage.py](src/tracker/storage/file_storage.py) (دالة `_atomic_write`) |
 | تعرف ليش اتخذنا قرار معيّن | [PROGRESS.md](PROGRESS.md) (قسم Design decisions) |
 | تشغّل الاختبارات | `python -m pytest` في التيرمنال، بعد ما تفعّل الـ venv |
@@ -178,10 +181,11 @@ personal-tracker/
 | `auth/rules.py` | `tests/auth/test_rules.py` | 28 |
 | `auth/passwords.py` | `tests/auth/test_passwords.py` | 12 |
 | `auth/recovery.py` | `tests/auth/test_recovery.py` | 11 |
-| `auth/accounts.py` | `tests/auth/test_accounts.py` | 38 |
+| `auth/accounts.py` | `tests/auth/test_accounts.py` | 40 |
 | `core/templates.py` | `tests/core/test_templates.py` | 28 |
 | `core/validation.py` | `tests/core/test_validation.py` | 57 |
 | `core/categories.py` | `tests/core/test_categories.py` | 41 |
 | `core/entries.py` | `tests/core/test_entries.py` | 29 |
-| `storage/file_storage.py` | `tests/storage/test_file_storage.py` | 38 |
-| **المجموع** | | **287** |
+| `core/export.py` | `tests/core/test_export.py` | 22 |
+| `storage/file_storage.py` | `tests/storage/test_file_storage.py` | 40 |
+| **المجموع** | | **313** |

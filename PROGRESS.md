@@ -2,8 +2,8 @@
 
 ## Current status
 - **Phase:** 1 (accounts, categories, entries: CLI). Started 2026-12-14.
-- **Next step:** Phase 1, Part C2, step C2c: export all of a user's data (⚠️ neutralize CSV injection). Explain first.
-- **Overall progress:** ~25% (see "How progress % is counted" below).
+- **Next step:** Phase 1, Part C2, step C2d: delete the account and all its data permanently (with confirmation). Explain first.
+- **Overall progress:** ~27% (see "How progress % is counted" below).
 
 ## Phase 1: in progress
 | Step | Status |
@@ -20,8 +20,8 @@
 | C8.5. Archive / restore a category (in `categories.py`) + tests | ✅ 256/256 tests pass, ruff clean |
 | C2a. Change password (`accounts.change_password`) + tests | ✅ 266/266 tests pass, ruff clean |
 | C2b. Recovery codes (`auth/recovery.py` + `accounts.recover_account` / `regenerate_recovery_codes`) + tests | ✅ 287/287 tests pass, ruff clean |
-| C2c. Export data (⚠️ neutralize CSV injection, see decisions) | ⏳ Next |
-| C2d. Delete account | |
+| C2c. Export data (`core/export.py` + `file_storage.write_zip` + `accounts.account_summary`) + tests | ✅ 313/313 tests pass, ruff clean |
+| C2d. Delete account | ⏳ Next |
 | D9. `cli.py` + `main.py` | |
 
 ## How progress % is counted
@@ -100,3 +100,8 @@ Report the % to the user after every finished step.
 - **`find_matching_code` always does `RECOVERY_CODE_COUNT` bcrypt checks:** It pads with the dummy hash and never stops early, so timing reveals neither whether the user exists nor how many codes are left. Cost: about 2 s per recovery, and sign-up is about 2 s slower (8 hashes). Acceptable for rare operations.
 - **`regenerate_recovery_codes` needs the current password:** It goes through `_confirm_password`, i.e. `login()` with the lockout, shared with `change_password`. Old codes stop working.
 - **`recover_account` checks the new password first,** so a weak password never spends or even checks a code.
+- **Export = one ZIP (2026-12-14):** It holds `entries.csv`, `settings.json` (time zone + all categories, archived too), `account.json` (username, created_at, recovery_codes_left, exported_at) and `README.txt`. The name is `masar-export-<user>-<YYYYmmdd-HHMMSS>.zip`, written to a folder the caller chooses (the CLI picks it in step 9). It lives in a new `core/export.py`, because it combines auth + categories + entries, and `auth/` must not know about entries.
+- **No hashes in the export:** They are useless to the user, and a leaked export would allow offline cracking. `accounts.account_summary` returns safe fields only.
+- **CSV injection handled at export (output), as planned:** `neutralize_cell` prefixes `'` to cells starting with `= + - @ \t \r` (OWASP). The stored data is unchanged. The exported CSV starts with a BOM so Excel shows Arabic correctly.
+- **`_atomic_write(..., binary=True)`:** Supports `write_zip`. ZIP files are bytes, not text.
+- **Export needs no password in the CLI** (the user is logged in and nothing changes). ⚠️ Revisit in Phase 3 (web): consider re-authentication before export.
