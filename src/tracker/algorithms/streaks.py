@@ -39,10 +39,16 @@ def current_streak(dates: Iterable[date], today: date) -> int:
     return count
 
 
-def longest_streak(dates: Iterable[date]) -> int:
-    """Return the longest run of consecutive logged days ever."""
+def longest_streak(dates: Iterable[date], today: date) -> int:
+    """Return the longest run of consecutive logged days up to `today`.
+
+    Dates after `today` are ignored, exactly like in current_streak, so the
+    best streak can never count a day that hasn't happened yet.
+    """
+    # Same filter as current_streak. A "future" day can exist after a time zone
+    # change: an entry made today in Tokyo is still tomorrow in Los Angeles.
     # sorted(set(...)): oldest first, each day once.
-    days = sorted(set(dates))
+    days = sorted({day for day in dates if day <= today})
     if not days:
         return 0
 

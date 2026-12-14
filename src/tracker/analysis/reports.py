@@ -130,7 +130,7 @@ def _summarize_category(
         name=category.name,
         days_logged=len({entry.date for entry in this_week}),  # a set counts each day once
         current_streak=streaks.current_streak(dates, today),
-        longest_streak=streaks.longest_streak(dates),
+        longest_streak=streaks.longest_streak(dates, today),
         fields=fields,
     )
 
