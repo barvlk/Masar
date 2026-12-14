@@ -1,0 +1,28 @@
+# ---- Secrets & user data (NEVER upload these) ----
+# Real API keys and passwords live here; only .env.example is shared.
+.env
+# Every user's accounts, password hashes and entries. Private by design.
+data/
+
+# ---- Virtual environment ----
+# Rebuilt from requirements.txt, so there's no reason to upload it (it's big and OS-specific).
+venv/
+.venv/
+
+# ---- Python auto-generated files ----
+# Compiled bytecode Python creates to start faster; regenerated automatically.
+__pycache__/
+*.py[cod]
+
+# ---- Tool caches ----
+# Temporary files from pytest and ruff; safe to delete anytime.
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# ---- Editor / OS clutter ----
+.vscode/
+.idea/
+Thumbs.db
+.DS_Store

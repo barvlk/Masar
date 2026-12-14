@@ -1,0 +1,53 @@
+"""Project-wide settings: file paths and constants.
+
+Every other module imports its settings from here, so a rule (like the
+minimum password length) is defined once and changed in one place.
+"""
+
+from pathlib import Path
+from typing import Final
+
+# ---------------- Paths ----------------
+
+# config.py lives in <project>/src/tracker/, so going up 3 levels gives the project root.
+# Building paths from __file__ (not the current folder) means the app finds its data
+# no matter which folder you run it from.
+PROJECT_ROOT: Final[Path] = Path(__file__).resolve().parents[2]
+
+# All user data lives here. This folder is in .gitignore and never uploaded.
+DATA_DIR: Final[Path] = PROJECT_ROOT / "data"
+
+# Accounts file: usernames + password hashes only (never plain passwords).
+USERS_FILE: Final[Path] = DATA_DIR / "users.json"
+
+# Each user gets their own folder inside this one: data/users/<username>/
+USERS_DIR: Final[Path] = DATA_DIR / "users"
+
+# ---------------- Account rules ----------------
+
+USERNAME_MIN_LENGTH: Final[int] = 3
+USERNAME_MAX_LENGTH: Final[int] = 20
+# Only English letters, digits and underscore. This blocks characters like "/" or ".."
+# that could be used to reach other users' folders (path traversal).
+USERNAME_PATTERN: Final[str] = r"^[a-z0-9_]+$"
+
+PASSWORD_MIN_LENGTH: Final[int] = 8
+# bcrypt ignores everything after 72 bytes, so we cap the length well below that.
+PASSWORD_MAX_LENGTH: Final[int] = 64
+
+# After this many wrong passwords in a row, the account is locked for a while.
+MAX_LOGIN_ATTEMPTS: Final[int] = 5
+LOCKOUT_MINUTES: Final[int] = 15
+
+# ---------------- Data ----------------
+
+# Used to decide what "today" means for streaks and daily entries.
+DEFAULT_TIMEZONE: Final[str] = "Asia/Riyadh"
+
+# The field types a category can have.
+FIELD_TYPES: Final[tuple[str, ...]] = ("number", "text", "yes/no", "scale")
+SCALE_MIN: Final[int] = 1
+SCALE_MAX: Final[int] = 5
+
+# Long-format columns: one row per (entry, field), so any category fits the same file.
+ENTRY_COLUMNS: Final[tuple[str, ...]] = ("entry_id", "date", "category", "field", "value")

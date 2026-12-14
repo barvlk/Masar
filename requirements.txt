@@ -1,0 +1,10 @@
+# Phase 1 dependencies only. More libraries are added in later phases.
+
+# Password hashing (salted, slow on purpose). Never write our own crypto.
+bcrypt>=4.2
+
+# Testing framework.
+pytest>=8.3
+
+# Linter + formatter: keeps every file in the same style.
+ruff>=0.8
