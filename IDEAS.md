@@ -3,6 +3,16 @@
 Ideas we'll consider later, so they don't distract from the current phase.
 For each one: the idea, which phase it fits, and how complex it is.
 
+## Hide the /design demo page in production
+- **Idea:** `/design` is a workbench with no login. Mount it only when a `DEBUG` setting is on, or delete it once all pages exist.
+- **Phase:** 3, step F13 (deploy) at the latest.
+- **Complexity:** Low.
+
+## Sidebar with a pattern or picture
+- **Idea:** The reference image has a soft pattern/picture behind the sidebar. Add it as a setting with the backgrounds (step D7), using the same overlay so the nav text stays readable.
+- **Phase:** 3, step D7.
+- **Complexity:** Low.
+
 ## Per-field min/max for numbers
 - **Idea:** Let a custom number field set its own range, e.g. "weight change" from -10 to 10, or "sleep hours" from 0 to 24. Right now every number must be 0 or more, with no upper limit.
 - **Phase:** Late Phase 1 (custom categories) or Phase 3 (the `fields` table can hold `min_value` and `max_value` columns).

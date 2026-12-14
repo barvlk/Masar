@@ -1,0 +1,54 @@
+<!doctype html>
+{# The skeleton every page shares: head, background, sidebar, toast area, scripts.
+   Pages fill the "content" block. dir="rtl" + lang="ar" make the whole page right-to-left. #}
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}مسار{% endblock %}</title>
+  {# Runs before the page is drawn, so the saved theme shows at once (no flash of the wrong theme). #}
+  <script src="{{ url_for('static', path='js/theme-init.js').path }}"></script>
+  <link rel="stylesheet" href="{{ url_for('static', path='css/theme.css').path }}">
+  <link rel="stylesheet" href="{{ url_for('static', path='css/components.css').path }}">
+  {# defer: download now, run after the HTML is read, so the page isn't blocked. #}
+  <script src="{{ url_for('static', path='js/htmx.min.js').path }}" defer></script>
+  <script src="{{ url_for('static', path='js/app.js').path }}" defer></script>
+</head>
+<body>
+  <div class="backdrop" aria-hidden="true"><div class="backdrop__image"></div></div>
+
+  <div class="layout">
+    <nav class="sidebar" aria-label="القائمة الرئيسية">
+      <div class="sidebar__brand">{{ icon("flame") }} مسار</div>
+      <ul class="nav">
+        {# active_nav comes from the route: the key of the page we are on. #}
+        {% for key, label, icon_name in [
+          ("today", "اليوم", "sun"),
+          ("categories", "أقسامي", "layout-grid"),
+          ("library", "المكتبة", "library-big"),
+          ("reports", "التقارير", "chart-line"),
+          ("friends", "الأصحاب", "users"),
+          ("settings", "الإعدادات", "settings"),
+        ] %}
+        <li>
+          <a class="nav__link" href="#" {% if key == active_nav %}aria-current="page"{% endif %}>
+            {{ icon(icon_name) }}<span>{{ label }}</span>
+          </a>
+        </li>
+        {% endfor %}
+      </ul>
+      <div class="clock" data-timezone="{{ timezone }}">
+        <div class="clock__time" data-clock-time>--:--</div>
+        <div class="clock__date" data-clock-date></div>
+      </div>
+    </nav>
+
+    <main class="content">
+      {% block content %}{% endblock %}
+    </main>
+  </div>
+
+  {# HTMX adds toast messages here. aria-live makes screen readers announce them. #}
+  <div class="toasts" id="toasts" aria-live="polite"></div>
+</body>
+</html>

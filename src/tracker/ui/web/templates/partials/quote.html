@@ -1,0 +1,12 @@
+{# The hero card with one quote. Rendered inside the full page, AND returned alone
+   by /design/quote: HTMX then replaces the old card (outerHTML) with this one. #}
+<section class="hero swap-in" id="quote" aria-label="اقتباس اليوم">
+  <p class="hero__quote">{{ quote }}</p>
+  <div class="row row--between">
+    <span class="hero__author">{{ author }}</span>
+    <button class="btn btn--ghost" type="button"
+            hx-get="/design/quote?n={{ next_n }}" hx-target="#quote" hx-swap="outerHTML">
+      اقتباس ثاني
+    </button>
+  </div>
+</section>

@@ -1,0 +1,17 @@
+{# One category card. Rendered in the page, AND returned alone after a quick log:
+   HTMX replaces the old card (same id) with this one, so only this card changes.
+   with_toast: after saving, the same response also carries a toast. hx-swap-oob
+   ("out of band") tells HTMX to put it in #toasts, outside the card it is swapping. #}
+<article class="card category-card swap-in" id="card-{{ card.key }}">
+  <div class="card__header">
+    <h3 class="card__title">{{ icon(card.icon_name) }}{{ card.title }}</h3>
+    <button class="btn btn--primary btn--icon" type="button" aria-label="تسجيل: {{ card.title }}"
+            hx-get="/design/log/{{ card.key }}" hx-target="#log-dialog-body" hx-swap="innerHTML">
+      {{ icon("plus") }}
+    </button>
+  </div>
+  <p class="{{ 'category-card__summary' if card.logged_today else 'muted' }}">{{ card.summary }}</p>
+</article>
+{% if with_toast | default(false) %}
+<div hx-swap-oob="beforeend:#toasts">{% include "partials/toast.html" %}</div>
+{% endif %}

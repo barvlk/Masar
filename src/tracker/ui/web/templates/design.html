@@ -1,0 +1,81 @@
+{% extends "base.html" %}
+{# The design workbench: every component, in both themes, before any real page is built. #}
+
+{% block title %}نظام التصميم · مسار{% endblock %}
+
+{% block content %}
+  {# Page header: title and date on the right. #}
+  <header class="page-header">
+    <div>
+      <h1 class="page-header__title">اليوم</h1>
+      <p class="muted" data-today-date></p>
+    </div>
+  </header>
+
+  {% include "partials/week_path.html" %}
+
+  {% include "partials/quote.html" %}
+
+  {# ---------- Category cards: the + opens the quick-log window ---------- #}
+  <section>
+    <h2 class="section-title">أقسامي</h2>
+    <div class="grid">
+      {% for card in cards %}
+      {% include "partials/category_card.html" %}
+      {% endfor %}
+    </div>
+  </section>
+
+  {# The quick-log window. <dialog> is built into the browser: showModal() opens it on top,
+     dims the page behind, keeps keyboard focus inside, and Esc closes it.
+     HTMX fills #log-dialog-body; app.js opens and closes the dialog. #}
+  <dialog class="sheet" id="log-dialog" aria-label="تسجيل سريع">
+    <div id="log-dialog-body"></div>
+  </dialog>
+
+  {# ---------- Buttons ---------- #}
+  <section class="card">
+    <h2 class="section-title">الأزرار</h2>
+    <div class="row">
+      <button class="btn btn--primary" type="button"
+              hx-get="/design/toast" hx-target="#toasts" hx-swap="beforeend">
+        {{ icon("check") }}حفظ
+      </button>
+      <button class="btn btn--secondary" type="button">{{ icon("plus") }}قسم جديد</button>
+      <button class="btn btn--ghost" type="button">إلغاء</button>
+      <button class="btn btn--secondary btn--icon" type="button" aria-label="بحث">{{ icon("search") }}</button>
+      <button class="btn btn--primary" type="button" disabled>معطّل</button>
+    </div>
+  </section>
+
+
+  {# ---------- Appearance controls (saved per user in step D7; here they only change this page) ---------- #}
+  <section class="card">
+    <h2 class="section-title">المظهر</h2>
+    <div class="form-grid">
+      <div class="field">
+        <span class="field__label" id="theme-label">الوضع</span>
+        <div class="segmented" role="radiogroup" aria-labelledby="theme-label">
+          <input type="radio" name="theme" id="theme-dark" value="dark" data-theme-choice>
+          <label for="theme-dark">{{ icon("moon") }}ليلي</label>
+          <input type="radio" name="theme" id="theme-light" value="light" data-theme-choice>
+          <label for="theme-light">{{ icon("sun") }}نهاري</label>
+        </div>
+      </div>
+      {% for var, label, min, max, step, value, unit in [
+        ("--font-scale", "حجم الخط", 0.875, 1.25, 0.0625, 1, "×"),
+        ("--overlay-opacity", "التعتيم", 0.3, 0.95, 0.05, 0.72, ""),
+        ("--bg-blur", "التغبيش", 0, 16, 1, 6, "px"),
+      ] %}
+      <label class="field">
+        <span class="field__label">{{ label }}: <span class="slider-value" data-slider-value>{{ value }}{{ unit }}</span></span>
+        <input class="slider" type="range" min="{{ min }}" max="{{ max }}" step="{{ step }}" value="{{ value }}"
+               data-css-var="{{ var }}" data-unit="{{ unit }}">
+      </label>
+      {% endfor %}
+    </div>
+    <p class="muted note">
+      الخلفية الحالية مؤقتة (تدرّج ألوان). الصور الحقيقية واختيار الألوان من الصورة تجي في خطوة الإعدادات.
+    </p>
+  </section>
+{% endblock %}
