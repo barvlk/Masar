@@ -2,8 +2,8 @@
 
 ## Current status
 - **Phase:** 1 (accounts, categories, entries: CLI). Started 2026-12-14.
-- **Next step:** Phase 1, Part C, step 8: `core/entries.py` (add / edit / delete an entry in `entries.csv`, Long Format with `entry_id`). Explain first.
-- **Overall progress:** ~18% (see "How progress % is counted" below).
+- **Next step:** Phase 1, Part C, step 8.5: archive a category instead of deleting it, and restore it from the archive. Explain first.
+- **Overall progress:** ~20% (see "How progress % is counted" below).
 
 ## Phase 1: in progress
 | Step | Status |
@@ -16,8 +16,8 @@
 | B5. `core/validation.py` + `tests/core/test_validation.py` | ✅ 155/155 tests pass, ruff clean |
 | B6. `core/categories.py` + `file_storage.user_file` + `tests/core/test_categories.py` | ✅ 201/201 tests pass, ruff clean |
 | C7. `file_storage.py` CSV part (`read_csv`, `write_csv`, shared `_atomic_write`) + tests | ✅ 218/218 tests pass, ruff clean |
-| C8. `core/entries.py` | ⏳ Next |
-| C8.5. Archive / restore a category | |
+| C8. `core/entries.py` + `tests/core/test_entries.py` + `tzdata` | ✅ 244/244 tests pass, ruff clean |
+| C8.5. Archive / restore a category | ⏳ Next |
 | C2a. Change password | |
 | C2b. Recovery codes | |
 | C2c. Export data (⚠️ neutralize CSV injection, see decisions) | |
@@ -84,3 +84,9 @@ Report the % to the user after every finished step.
 - **CSV encoding (approved):** Write `utf-8`, read `utf-8-sig`, so a file re-saved by Excel (with a BOM) still loads. Files are opened with `newline=""` so Windows doesn't add blank lines.
 - **`_atomic_write(path, write_contents, newline)` (approved):** Shared by `write_json` and `write_csv` (DRY), so there is one place to fix the safe-write logic.
 - **Storage only handles text:** Turning `True`/`45.0` into `"yes"`/`"45"` and back is `entries.py`'s job, because it knows each field's type.
+- **Entries design (approved 2026-12-14):** `entry_id` = `uuid4().hex`, so we never read the file to find the next number and deleted ids are never reused. Past dates are allowed and future dates refused, where "today" is in the user's time zone. Any field may be skipped, but at least one must be filled. Several entries per category per day are allowed. Deleting an entry is a real delete (it's a typo fix); categories get archived instead.
+- **`tzdata` added to requirements:** Windows has no time zone database, so `ZoneInfo("Asia/Riyadh")` failed without it.
+- **The time zone lives in the user's `config.json` (`"timezone"` key, default `Asia/Riyadh`):** `entries.set_timezone` rewrites only that key and keeps the categories.
+- **Values in the CSV:** `True`/`False` → `"yes"`/`"no"`, and whole floats → `"45"` (not `"45.0"`). Reading back uses the field type from the user's categories. Reading does not re-apply validation rules, so old data stays readable if a rule changes later. An unknown field type falls back to text.
+- **`update_entry`:** Empty answers keep the old value. The date and category don't change. The new rows go where the old ones were, so the file order is kept.
+- **`PROJECT_MAP.md` (2026-12-14):** An Arabic map of every file with status marks, requested by the user. **Update its marks after every finished step**, together with this file.

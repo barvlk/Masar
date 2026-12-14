@@ -8,3 +8,6 @@ pytest>=8.3
 
 # Linter + formatter: keeps every file in the same style.
 ruff>=0.8
+
+# Time zone database. Windows has none built in, so zoneinfo can't find "Asia/Riyadh" without it.
+tzdata>=2024.1
