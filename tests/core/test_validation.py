@@ -1,0 +1,136 @@
+"""Tests for core/validation.py: checking and converting typed values by field type."""
+
+import re
+
+import pytest
+
+from tracker import config
+from tracker.core import validation
+from tracker.core.validation import ValidationError, parse_value
+
+# ---------------- general ----------------
+
+
+def test_every_field_type_has_a_parser() -> None:
+    """If a type is added to config but not to the dispatch table, this fails."""
+    assert set(config.FIELD_TYPES) == set(validation._PARSERS)
+
+
+def test_unknown_field_type_is_a_programming_error() -> None:
+    """A wrong type name is our bug, so it raises ValueError, not ValidationError."""
+    with pytest.raises(ValueError, match="Unknown field type") as error:
+        parse_value("numbr", "5")
+    assert not isinstance(error.value, ValidationError)
+
+
+@pytest.mark.parametrize("field_type", config.FIELD_TYPES)
+@pytest.mark.parametrize("raw", ["", "   "])
+def test_empty_value_is_rejected_for_every_type(field_type: str, raw: str) -> None:
+    """Nothing (or only spaces) is never a valid value."""
+    with pytest.raises(ValidationError, match=re.escape(validation.REQUIRED_ERROR)):
+        parse_value(field_type, raw)
+
+
+# ---------------- number ----------------
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        ("45", 45.0),
+        ("7.5", 7.5),
+        (" 45 ", 45.0),
+        ("0", 0.0),
+        ("٤٥", 45.0),  # Arabic digits
+        ("٧٫٥", 7.5),  # Arabic digits + Arabic decimal separator
+    ],
+)
+def test_valid_numbers_become_floats(raw: str, expected: float) -> None:
+    """Numbers are returned as floats, whatever digits the user typed."""
+    result = parse_value("number", raw)
+    assert result == expected
+    assert isinstance(result, float)
+
+
+@pytest.mark.parametrize("raw", ["abc", "4,5", "12abc", "nan", "NaN", "inf", "-inf", "infinity"])
+def test_non_numbers_are_rejected(raw: str) -> None:
+    """Letters, commas, and the special floats nan/inf are not real measurements."""
+    with pytest.raises(ValidationError, match=re.escape(validation.NUMBER_ERROR)):
+        parse_value("number", raw)
+
+
+@pytest.mark.parametrize("raw", ["-5", "-0.5"])
+def test_negative_numbers_are_rejected(raw: str) -> None:
+    """Durations, hours and counts can't be below zero."""
+    with pytest.raises(ValidationError, match=re.escape(validation.NEGATIVE_ERROR)):
+        parse_value("number", raw)
+
+
+# ---------------- scale ----------------
+
+
+@pytest.mark.parametrize(("raw", "expected"), [("1", 1), ("3", 3), ("5", 5), ("٣", 3), (" 4 ", 4)])
+def test_valid_scale_values_become_ints(raw: str, expected: int) -> None:
+    """Whole numbers 1-5 are accepted and returned as int."""
+    result = parse_value("scale", raw)
+    assert result == expected
+    assert isinstance(result, int)
+
+
+@pytest.mark.parametrize("raw", ["0", "6", "-1", "3.5", "three", "nan"])
+def test_invalid_scale_values_are_rejected(raw: str) -> None:
+    """Outside 1-5, halves, and words are all rejected."""
+    with pytest.raises(ValidationError, match=re.escape(validation.SCALE_ERROR)):
+        parse_value("scale", raw)
+
+
+# ---------------- yes/no ----------------
+
+
+@pytest.mark.parametrize("raw", ["y", "yes", "YES", "Yes", "true", " y "])
+def test_yes_answers_become_true(raw: str) -> None:
+    """Every common "yes" spelling, in any case, gives True."""
+    assert parse_value("yes/no", raw) is True
+
+
+@pytest.mark.parametrize("raw", ["n", "no", "NO", "false"])
+def test_no_answers_become_false(raw: str) -> None:
+    """Every common "no" spelling, in any case, gives False."""
+    assert parse_value("yes/no", raw) is False
+
+
+@pytest.mark.parametrize("raw", ["maybe", "1", "0", "yess", "نعم"])
+def test_unclear_answers_are_rejected(raw: str) -> None:
+    """Anything that isn't clearly yes or no is rejected instead of guessed."""
+    with pytest.raises(ValidationError, match=re.escape(validation.YES_NO_ERROR)):
+        parse_value("yes/no", raw)
+
+
+# ---------------- text ----------------
+
+
+def test_text_is_stripped_and_kept() -> None:
+    """Outer spaces are removed; the rest is stored exactly as typed."""
+    assert parse_value("text", "  Calculus 1  ") == "Calculus 1"
+
+
+def test_arabic_text_is_accepted() -> None:
+    """Text fields take any language."""
+    assert parse_value("text", "تفاضل وتكامل") == "تفاضل وتكامل"
+
+
+def test_text_at_the_limit_is_accepted() -> None:
+    """Exactly TEXT_MAX_LENGTH characters is still fine."""
+    text = "a" * config.TEXT_MAX_LENGTH
+    assert parse_value("text", text) == text
+
+
+def test_text_over_the_limit_is_rejected() -> None:
+    """One character over the limit is rejected."""
+    with pytest.raises(ValidationError, match=re.escape(validation.TEXT_TOO_LONG_ERROR)):
+        parse_value("text", "a" * (config.TEXT_MAX_LENGTH + 1))
+
+
+def test_formula_like_text_is_stored_as_typed() -> None:
+    """Input is not escaped here; CSV export will neutralize it (validate in, escape out)."""
+    assert parse_value("text", "=1+2") == "=1+2"

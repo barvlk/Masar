@@ -54,6 +54,8 @@ DEFAULT_TIMEZONE: Final[str] = "Asia/Riyadh"
 FIELD_TYPES: Final[tuple[str, ...]] = ("number", "text", "yes/no", "scale")
 SCALE_MIN: Final[int] = 1
 SCALE_MAX: Final[int] = 5
+# Longest value a text field accepts. Enough for a note, but stops someone pasting a whole book.
+TEXT_MAX_LENGTH: Final[int] = 200
 
 # Long-format columns: one row per (entry, field), so any category fits the same file.
 ENTRY_COLUMNS: Final[tuple[str, ...]] = ("entry_id", "date", "category", "field", "value")

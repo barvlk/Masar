@@ -2,8 +2,8 @@
 
 ## Current status
 - **Phase:** 1 (accounts, categories, entries: CLI). Started 2026-12-14.
-- **Next step:** Phase 1, Part B, step 5: `core/validation.py` (check a value against its field type: number, text, yes/no, scale). Explain first.
-- **Overall progress:** ~13% (see "How progress % is counted" below).
+- **Next step:** Phase 1, Part B, step 6: `core/categories.py` (the user picks templates or builds a custom category; saved in `data/users/<username>/config.json`). Explain first.
+- **Overall progress:** ~15% (see "How progress % is counted" below).
 
 ## Phase 1: in progress
 | Step | Status |
@@ -13,14 +13,14 @@
 | A3a. `storage/file_storage.py` (JSON part only, pulled forward from step 7) + tests | ✅ 53/53 tests pass (whole suite), ruff clean |
 | A3. `auth/accounts.py` + `tests/auth/test_accounts.py` + `tests/conftest.py` | ✅ 71/71 tests pass in ~4 s, ruff clean |
 | B4. `core/templates.py` + `tests/core/test_templates.py` | ✅ 98/98 tests pass, ruff clean |
-| B5. `core/validation.py` | ⏳ Next |
-| B6. `core/categories.py` | |
+| B5. `core/validation.py` + `tests/core/test_validation.py` | ✅ 155/155 tests pass, ruff clean |
+| B6. `core/categories.py` | ⏳ Next |
 | C7. `file_storage.py` CSV part | |
 | C8. `core/entries.py` | |
 | C8.5. Archive / restore a category | |
 | C2a. Change password | |
 | C2b. Recovery codes | |
-| C2c. Export data | |
+| C2c. Export data (⚠️ neutralize CSV injection, see decisions) | |
 | C2d. Delete account | |
 | D9. `cli.py` + `main.py` | |
 
@@ -70,3 +70,8 @@ Report the % to the user after every finished step.
 - **Templates are frozen dataclasses (`Field`, `Category`) (2026-12-14):** Typos in attribute names show up straight away. `frozen=True` and tuples mean a shared template can't be changed by accident. `dataclasses.asdict` turns one into plain data for JSON. Note: `asdict` keeps tuples as tuples, and `json.dump` writes them as lists.
 - **Every activity uses the same `duration` field (number, minutes):** Phase 2 can then compare time across categories. Sleep uses `hours` instead.
 - **Field names are stable English snake_case keys:** They are saved in `entries.csv`, so renaming one would split old entries from new ones. Translated labels for the UI come later.
+- **`parse_value(field_type, raw)` checks and converts in one step (2026-12-14):** number → float, scale → int, yes/no → bool, text → str. It raises `ValidationError` for user mistakes, and a plain `ValueError` for an unknown field type (that is a bug in our code). It uses a dispatch table (`_PARSERS`) instead of an if/elif chain.
+- **Number rules (approved):** Negatives are rejected. `nan` and `inf` are rejected, because `float()` accepts them and they would turn every average into nan. Arabic digits work, and the Arabic decimal separator `٫` is converted to `.`.
+- **Text max 200 characters (`TEXT_MAX_LENGTH`, approved).**
+- **Validate on input, escape on output:** Text is stored exactly as typed (e.g. `=1+2`). ⚠️ **When we build data export (C2c),** cells starting with `=`, `+`, `-` or `@` must be neutralized (CSV/formula injection in Excel). The same idea applies to `html.escape` in Phase 3.
+- **Tests: wrap message constants in `re.escape` when using `pytest.raises(match=...)`:** `match` is a regex, so `(y/n)` in a message broke the match.
