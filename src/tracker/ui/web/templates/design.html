@@ -49,33 +49,4 @@
   </section>
 
 
-  {# ---------- Appearance controls (saved per user in step D7; here they only change this page) ---------- #}
-  <section class="card">
-    <h2 class="section-title">المظهر</h2>
-    <div class="form-grid">
-      <div class="field">
-        <span class="field__label" id="theme-label">الوضع</span>
-        <div class="segmented" role="radiogroup" aria-labelledby="theme-label">
-          <input type="radio" name="theme" id="theme-dark" value="dark" data-theme-choice>
-          <label for="theme-dark">{{ icon("moon") }}ليلي</label>
-          <input type="radio" name="theme" id="theme-light" value="light" data-theme-choice>
-          <label for="theme-light">{{ icon("sun") }}نهاري</label>
-        </div>
-      </div>
-      {% for var, label, min, max, step, value, unit in [
-        ("--font-scale", "حجم الخط", 0.875, 1.25, 0.0625, 1, "×"),
-        ("--overlay-opacity", "التعتيم", 0.3, 0.95, 0.05, 0.72, ""),
-        ("--bg-blur", "التغبيش", 0, 16, 1, 6, "px"),
-      ] %}
-      <label class="field">
-        <span class="field__label">{{ label }}: <span class="slider-value" data-slider-value>{{ value }}{{ unit }}</span></span>
-        <input class="slider" type="range" min="{{ min }}" max="{{ max }}" step="{{ step }}" value="{{ value }}"
-               data-css-var="{{ var }}" data-unit="{{ unit }}">
-      </label>
-      {% endfor %}
-    </div>
-    <p class="muted note">
-      الخلفية الحالية مؤقتة (تدرّج ألوان). الصور الحقيقية واختيار الألوان من الصورة تجي في خطوة الإعدادات.
-    </p>
-  </section>
 {% endblock %}

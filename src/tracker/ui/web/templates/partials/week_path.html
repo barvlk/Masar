@@ -5,10 +5,10 @@
 <section class="card week-path" aria-labelledby="week-path-title">
   <div class="card__header">
     <h2 class="card__title" id="week-path-title">مسارك هذا الأسبوع</h2>
-    <span class="muted">{{ week_logged_days }} من 7 أيام</span>
+    <span class="muted">{{ week_logged_days | num }} من {{ 7 | num }} أيام</span>
   </div>
   <svg class="week-path__drawing" viewBox="0 0 {{ chart_width }} 40" role="img"
-       aria-label="سجّلت {{ week_logged_days }} أيام من 7 هذا الأسبوع">
+       aria-label="سجّلت {{ week_logged_days | num }} أيام من {{ 7 | num }} هذا الأسبوع">
     {% for segment in week_segments %}
     <line class="sig-line{% if segment.done %} sig-line--done{% endif %}"
           x1="{{ segment.x1 }}" y1="20" x2="{{ segment.x2 }}" y2="20" />

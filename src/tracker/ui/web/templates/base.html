@@ -1,7 +1,10 @@
 <!doctype html>
 {# The skeleton every page shares: head, background, sidebar, toast area, scripts.
    Pages fill the "content" block. dir="rtl" + lang="ar" make the whole page right-to-left. #}
-<html lang="ar" dir="rtl">
+{# data-theme is set here when the user picked dark or light; for "system",
+   theme-init.js reads the device setting instead. #}
+<html lang="ar" dir="rtl" data-digits="{{ digits }}"
+      {%- if appearance.theme != "system" %} data-theme="{{ appearance.theme }}"{% endif %}>
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -10,6 +13,15 @@
   <script src="{{ url_for('static', path='js/theme-init.js').path }}"></script>
   <link rel="stylesheet" href="{{ url_for('static', path='css/theme.css').path }}">
   <link rel="stylesheet" href="{{ url_for('static', path='css/components.css').path }}">
+  {# The user's own sizes override theme.css. Safe to write into CSS: they are numbers
+     already checked against fixed ranges in appearance.py, never raw text. #}
+  <style>
+    :root {
+      --font-scale: {{ appearance.font_scale }};
+      --overlay-opacity: {{ appearance.overlay }};
+      --bg-blur: {{ appearance.blur }}px;
+    }
+  </style>
   {# defer: download now, run after the HTML is read, so the page isn't blocked. #}
   <script src="{{ url_for('static', path='js/htmx.min.js').path }}" defer></script>
   <script src="{{ url_for('static', path='js/app.js').path }}" defer></script>
@@ -22,16 +34,17 @@
       <div class="sidebar__brand">{{ icon("flame") }} مسار</div>
       <ul class="nav">
         {# active_nav comes from the route: the key of the page we are on. #}
-        {% for key, label, icon_name in [
-          ("today", "اليوم", "sun"),
-          ("categories", "أقسامي", "layout-grid"),
-          ("library", "المكتبة", "library-big"),
-          ("reports", "التقارير", "chart-line"),
-          ("friends", "الأصحاب", "users"),
-          ("settings", "الإعدادات", "settings"),
+        {# "#" = a page that doesn't exist yet. "اليوم" shows the design page until step D6. #}
+        {% for key, label, icon_name, href in [
+          ("today", "اليوم", "sun", "/design"),
+          ("categories", "أقسامي", "layout-grid", "#"),
+          ("library", "المكتبة", "library-big", "#"),
+          ("reports", "التقارير", "chart-line", "#"),
+          ("friends", "الأصحاب", "users", "#"),
+          ("settings", "الإعدادات", "settings", "/settings"),
         ] %}
         <li>
-          <a class="nav__link" href="#" {% if key == active_nav %}aria-current="page"{% endif %}>
+          <a class="nav__link" href="{{ href }}" {% if key == active_nav %}aria-current="page"{% endif %}>
             {{ icon(icon_name) }}<span>{{ label }}</span>
           </a>
         </li>

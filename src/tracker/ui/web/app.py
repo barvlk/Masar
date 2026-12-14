@@ -7,7 +7,7 @@ Run it locally with:
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 
-from tracker.ui.web.routes import design
+from tracker.ui.web.routes import design, settings
 from tracker.ui.web.templating import STATIC_DIR
 
 
@@ -22,6 +22,7 @@ def create_app() -> FastAPI:
     # Files in static/ (CSS, fonts, icons, htmx) are served as they are, under /static/...
     app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
     app.include_router(design.router)
+    app.include_router(settings.router)
     return app
 
 

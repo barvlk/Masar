@@ -6,7 +6,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from tracker.core.entries import Entry
-from tracker.ui.web import labels
+from tracker.ui.web import appearance, formatting, labels
 from tracker.ui.web.app import create_app
 from tracker.ui.web.routes import design
 from tracker.ui.web.templating import icon, templates
@@ -21,7 +21,7 @@ def client() -> TestClient:
 def test_design_page_is_arabic_and_right_to_left(client: TestClient) -> None:
     response = client.get("/design")
     assert response.status_code == 200
-    assert '<html lang="ar" dir="rtl">' in response.text
+    assert '<html lang="ar" dir="rtl"' in response.text
 
 
 def test_design_page_marks_the_current_nav_item(client: TestClient) -> None:
@@ -211,3 +211,55 @@ def test_typed_text_is_escaped(client: TestClient) -> None:
     html = client.post("/design/log/study", data=data).text
     assert "<script>x</script>" not in html
     assert "&lt;script&gt;" in html
+
+
+# ---------------- digits ----------------
+
+
+def arabic_client() -> TestClient:
+    """A test browser that saved Arabic digits in Settings."""
+    cookie = appearance.to_cookie(appearance.Appearance(digits=formatting.ARABIC))
+    return TestClient(create_app(), cookies={appearance.COOKIE_NAME: cookie})
+
+
+def test_latin_digits_by_default(client: TestClient) -> None:
+    html = client.get("/design").text
+    assert 'data-digits="latin"' in html
+    assert "4 من 7 أيام" in html
+
+
+def test_arabic_digits_everywhere_when_chosen() -> None:
+    html = arabic_client().get("/design").text
+    assert 'data-digits="arabic"' in html
+    assert "٤ من ٧ أيام" in html
+
+
+def test_presets_look_arabic_but_send_plain_digits() -> None:
+    """The button reads ٤٥ دقيقة, but the form still sends "45": data stays Latin."""
+    html = arabic_client().get("/design/log/study").text
+    assert "٤٥ دقيقة" in html
+    assert 'value="45"' in html
+
+
+def test_typing_arabic_digits_is_accepted(client: TestClient) -> None:
+    """Input takes both kinds (core/validation reads "٢٥"); the card shows the user's style."""
+    data = {"duration": "other", "duration__other": "٢٥"}
+    assert "25 دقيقة" in client.post("/design/log/study", data=data).text
+
+
+def test_saved_card_uses_arabic_digits_when_chosen() -> None:
+    assert "٤٥ دقيقة" in arabic_client().post("/design/log/study", data={"duration": "45"}).text
+
+
+def test_tampered_digits_cookie_is_ignored_and_never_echoed() -> None:
+    payload = 'digits:"><script>x</script>'
+    evil = TestClient(create_app(), cookies={appearance.COOKIE_NAME: payload})
+    html = evil.get("/design").text
+    assert 'data-digits="latin"' in html
+    assert "<script>x</script>" not in html
+
+
+def test_no_mixed_digits_in_the_default_page(client: TestClient) -> None:
+    """With Latin chosen, no Arabic-Indic digit may appear anywhere in the page."""
+    html = client.get("/design").text
+    assert not any("\u0660" <= char <= "\u0669" for char in html)

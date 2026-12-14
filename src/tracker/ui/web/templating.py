@@ -1,20 +1,25 @@
 """Jinja2 setup for the web interface: one shared `templates` object for every route.
 
-Two things live here so no route can get them wrong:
+Three things live here so no route can get them wrong:
 1. autoescape is ALWAYS on: any value put in a template ({{ name }}) has its
    <, >, &, " and ' turned into harmless text. That is our main XSS defense.
 2. the `icon("name")` helper, which puts a Lucide SVG inline in the page.
+3. the `num` filter ({{ 45 | num }}), so every number uses the user's digit style.
 """
 
 import re
 from functools import cache
 from pathlib import Path
+from typing import Any
 
+from fastapi import Request
 from fastapi.templating import Jinja2Templates
-from jinja2 import Environment, FileSystemLoader, StrictUndefined
+from jinja2 import Environment, FileSystemLoader, StrictUndefined, pass_context
+from jinja2.runtime import Context
 from markupsafe import Markup
 
-from tracker.ui.web import labels
+from tracker import config
+from tracker.ui.web import appearance, formatting, labels
 
 WEB_DIR = Path(__file__).resolve().parent
 TEMPLATES_DIR = WEB_DIR / "templates"
@@ -61,7 +66,39 @@ def _build_environment() -> Environment:
     environment.globals["icon"] = icon
     # {{ labels.SAVE }} in any template: the Arabic text lives in labels.py, not in the HTML.
     environment.globals["labels"] = labels
+    environment.filters["num"] = _num_filter
     return environment
 
 
-templates = Jinja2Templates(env=_build_environment())
+@pass_context
+def _num_filter(context: Context, value: float) -> str:
+    """{{ value | num }}: format a number with the digit style of the page being drawn.
+
+    pass_context gives the filter the template's variables, so it can read `digits`
+    (added to every page by _appearance_processor) without each template passing it.
+    """
+    return formatting.format_number(value, context.get("digits", formatting.DEFAULT_DIGITS))
+
+
+def appearance_for(request: Request) -> appearance.Appearance:
+    """Return this visitor's appearance settings, read from their cookie and checked."""
+    return appearance.from_cookie(request.cookies.get(appearance.COOKIE_NAME))
+
+
+def digits_for(request: Request) -> str:
+    """Return the digit style for this request (part of the appearance settings)."""
+    return appearance_for(request).digits
+
+
+def _appearance_processor(request: Request) -> dict[str, Any]:
+    """Add `appearance` and `digits` to EVERY template, full pages and HTMX partials alike.
+
+    A "context processor" runs before each render, so no route can forget it.
+    base.html uses `appearance` to set the theme and CSS variables before the first paint.
+    """
+    chosen = appearance_for(request)
+    # The time zone is the default for now; step D6 uses the logged-in user's own.
+    return {"appearance": chosen, "digits": chosen.digits, "timezone": config.DEFAULT_TIMEZONE}
+
+
+templates = Jinja2Templates(env=_build_environment(), context_processors=[_appearance_processor])

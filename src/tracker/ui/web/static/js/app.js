@@ -1,16 +1,27 @@
-// Small page behaviors that need the browser: the clock, the theme switch,
-// the appearance sliders, and removing a toast once it has faded out.
+// Small page behaviors that need the browser: the clock, the quick-log window,
+// the settings preview and save bar, and removing a toast once it has faded out.
 // No user data is handled here: everything real happens on the server.
 "use strict";
+
+// ---------- Digits: the same choice as the server's formatting.py ----------
+// The server writes <html data-digits="latin|arabic">. "nu-latn" = 0-9, "nu-arab" = ٠-٩.
+function digitLocale() {
+  var digits = document.documentElement.dataset.digits === "arabic" ? "arab" : "latn";
+  // "ca-gregory": plain "ar" can default to the Hijri calendar.
+  return "ar-u-nu-" + digits + "-ca-gregory";
+}
+
+// Same rules as format_number() in Python: at most 2 decimals, thousands separator.
+function formatNumber(value) {
+  return new Intl.NumberFormat(digitLocale(), { maximumFractionDigits: 2 }).format(value);
+}
 
 // ---------- Clock (in the user's time zone, not the computer's) ----------
 function startClock() {
   var clock = document.querySelector(".clock");
   if (!clock) return;
   var timeZone = clock.dataset.timezone;
-  // "nu-latn" = Western digits (0-9), "ca-gregory" = the Gregorian calendar,
-  // because plain "ar" can default to the Hijri calendar.
-  var locale = "ar-u-nu-latn-ca-gregory";
+  var locale = digitLocale(); // the clock uses the user's digits too
   var timeFormat = new Intl.DateTimeFormat(locale, { timeZone: timeZone, hour: "2-digit", minute: "2-digit" });
   var dateFormat = new Intl.DateTimeFormat(locale, { timeZone: timeZone, weekday: "long", day: "numeric", month: "long" });
   var timeText = clock.querySelector("[data-clock-time]");
@@ -27,31 +38,70 @@ function startClock() {
   setInterval(tick, 1000 * 15); // every 15 s is enough for a clock that shows minutes
 }
 
-// ---------- Theme switch ----------
-function setupThemeSwitch() {
-  var current = document.documentElement.dataset.theme;
-  document.querySelectorAll("[data-theme-choice]").forEach(function (radio) {
-    radio.checked = radio.value === current;
-    radio.addEventListener("change", function () {
-      document.documentElement.dataset.theme = radio.value;
-      try {
-        localStorage.setItem("masar-theme", radio.value);
-      } catch (error) {} // saving is a convenience: the switch still works without it
-    });
-  });
-}
+// ---------- Settings form ----------
+// Every change is previewed at once on this page, but only kept after "حفظ".
+// The save bar shows only while the form differs from what is saved.
+function setupSettingsForm() {
+  var form = document.querySelector("[data-settings-form]");
+  if (!form) return;
+  var saveBar = form.querySelector("[data-save-bar]");
+  var root = document.documentElement;
+  var deviceTheme = window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
 
-// ---------- Sliders that change a CSS variable live ----------
-function setupSliders() {
-  document.querySelectorAll("[data-css-var]").forEach(function (slider) {
-    var label = slider.closest(".field").querySelector("[data-slider-value]");
-    slider.addEventListener("input", function () {
-      var unit = slider.dataset.unit;
-      // Only "px" is a real CSS unit. "×" is just for the label (font size 1.125×).
-      var cssValue = slider.value + (unit === "px" ? "px" : "");
-      document.documentElement.style.setProperty(slider.dataset.cssVar, cssValue);
-      label.textContent = slider.value + unit;
+  // The form as one string, e.g. "theme=dark&font_scale=1&...": easy to compare.
+  function snapshot() {
+    return new URLSearchParams(new FormData(form)).toString();
+  }
+  var saved = snapshot();
+
+  // Show this page the way the form says, without saving anything.
+  function preview() {
+    var data = new FormData(form);
+    var theme = data.get("theme");
+    root.dataset.theme = theme === "system" ? deviceTheme : theme;
+    root.style.setProperty("--font-scale", data.get("font_scale"));
+    root.style.setProperty("--overlay-opacity", data.get("overlay"));
+    root.style.setProperty("--bg-blur", data.get("blur") + "px");
+    form.querySelectorAll(".slider").forEach(function (slider) {
+      var label = slider.closest(".field").querySelector("[data-slider-value]");
+      var value = Number(slider.value);
+      label.textContent = slider.dataset.format === "percent"
+        ? formatNumber(Math.round(value * 100)) + "%"
+        : formatNumber(value) + "px";
     });
+  }
+
+  function updateSaveBar() {
+    saveBar.classList.toggle("is-visible", snapshot() !== saved);
+  }
+
+  form.addEventListener("input", function () {
+    preview();
+    updateSaveBar();
+  });
+
+  // "تراجع": the browser resets the fields AFTER this event, so we wait one tick.
+  form.addEventListener("reset", function () {
+    setTimeout(function () {
+      preview();
+      updateSaveBar();
+    }, 0);
+  });
+
+  // After a good save (HX-Trigger: settings-saved), what is on screen IS what is saved:
+  // it becomes the new starting point, for the bar and for "تراجع".
+  document.body.addEventListener("settings-saved", function () {
+    form.querySelectorAll("input").forEach(function (input) {
+      input.defaultChecked = input.checked;
+      input.defaultValue = input.value;
+    });
+    saved = snapshot();
+    updateSaveBar();
+  });
+
+  // Leaving the page with unsaved changes asks first, so nothing is lost by mistake.
+  window.addEventListener("beforeunload", function (event) {
+    if (snapshot() !== saved) event.preventDefault();
   });
 }
 
@@ -96,7 +146,6 @@ document.addEventListener("animationend", function (event) {
 
 document.addEventListener("DOMContentLoaded", function () {
   startClock();
-  setupThemeSwitch();
-  setupSliders();
   setupQuickLog();
+  setupSettingsForm();
 });

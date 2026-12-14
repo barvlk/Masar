@@ -16,14 +16,14 @@ from itertools import pairwise
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse
 
-from tracker import config
 from tracker.core import quick_log
 from tracker.core import templates as category_templates
 from tracker.core.entries import Entry
 from tracker.core.templates import Category, Field
 from tracker.core.validation import FieldValue, ValidationError, parse_value
 from tracker.ui.web import labels
-from tracker.ui.web.templating import templates
+from tracker.ui.web.formatting import format_number, format_value
+from tracker.ui.web.templating import digits_for, templates
 
 router = APIRouter(prefix="/design")
 
@@ -66,8 +66,7 @@ def design_page(request: Request) -> HTMLResponse:
         {
             **_quote_context(0),
             **_sample_week_context(),
-            "cards": [_card_context(key) for key in DEMO_CATEGORIES],
-            "timezone": config.DEFAULT_TIMEZONE,
+            "cards": [_card_context(key, digits_for(request)) for key in DEMO_CATEGORIES],
             "active_nav": "today",
         },
     )
@@ -89,7 +88,9 @@ def toast(request: Request) -> HTMLResponse:
 def quick_log_form(request: Request, key: str) -> HTMLResponse:
     """Return the quick-log window for one category (an HTMX partial)."""
     return templates.TemplateResponse(
-        request, "partials/quick_log.html", _form_context(_demo_category(key), key)
+        request,
+        "partials/quick_log.html",
+        _form_context(_demo_category(key), key, digits_for(request)),
     )
 
 
@@ -107,7 +108,7 @@ async def quick_log_save(request: Request, key: str) -> HTMLResponse:
     try:
         values = _read_values(category, raw)
     except ValidationError as error:
-        context = {**_form_context(category, key, raw), "error": str(error)}
+        context = {**_form_context(category, key, digits_for(request), raw), "error": str(error)}
         response = templates.TemplateResponse(request, "partials/quick_log.html", context)
         response.headers["HX-Retarget"] = "#log-dialog-body"
         response.headers["HX-Reswap"] = "innerHTML"
@@ -115,7 +116,8 @@ async def quick_log_save(request: Request, key: str) -> HTMLResponse:
 
     entry_id = f"demo{len(_demo_entries)}"
     _demo_entries.append(Entry(entry_id, _DEMO_TODAY, category.name, values))
-    context = {"card": _card_context(key), "message": labels.SAVED, "with_toast": True}
+    card = _card_context(key, digits_for(request))
+    context = {"card": card, "message": labels.SAVED, "with_toast": True}
     response = templates.TemplateResponse(request, "partials/category_card.html", context)
     response.headers["HX-Trigger"] = "log-saved"
     return response
@@ -157,7 +159,9 @@ def _read_values(category: Category, raw: dict[str, str]) -> dict[str, FieldValu
     return values
 
 
-def _form_context(category: Category, key: str, raw: dict[str, str] | None = None) -> dict:
+def _form_context(
+    category: Category, key: str, digits: str, raw: dict[str, str] | None = None
+) -> dict:
     """Everything the quick-log template needs, already decided and labeled.
 
     `raw` is the user's last submission, so a window sent back with an error
@@ -171,23 +175,23 @@ def _form_context(category: Category, key: str, raw: dict[str, str] | None = Non
         "key": key,
         "title": labels.category_name(category.name),
         "icon_name": labels.CATEGORY_ICONS.get(category.name, labels.DEFAULT_CATEGORY_ICON),
-        "main": _field_context(main, chosen, remembered),
+        "main": _field_context(main, chosen, remembered, digits),
         "presets": [
-            {"value": _form_value(value), "label": _display(value, main)}
+            {"value": _form_value(value), "label": format_value(value, main, digits)}
             for value in quick_log.preset_values(main)
         ],
         "allow_other": main.type == "number",
         "other_chosen": chosen == OTHER,
         "other_text": raw.get(f"{main.name}__other", ""),
         "more": [
-            _field_context(field, raw.get(field.name, ""), remembered)
+            _field_context(field, raw.get(field.name, ""), remembered, digits)
             for field in quick_log.other_fields(category)
         ],
         "error": None,
     }
 
 
-def _field_context(field: Field, typed: str, remembered: dict[str, str]) -> dict:
+def _field_context(field: Field, typed: str, remembered: dict[str, str], digits: str) -> dict:
     """Label, type, choices and current value of one field."""
     return {
         "name": field.name,
@@ -197,14 +201,14 @@ def _field_context(field: Field, typed: str, remembered: dict[str, str]) -> dict
         # What to show in the box: what was just typed, else the remembered text.
         "value": typed or remembered.get(field.name, ""),
         "choices": [
-            {"value": _form_value(value), "label": _display(value, field)}
+            {"value": _form_value(value), "label": format_value(value, field, digits)}
             for value in quick_log.preset_values(field)
             if field.type in ("scale", "yes/no")
         ],
     }
 
 
-def _card_context(key: str) -> dict:
+def _card_context(key: str, digits: str) -> dict:
     """The category card: name, icon, and a one-line summary of today."""
     category = DEMO_CATEGORIES[key]
     main = quick_log.main_field(category)
@@ -218,9 +222,9 @@ def _card_context(key: str) -> dict:
         summary = labels.NOTHING_TODAY
     elif main.type == "number" and amounts:
         total = sum(float(amount) for amount in amounts)
-        summary = f"{labels.TODAY_PREFIX} {_display(total, main)}"
+        summary = f"{labels.TODAY_PREFIX} {format_value(total, main, digits)}"
     else:
-        summary = labels.LOGGED_TIMES.format(count=len(today))
+        summary = labels.LOGGED_TIMES.format(count=format_number(len(today), digits))
     return {
         "key": key,
         "title": labels.category_name(category.name),
@@ -235,20 +239,6 @@ def _form_value(value: FieldValue) -> str:
     if isinstance(value, bool):  # bool first: True is also an int in Python
         return "yes" if value else "no"
     return str(value)
-
-
-def _display(value: FieldValue, field: Field) -> str:
-    """How a value looks on screen: "45 دقيقة", "نعم", "4".
-
-    Step 4 of the review moves this into one shared number formatter
-    (Latin digits by default, Arabic digits as a setting).
-    """
-    if isinstance(value, bool):
-        return labels.YES if value else labels.NO
-    if isinstance(value, float) and value.is_integer():
-        value = int(value)  # 45.0 -> 45
-    unit = labels.unit_label(field.unit)
-    return f"{value} {unit}" if unit else str(value)
 
 
 def _sample_week_context() -> dict[str, object]:

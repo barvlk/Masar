@@ -688,6 +688,57 @@ textarea.input {
   animation: toast-in var(--motion-normal) var(--ease);
 }
 
+/* ---------- Settings ---------- */
+.settings {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+
+.settings-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+
+.settings-group .section-title {
+  margin-bottom: 0;
+}
+
+/* The save bar sticks to the bottom of the screen, and stays hidden (and unclickable)
+   until something changes. visibility is switched AFTER the fade, so it fades out
+   instead of vanishing. */
+.save-bar {
+  position: sticky;
+  inset-block-end: var(--space-4);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-5);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  opacity: 0;
+  transform: translateY(1rem);
+  visibility: hidden;
+  transition:
+    opacity var(--motion-normal) var(--ease),
+    transform var(--motion-normal) var(--ease),
+    visibility 0s linear var(--motion-normal);
+}
+
+.save-bar.is-visible {
+  opacity: 1;
+  transform: none;
+  visibility: visible;
+  transition:
+    opacity var(--motion-normal) var(--ease),
+    transform var(--motion-normal) var(--ease);
+}
+
 /* ---------- Toast ---------- */
 .toasts {
   position: fixed;
@@ -807,6 +858,12 @@ textarea.input {
 
   .toasts {
     inset-block-end: calc(var(--space-7) + var(--space-5));
+  }
+
+  /* Above the bottom navigation bar, not hidden behind it. */
+  .save-bar {
+    inset-block-end: calc(var(--space-7) + var(--space-3));
+    border-radius: var(--radius-md);
   }
 
   /* On a phone the window becomes a bottom sheet: full width, stuck to the bottom. */
