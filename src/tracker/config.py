@@ -78,3 +78,20 @@ MAX_FIELDS_PER_CATEGORY: Final[int] = 10
 
 # Long-format columns: one row per (entry, field), so any category fits the same file.
 ENTRY_COLUMNS: Final[tuple[str, ...]] = ("entry_id", "date", "category", "field", "value")
+
+# ---------------- Library (resources) ----------------
+
+# One row per resource in data/users/<username>/resources.csv.
+RESOURCE_COLUMNS: Final[tuple[str, ...]] = (
+    "resource_id",
+    "category",
+    "title",
+    "url",
+    "rating",
+    "note",
+)
+RESOURCE_TITLE_MAX_LENGTH: Final[int] = 100
+# Long enough for real links (with tracking parts), short enough to stop junk.
+URL_MAX_LENGTH: Final[int] = 500
+# The only link types we accept. "javascript:" or "data:" links can run code when clicked.
+ALLOWED_URL_SCHEMES: Final[tuple[str, ...]] = ("http", "https")

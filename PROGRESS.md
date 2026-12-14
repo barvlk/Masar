@@ -2,8 +2,8 @@
 
 ## Current status
 - **Phase:** 2 (analysis, algorithms, library). Started 2026-12-14 after "انتقل للمرحلة 2". Phase 1 finished and pushed (89b4ca6).
-- **Next step:** Phase 2, Part B, step 5: `core/resources.py` (library: add, list, delete; http(s) URLs only; rating optional). Explain first, then wait for approval.
-- **Overall progress:** 40% (Phase 0 + Phase 1 complete, Phase 2: 4 of 8 steps) (see "How progress % is counted" below).
+- **Next step:** Phase 2, Part C, step 6: `analysis/reports.py` (weekly text report for all the user's categories). Explain first, then wait for approval.
+- **Overall progress:** 42.5% (Phase 0 + Phase 1 complete, Phase 2: 5 of 8 steps) (see "How progress % is counted" below).
 
 ## Phase 2: in progress
 | Step | Status |
@@ -12,8 +12,8 @@
 | A2. `algorithms/stats.py` + `tests/algorithms/test_stats.py` + `config.WEEK_START` | ✅ 404/404 tests pass, ruff clean |
 | A3. `algorithms/correlation.py` + tests, `config.CORRELATION_MIN_DAYS`, fix: `daily_table(average=...)` | ✅ 435/435 tests pass, ruff clean |
 | A4. `algorithms/ranking.py` + `tests/algorithms/test_ranking.py` | ✅ 447/447 tests pass, ruff clean |
-| B5. `core/resources.py` | ⏳ next |
-| C6. `analysis/reports.py` | ⬜ |
+| B5. `core/resources.py` + tests, library added to the export ZIP | ✅ 510/510 tests pass, ruff clean |
+| C6. `analysis/reports.py` | ⏳ next |
 | C7. `analysis/charts.py` | ⬜ |
 | C8. Reports + library in `ui/cli.py` | ⬜ |
 
@@ -72,6 +72,7 @@ Report the % to the user after every finished step.
 | First commit + push | ✅ `7b3d309 chore: initial project setup for Masar` pushed to `origin/main` (2026-12-14) |
 
 ## Design decisions
+- **Library (2026-12-14):** `data/users/<name>/resources.csv` with `config.RESOURCE_COLUMNS`. Only the title is required. The URL is optional, but if given it must be http(s) with a host. Refused: any other scheme (javascript:, data:, file:, ...), any space or control character inside the URL (browsers drop tabs and new lines, so `java\tscript:` would still run), links that `urlsplit` can't parse, and links over 500 characters. The rating is optional (None = not rated yet, saved as an empty cell) and parsed with the same rules as a scale field. `rate_resource` exists because a resource is often rated after it is tried. Delete is a real delete, like entries. The category must exist and be active. Resources of archived categories are hidden unless `include_archived=True`, and they come back on restore. The list is ordered by `algorithms.ranking.rank`. Text is stored as typed: escaping happens on output (CSV at export now, `html.escape` in Phase 3). The export ZIP now includes `resources.csv` (neutralized), so "export all my data" stays true. Account deletion removes it with the user folder.
 - **Ranking (2026-12-14):** `rank` works on any object with `title` and `rating` (a `typing.Protocol` with read-only properties), so `algorithms/` does not import `core/resources.py`. Sort key `(unrated, -rating, title.casefold())`: highest rating first, ties A to Z ignoring case, unrated (`rating = None`) last. No `reverse=True`, because it would flip the titles too. `rank` returns a new list, has no category filter and no limit (`[:3]` is enough). Rating is optional, because a resource is often added before it is tried, so step 5 allows None. The Bayesian average waits for Phase 3 (IDEAS.md).
 - **Correlation (2026-12-14):** Pearson's r via pandas `Series.corr`, checked in tests against a hand-worked example (r = 0.6). Only days where both fields have a value are used. At least `config.CORRELATION_MIN_DAYS = 14` shared days are needed, or r is None. A field that never changes also gives None. `Correlation(r, days)` is a frozen dataclass, and `strength` (none <0.1, weak <0.3, moderate <0.5, strong) and `is_clear` are properties computed from r and days, so they can never disagree. `is_clear` uses the rule of thumb |r| ≥ 2/√(days+2), close to the 95% test without scipy. Any two different fields can be compared, even from the same category (the user chose this over CLAUDE.md's "two different categories"). A field with no data gives 0 days, not an error. We say "linked", never "because of". Lag and auto-discovery are in IDEAS.md.
 - **Fix to `daily_table` (2026-12-14):** summing same-day values was wrong for scale and yes/no (focus 4 + 5 = 9). `daily_table(frame, average=[...])` now averages the listed columns. The caller knows the field types and passes the scale and yes/no fields.

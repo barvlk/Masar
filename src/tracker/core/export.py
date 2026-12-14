@@ -1,7 +1,8 @@
 """Export all of a user's data into one ZIP file they can keep, open or move.
 
 "The account belongs to the user": they can take everything out at any time.
-The ZIP holds entries.csv (ready for Excel), settings.json, account.json and README.txt.
+The ZIP holds entries.csv and resources.csv (ready for Excel), settings.json,
+account.json and README.txt.
 Password and recovery-code hashes are never exported.
 """
 
@@ -14,7 +15,7 @@ from pathlib import Path
 
 from tracker import config
 from tracker.auth import accounts
-from tracker.core import categories, entries
+from tracker.core import categories, entries, resources
 from tracker.storage import file_storage
 
 # Excel and LibreOffice run a cell as a formula if it starts with one of these
@@ -30,6 +31,8 @@ README_TEXT = """Masar - your data export
 entries.csv    Everything you logged, one row per field (Long Format).
                Rows with the same entry_id belong to the same entry.
                Opens in Excel. Cells that looked like formulas start with ' for safety.
+resources.csv  Your library: one row per saved resource (link, rating, note).
+               An empty rating means "not rated yet".
 settings.json  Your categories (active and archived), their fields, and your time zone.
 account.json   Your username, when the account was created, when this export was made,
                and how many recovery codes you have left.
@@ -54,7 +57,8 @@ def export_user_data(
 
     account_info = {**summary, "exported_at": now.isoformat()}
     files = {
-        "entries.csv": _entries_csv(name),
+        "entries.csv": _csv_file(name, entries.ENTRIES_FILENAME, config.ENTRY_COLUMNS),
+        "resources.csv": _csv_file(name, resources.RESOURCES_FILENAME, config.RESOURCE_COLUMNS),
         "settings.json": _to_json(_settings(name)),
         "account.json": _to_json(account_info),
         "README.txt": README_TEXT,
@@ -73,18 +77,18 @@ def neutralize_cell(cell: str) -> str:
     return "'" + cell if cell.startswith(_FORMULA_STARTS) else cell
 
 
-def _entries_csv(username: str) -> str:
-    """Build entries.csv as text: BOM + header + every row, each cell neutralized."""
-    path = file_storage.user_file(username, entries.ENTRIES_FILENAME)
-    rows = file_storage.read_csv(path, config.ENTRY_COLUMNS)
+def _csv_file(username: str, filename: str, columns: tuple[str, ...]) -> str:
+    """Build one of the user's CSV files as text: BOM + header + rows, each cell neutralized."""
+    path = file_storage.user_file(username, filename)
+    rows = file_storage.read_csv(path, columns)
 
     # Write the CSV into a string in memory (StringIO), not a file: file_storage
     # does the actual saving, inside the ZIP.
     buffer = io.StringIO()
     writer = csv.writer(buffer)
-    writer.writerow(config.ENTRY_COLUMNS)
+    writer.writerow(columns)
     for row in rows:
-        writer.writerow(neutralize_cell(row[column]) for column in config.ENTRY_COLUMNS)
+        writer.writerow(neutralize_cell(row[column]) for column in columns)
     return _BOM + buffer.getvalue()
 
 

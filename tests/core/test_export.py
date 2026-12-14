@@ -14,7 +14,7 @@ import pytest
 
 from tracker import config
 from tracker.auth import accounts
-from tracker.core import categories, entries, export
+from tracker.core import categories, entries, export, resources
 
 NOW = datetime(2026, 12, 14, 12, 30, 5, tzinfo=UTC)
 
@@ -60,11 +60,17 @@ def test_normal_cells_are_unchanged(cell: str) -> None:
 # ---------------- export_user_data ----------------
 
 
-def test_export_creates_a_named_zip_with_four_files(ali: str, tmp_path: Path) -> None:
-    """One ZIP named after the user and time, holding the four expected files."""
+def test_export_creates_a_named_zip_with_five_files(ali: str, tmp_path: Path) -> None:
+    """One ZIP named after the user and time, holding the five expected files."""
     path = export.export_user_data(ali, tmp_path / "exports", now=NOW)
     assert path == tmp_path / "exports" / "masar-export-ali-20261214-123005.zip"
-    assert set(read_zip(path)) == {"entries.csv", "settings.json", "account.json", "README.txt"}
+    assert set(read_zip(path)) == {
+        "entries.csv",
+        "resources.csv",
+        "settings.json",
+        "account.json",
+        "README.txt",
+    }
 
 
 def test_entries_csv_is_excel_ready_and_safe(ali: str, tmp_path: Path) -> None:
@@ -78,6 +84,22 @@ def test_entries_csv_is_excel_ready_and_safe(ali: str, tmp_path: Path) -> None:
     assert values[("Study", "subject")] == "'=1+2"  # neutralized in the export...
     assert values[("Gym", "workout")] == "رجل"
     assert len(rows) == 1 + 4  # header + 2 fields x 2 entries
+
+
+def test_resources_csv_has_the_library_and_is_safe(ali: str, tmp_path: Path) -> None:
+    """The library is part of the user's data: exported with every column, formulas neutralized."""
+    resources.add_resource(ali, "Study", "=cmd|calc", "https://example.com", "5", "@note")
+    resources.add_resource(ali, "Study", "Not tried yet")
+    text = read_zip(export.export_user_data(ali, tmp_path, now=NOW))["resources.csv"]
+    assert text.startswith("\ufeff")
+
+    rows = csv_rows(text)
+    assert rows[0] == list(config.RESOURCE_COLUMNS)
+    cells = {(r[2], r[3], r[4], r[5]) for r in rows[1:]}
+    assert cells == {
+        ("'=cmd|calc", "https://example.com", "5", "'@note"),
+        ("Not tried yet", "", "", ""),
+    }
 
 
 def test_stored_data_is_not_changed_by_export(ali: str, tmp_path: Path) -> None:
@@ -132,6 +154,7 @@ def test_user_with_no_entries_gets_header_only(tmp_path: Path) -> None:
     accounts.create_account("newbie", "Fresh12345")
     files = read_zip(export.export_user_data("newbie", tmp_path, now=NOW))
     assert csv_rows(files["entries.csv"]) == [list(config.ENTRY_COLUMNS)]
+    assert csv_rows(files["resources.csv"]) == [list(config.RESOURCE_COLUMNS)]
     assert json.loads(files["settings.json"]) == {"timezone": "Asia/Riyadh", "categories": []}
 
 

@@ -3,7 +3,7 @@
 هذي الخريطة توريك **وين كل ملف**، **وش وظيفته**، و**وش حالته**.
 تتحدّث بعد كل خطوة نخلصها.
 
-> 📊 **الإنجاز الحالي: 40%** · ✅ المرحلة 1 خلصت · 🚀 المرحلة 2: 4 من 8 · الجاي: `resources.py`
+> 📊 **الإنجاز الحالي: 42.5%** · ✅ المرحلة 1 خلصت · 🚀 المرحلة 2: 5 من 8 · الجاي: `reports.py`
 
 ---
 
@@ -55,8 +55,8 @@ personal-tracker/
 │   │   ├── validation.py ...... ✅ مفتش الجودة: يتحقق من القيم ويحوّلها
 │   │   ├── categories.py ...... ✅ أقسام كل مستخدم (من القوالب أو خاصة) + الأرشفة والإرجاع
 │   │   ├── entries.py ......... ✅ التسجيلات اليومية: إضافة، عرض، تعديل، حذف
-│   │   ├── export.py .......... ✅ 🔐 تصدير كل بيانات المستخدم في ZIP + حماية من CSV Injection
-│   │   └── resources.py ....... ⏳ مكتبة المصادر (الخطوة الجاية)
+│   │   ├── export.py .......... ✅ 🔐 تصدير كل بيانات المستخدم (التسجيلات والمكتبة) في ZIP + حماية من CSV Injection
+│   │   └── resources.py ....... ✅ 🔐 مكتبة المصادر: إضافة، عرض مرتب، تقييم، حذف · روابط http(s) بس
 │   │
 │   ├── storage/ ............... 💾 الحفظ والقراءة
 │   │   ├── file_storage.py .... ✅ 🔐 أمين المستودع: JSON و CSV و ZIP + حماية المسارات + حذف مجلد مستخدم
@@ -100,7 +100,8 @@ personal-tracker/
 │   │   ├── test_validation.py . ✅ 🧪
 │   │   ├── test_categories.py . ✅ 🧪
 │   │   ├── test_entries.py .... ✅ 🧪
-│   │   └── test_export.py ..... ✅ 🧪
+│   │   ├── test_export.py ..... ✅ 🧪
+│   │   └── test_resources.py .. ✅ 🧪
 │   ├── storage/
 │   │   └── test_file_storage.py ✅ 🧪
 │   └── ui/
@@ -175,6 +176,7 @@ personal-tracker/
 | تفهم حماية المسارات (Path Traversal) | [file_storage.py](src/tracker/storage/file_storage.py) (دالة `user_file`) |
 | تفهم الأرشفة وليش ما نحذف الأقسام | [categories.py](src/tracker/core/categories.py) (دوال `archive_category` و `_set_archived`) |
 | تفهم الحماية من CSV Injection (تحقق عند الإدخال، ونظّف عند الإخراج) | [export.py](src/tracker/core/export.py) (دالة `neutralize_cell`) |
+| تفهم ليش نقبل روابط http(s) بس (`javascript:` و XSS) | [resources.py](src/tracker/core/resources.py) (دالة `validate_url`) |
 | تفهم ليش نحذف المجلد قبل الحساب | [accounts.py](src/tracker/auth/accounts.py) (دالة `delete_account`) |
 | تفهم الحفظ الآمن (ملف مؤقت ثم `os.replace`) | [file_storage.py](src/tracker/storage/file_storage.py) (دالة `_atomic_write`) |
 | تعرف ليش اتخذنا قرار معيّن | [PROGRESS.md](PROGRESS.md) (قسم Design decisions) |
@@ -199,11 +201,12 @@ personal-tracker/
 | `core/validation.py` | `tests/core/test_validation.py` | 57 |
 | `core/categories.py` | `tests/core/test_categories.py` | 41 |
 | `core/entries.py` | `tests/core/test_entries.py` | 29 |
-| `core/export.py` | `tests/core/test_export.py` | 22 |
+| `core/export.py` | `tests/core/test_export.py` | 23 |
+| `core/resources.py` | `tests/core/test_resources.py` | 62 |
 | `storage/file_storage.py` | `tests/storage/test_file_storage.py` | 48 |
 | `ui/cli.py` + `main.py` | `tests/ui/test_cli.py` | 16 |
 | `algorithms/streaks.py` | `tests/algorithms/test_streaks.py` | 21 |
 | `algorithms/stats.py` | `tests/algorithms/test_stats.py` | 38 |
 | `algorithms/correlation.py` | `tests/algorithms/test_correlation.py` | 26 |
 | `algorithms/ranking.py` | `tests/algorithms/test_ranking.py` | 12 |
-| **المجموع** | | **447** |
+| **المجموع** | | **510** |
