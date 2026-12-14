@@ -171,6 +171,37 @@ def test_daily_table_adds_up_the_same_day() -> None:
     assert stats.daily_table(frame).loc[SUN, ("Study", "duration")] == 90
 
 
+def test_daily_table_averages_the_listed_fields() -> None:
+    # Two study sessions in one day: minutes add up, but focus 4 and 5 is 4.5, not 9.
+    frame = frame_of(
+        (SUN, "Study", "duration", 60),
+        (SUN, "Study", "focus", 4),
+        (SUN, "Study", "duration", 30),
+        (SUN, "Study", "focus", 5),
+    )
+    table = stats.daily_table(frame, average=[("Study", "focus")])
+    assert table.loc[SUN, ("Study", "focus")] == 4.5
+    assert table.loc[SUN, ("Study", "duration")] == 90
+
+
+def test_daily_table_average_keeps_missing_days_empty() -> None:
+    frame = frame_of((SUN, "Study", "focus", 4), (MON, "Sleep", "hours", 7))
+    table = stats.daily_table(frame, average=[("Study", "focus")])
+    assert math.isnan(table.loc[MON, ("Study", "focus")])
+
+
+def test_daily_table_average_accepts_a_generator() -> None:
+    frame = frame_of((SUN, "Study", "focus", 4), (SUN, "Study", "focus", 5))
+    columns = (column for column in [("Gym", "x"), ("Study", "focus")])
+    assert stats.daily_table(frame, average=columns).loc[SUN, ("Study", "focus")] == 4.5
+
+
+def test_daily_table_average_ignores_unknown_fields() -> None:
+    frame = frame_of((SUN, "Study", "duration", 60), (SUN, "Study", "duration", 30))
+    table = stats.daily_table(frame, average=[("Nope", "nothing")])
+    assert table.loc[SUN, ("Study", "duration")] == 90
+
+
 # ---------------- percent_change ----------------
 
 

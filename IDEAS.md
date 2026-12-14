@@ -18,3 +18,14 @@ For each one: the idea, which phase it fits, and how complex it is.
 - **Why it waits:** In Phase 1, `entries.csv` stores the category **name**, so a rename would split old entries from new ones. Adding a field is safe. Removing one should archive it, not delete it.
 - **Phase:** 3. The `categories` table gives each category a stable `category_id`, and entries point to that, so a rename becomes a one-row update.
 - **Complexity:** Low in Phase 3. Medium if done in Phase 1, because every row in `entries.csv` would need rewriting.
+
+## Correlation with a one-day lag
+- **Idea:** Compare one field with another field on the **next** day, e.g. last night's sleep with today's study, instead of the same day.
+- **Phase:** Late Phase 2 or Phase 3. `correlate` would shift one column by a day (`Series.shift`) before pairing.
+- **Complexity:** Low in code. The harder part is explaining the result clearly in the report.
+
+## Find all correlations automatically
+- **Idea:** Instead of the user picking two fields, check every pair and show the strongest links.
+- **Watch out (multiple comparisons):** With 20 pairs at 95% confidence, about one will look "clear" by pure luck. A fix is a stricter limit when many pairs are checked (e.g. divide the 5% by the number of pairs), and wording like "worth watching", not "found".
+- **Phase:** 4 (fits the AI weekly review), or Phase 3 as a page.
+- **Complexity:** Medium. The loop is easy; being honest about luck is the hard part.

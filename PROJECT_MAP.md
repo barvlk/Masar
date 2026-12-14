@@ -3,7 +3,7 @@
 هذي الخريطة توريك **وين كل ملف**، **وش وظيفته**، و**وش حالته**.
 تتحدّث بعد كل خطوة نخلصها.
 
-> 📊 **الإنجاز الحالي: 35%** · ✅ المرحلة 1 خلصت · 🚀 المرحلة 2: 2 من 8 · الجاي: `correlation.py`
+> 📊 **الإنجاز الحالي: 37.5%** · ✅ المرحلة 1 خلصت · 🚀 المرحلة 2: 3 من 8 · الجاي: `ranking.py`
 
 ---
 
@@ -65,8 +65,8 @@ personal-tracker/
 │   ├── algorithms/ ............ 🧠 الخوارزميات
 │   │   ├── streaks.py ......... ✅ عداد الأيام المتتالية: السلسلة الحالية وأطول سلسلة
 │   │   ├── stats.py ........... ✅ التجميع الأسبوعي (groupby)، الجدول العريض (pivot)، نسبة التغير
-│   │   ├── correlation.py ..... ⏳ العلاقة بين الأقسام (الخطوة الجاية)
-│   │   ├── ranking.py ......... ⬜ ترتيب المصادر (المرحلة 2)
+│   │   ├── correlation.py ..... ✅ الارتباط بين حقلين (r)، مع حد أدنى للأيام وهل النتيجة واضحة
+│   │   ├── ranking.py ......... ⏳ ترتيب المصادر (الخطوة الجاية)
 │   │   └── prediction.py ...... ⬜ توقع التقدم (المرحلة 4)
 │   │
 │   ├── analysis/ .............. 📊 التقارير والرسومات
@@ -92,7 +92,8 @@ personal-tracker/
 │   │   └── test_accounts.py ... ✅ 🧪
 │   ├── algorithms/
 │   │   ├── test_streaks.py .... ✅ 🧪
-│   │   └── test_stats.py ...... ✅ 🧪
+│   │   ├── test_stats.py ...... ✅ 🧪
+│   │   └── test_correlation.py  ✅ 🧪
 │   ├── core/
 │   │   ├── test_templates.py .. ✅ 🧪
 │   │   ├── test_validation.py . ✅ 🧪
@@ -188,7 +189,7 @@ personal-tracker/
 
 | ملف الكود | ملف الاختبار | عدد الاختبارات |
 |---|---|---|
-| `config.py` | `tests/test_config.py` | 6 |
+| `config.py` | `tests/test_config.py` | 7 |
 | `auth/rules.py` | `tests/auth/test_rules.py` | 28 |
 | `auth/passwords.py` | `tests/auth/test_passwords.py` | 12 |
 | `auth/recovery.py` | `tests/auth/test_recovery.py` | 11 |
@@ -201,5 +202,6 @@ personal-tracker/
 | `storage/file_storage.py` | `tests/storage/test_file_storage.py` | 48 |
 | `ui/cli.py` + `main.py` | `tests/ui/test_cli.py` | 16 |
 | `algorithms/streaks.py` | `tests/algorithms/test_streaks.py` | 21 |
-| `algorithms/stats.py` | `tests/algorithms/test_stats.py` | 34 |
-| **المجموع** | | **404** |
+| `algorithms/stats.py` | `tests/algorithms/test_stats.py` | 38 |
+| `algorithms/correlation.py` | `tests/algorithms/test_correlation.py` | 26 |
+| **المجموع** | | **435** |

@@ -33,3 +33,8 @@ def test_scale_range_is_one_to_five() -> None:
 def test_week_start_is_a_valid_weekday() -> None:
     """WEEK_START uses date.weekday() numbers, so it must be 0 (Monday) to 6 (Sunday)."""
     assert 0 <= config.WEEK_START <= 6
+
+
+def test_correlation_needs_at_least_two_weeks() -> None:
+    """Fewer days than this and chance alone gives big correlations."""
+    assert config.CORRELATION_MIN_DAYS >= 14

@@ -60,6 +60,10 @@ DEFAULT_TIMEZONE: Final[str] = "Asia/Riyadh"
 # (date.weekday(): Monday = 0 ... Sunday = 6). Sunday is the first day of the week in Saudi Arabia.
 WEEK_START: Final[int] = 6
 
+# A correlation needs at least this many days where both fields were logged.
+# With fewer, chance alone easily gives a big number (with 5 days, even r = 0.8 can be luck).
+CORRELATION_MIN_DAYS: Final[int] = 14
+
 # The field types a category can have.
 FIELD_TYPES: Final[tuple[str, ...]] = ("number", "text", "yes/no", "scale")
 SCALE_MIN: Final[int] = 1

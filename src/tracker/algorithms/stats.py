@@ -19,6 +19,8 @@ import pandas as pd
 from tracker import config
 
 Record = tuple[date, str, str, float | int | bool | str]
+# A column of the wide daily table: (category, field).
+Column = tuple[str, str]
 
 # Columns of the long table built by to_frame (same idea as entries.csv).
 LONG_COLUMNS: list[str] = ["date", "category", "field", "value"]
@@ -67,21 +69,28 @@ def weekly_totals(frame: pd.DataFrame) -> pd.DataFrame:
     return totals.reset_index()
 
 
-def daily_table(frame: pd.DataFrame) -> pd.DataFrame:
+def daily_table(frame: pd.DataFrame, average: Iterable[Column] = ()) -> pd.DataFrame:
     """Turn the long table into a wide one: one row per day, one column per field.
 
     Columns are (category, field) pairs, e.g. table[("Sleep", "hours")].
-    Several values on the same day are added up (two study sessions = one total).
+    Several values on the same day are added up (two study sessions = one total),
+    except for the columns listed in `average`, which take the mean instead.
+    Pass scale and yes/no fields there: focus 4 and 5 on one day is 4.5, not 9.
     A field with no value that day stays empty (NaN), not 0: "not logged" is not "zero".
     """
     if frame.empty:
         return pd.DataFrame()
 
     # pivot_table: rows from "date", columns from (category, field), cells from "value".
-    # aggfunc="sum" decides what to do when one cell gets several values.
-    return frame.pivot_table(
-        index="date", columns=["category", "field"], values="value", aggfunc="sum"
-    )
+    # aggfunc decides what to do when one cell gets several values.
+    sums = _pivot(frame, "sum")
+    # Build the set once: a generator could only be read once.
+    to_average = set(average)
+    averaged = [column for column in sums.columns if column in to_average]
+    if averaged:
+        # Same rows and columns in both tables, so we can swap whole columns.
+        sums[averaged] = _pivot(frame, "mean")[averaged]
+    return sums
 
 
 def percent_change(old: float, new: float) -> float | None:
@@ -138,6 +147,13 @@ def _as_number(value: float | int | bool | str) -> float | None:
     if isinstance(value, int | float):
         return float(value)
     return None
+
+
+def _pivot(frame: pd.DataFrame, aggfunc: str) -> pd.DataFrame:
+    """Return the wide daily table, combining same-day values with `aggfunc`."""
+    return frame.pivot_table(
+        index="date", columns=["category", "field"], values="value", aggfunc=aggfunc
+    )
 
 
 def _totals_of_week(totals: pd.DataFrame, week: date) -> pd.Series:
