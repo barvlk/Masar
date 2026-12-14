@@ -3,7 +3,7 @@
 هذي الخريطة توريك **وين كل ملف**، **وش وظيفته**، و**وش حالته**.
 تتحدّث بعد كل خطوة نخلصها.
 
-> 📊 **الإنجاز الحالي: 37.5%** · ✅ المرحلة 1 خلصت · 🚀 المرحلة 2: 3 من 8 · الجاي: `ranking.py`
+> 📊 **الإنجاز الحالي: 40%** · ✅ المرحلة 1 خلصت · 🚀 المرحلة 2: 4 من 8 · الجاي: `resources.py`
 
 ---
 
@@ -56,7 +56,7 @@ personal-tracker/
 │   │   ├── categories.py ...... ✅ أقسام كل مستخدم (من القوالب أو خاصة) + الأرشفة والإرجاع
 │   │   ├── entries.py ......... ✅ التسجيلات اليومية: إضافة، عرض، تعديل، حذف
 │   │   ├── export.py .......... ✅ 🔐 تصدير كل بيانات المستخدم في ZIP + حماية من CSV Injection
-│   │   └── resources.py ....... ⬜ مكتبة المصادر (المرحلة 2)
+│   │   └── resources.py ....... ⏳ مكتبة المصادر (الخطوة الجاية)
 │   │
 │   ├── storage/ ............... 💾 الحفظ والقراءة
 │   │   ├── file_storage.py .... ✅ 🔐 أمين المستودع: JSON و CSV و ZIP + حماية المسارات + حذف مجلد مستخدم
@@ -66,7 +66,7 @@ personal-tracker/
 │   │   ├── streaks.py ......... ✅ عداد الأيام المتتالية: السلسلة الحالية وأطول سلسلة
 │   │   ├── stats.py ........... ✅ التجميع الأسبوعي (groupby)، الجدول العريض (pivot)، نسبة التغير
 │   │   ├── correlation.py ..... ✅ الارتباط بين حقلين (r)، مع حد أدنى للأيام وهل النتيجة واضحة
-│   │   ├── ranking.py ......... ⏳ ترتيب المصادر (الخطوة الجاية)
+│   │   ├── ranking.py ......... ✅ ترتيب المصادر: الأعلى تقييم، ثم العنوان، واللي بدون تقييم آخر شي
 │   │   └── prediction.py ...... ⬜ توقع التقدم (المرحلة 4)
 │   │
 │   ├── analysis/ .............. 📊 التقارير والرسومات
@@ -93,7 +93,8 @@ personal-tracker/
 │   ├── algorithms/
 │   │   ├── test_streaks.py .... ✅ 🧪
 │   │   ├── test_stats.py ...... ✅ 🧪
-│   │   └── test_correlation.py  ✅ 🧪
+│   │   ├── test_correlation.py  ✅ 🧪
+│   │   └── test_ranking.py .... ✅ 🧪
 │   ├── core/
 │   │   ├── test_templates.py .. ✅ 🧪
 │   │   ├── test_validation.py . ✅ 🧪
@@ -204,4 +205,5 @@ personal-tracker/
 | `algorithms/streaks.py` | `tests/algorithms/test_streaks.py` | 21 |
 | `algorithms/stats.py` | `tests/algorithms/test_stats.py` | 38 |
 | `algorithms/correlation.py` | `tests/algorithms/test_correlation.py` | 26 |
-| **المجموع** | | **435** |
+| `algorithms/ranking.py` | `tests/algorithms/test_ranking.py` | 12 |
+| **المجموع** | | **447** |

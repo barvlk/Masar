@@ -29,3 +29,9 @@ For each one: the idea, which phase it fits, and how complex it is.
 - **Watch out (multiple comparisons):** With 20 pairs at 95% confidence, about one will look "clear" by pure luck. A fix is a stricter limit when many pairs are checked (e.g. divide the 5% by the number of pairs), and wording like "worth watching", not "found".
 - **Phase:** 4 (fits the AI weekly review), or Phase 3 as a page.
 - **Complexity:** Medium. The loop is easy; being honest about luck is the hard part.
+
+## Rank resources by how much they were used (Bayesian average)
+- **Idea:** Once entries link to resources (Phase 3, step 7), a resource can get a rating per use. Rank by a Bayesian average: `(C * m + sum of ratings) / (C + number of ratings)`, where `m` is the average rating over all resources and `C` is how many ratings we "trust" (e.g. 5). One 5-star rating is pulled toward the average, and ten 4.5 ratings mostly keep their own value.
+- **Why it waits:** In Phase 2 each resource has a single rating, so there is nothing to average.
+- **Phase:** 3 (with `entry_resources`).
+- **Complexity:** Low. Only `_sort_key` in `ranking.py` changes.

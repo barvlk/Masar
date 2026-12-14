@@ -2,8 +2,8 @@
 
 ## Current status
 - **Phase:** 2 (analysis, algorithms, library). Started 2026-12-14 after "انتقل للمرحلة 2". Phase 1 finished and pushed (89b4ca6).
-- **Next step:** Phase 2, Part A, step 4: `algorithms/ranking.py` (rank resources by rating). Explain first, then wait for approval.
-- **Overall progress:** 37.5% (Phase 0 + Phase 1 complete, Phase 2: 3 of 8 steps) (see "How progress % is counted" below).
+- **Next step:** Phase 2, Part B, step 5: `core/resources.py` (library: add, list, delete; http(s) URLs only; rating optional). Explain first, then wait for approval.
+- **Overall progress:** 40% (Phase 0 + Phase 1 complete, Phase 2: 4 of 8 steps) (see "How progress % is counted" below).
 
 ## Phase 2: in progress
 | Step | Status |
@@ -11,8 +11,8 @@
 | A1. `algorithms/streaks.py` + `tests/algorithms/test_streaks.py`, pandas + matplotlib added | ✅ 369/369 tests pass, ruff clean |
 | A2. `algorithms/stats.py` + `tests/algorithms/test_stats.py` + `config.WEEK_START` | ✅ 404/404 tests pass, ruff clean |
 | A3. `algorithms/correlation.py` + tests, `config.CORRELATION_MIN_DAYS`, fix: `daily_table(average=...)` | ✅ 435/435 tests pass, ruff clean |
-| A4. `algorithms/ranking.py` | ⏳ next |
-| B5. `core/resources.py` | ⬜ |
+| A4. `algorithms/ranking.py` + `tests/algorithms/test_ranking.py` | ✅ 447/447 tests pass, ruff clean |
+| B5. `core/resources.py` | ⏳ next |
 | C6. `analysis/reports.py` | ⬜ |
 | C7. `analysis/charts.py` | ⬜ |
 | C8. Reports + library in `ui/cli.py` | ⬜ |
@@ -72,6 +72,7 @@ Report the % to the user after every finished step.
 | First commit + push | ✅ `7b3d309 chore: initial project setup for Masar` pushed to `origin/main` (2026-12-14) |
 
 ## Design decisions
+- **Ranking (2026-12-14):** `rank` works on any object with `title` and `rating` (a `typing.Protocol` with read-only properties), so `algorithms/` does not import `core/resources.py`. Sort key `(unrated, -rating, title.casefold())`: highest rating first, ties A to Z ignoring case, unrated (`rating = None`) last. No `reverse=True`, because it would flip the titles too. `rank` returns a new list, has no category filter and no limit (`[:3]` is enough). Rating is optional, because a resource is often added before it is tried, so step 5 allows None. The Bayesian average waits for Phase 3 (IDEAS.md).
 - **Correlation (2026-12-14):** Pearson's r via pandas `Series.corr`, checked in tests against a hand-worked example (r = 0.6). Only days where both fields have a value are used. At least `config.CORRELATION_MIN_DAYS = 14` shared days are needed, or r is None. A field that never changes also gives None. `Correlation(r, days)` is a frozen dataclass, and `strength` (none <0.1, weak <0.3, moderate <0.5, strong) and `is_clear` are properties computed from r and days, so they can never disagree. `is_clear` uses the rule of thumb |r| ≥ 2/√(days+2), close to the 95% test without scipy. Any two different fields can be compared, even from the same category (the user chose this over CLAUDE.md's "two different categories"). A field with no data gives 0 days, not an error. We say "linked", never "because of". Lag and auto-discovery are in IDEAS.md.
 - **Fix to `daily_table` (2026-12-14):** summing same-day values was wrong for scale and yes/no (focus 4 + 5 = 9). `daily_table(frame, average=[...])` now averages the listed columns. The caller knows the field types and passes the scale and yes/no fields.
 - **Weekly stats (2026-12-14):** `stats.py` takes plain `(date, category, field, value)` tuples, not `Entry`, so `algorithms/` never depends on `core/`. number and scale are kept. yes/no becomes 1/0, so the weekly average is the success rate, and `bool` is checked before `int` because `True` is an int in Python. text is dropped. Weeks start on Sunday (`config.WEEK_START = 6`) and are named by that day. In the wide daily table, a day without a value is NaN, not 0 ("not logged" is not "zero"), and values on the same day are added up. `percent_change` returns None when the old value is 0. In `compare_weeks`, a field missing from a week counts as a total of 0, and `change_pct` is forced to float64 so it is always NaN, never sometimes None. The reports step chooses which week to compare. Empty data returns empty tables with the right columns, never a crash.
