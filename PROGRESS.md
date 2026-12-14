@@ -2,8 +2,8 @@
 
 ## Current status
 - **Phase:** 1 (accounts, categories, entries: CLI). Started 2026-12-14.
-- **Next step:** Phase 1, Part C, step 7: CSV part of `storage/file_storage.py` (read/append/rewrite rows for `entries.csv`). Explain first.
-- **Overall progress:** ~17% (see "How progress % is counted" below).
+- **Next step:** Phase 1, Part C, step 8: `core/entries.py` (add / edit / delete an entry in `entries.csv`, Long Format with `entry_id`). Explain first.
+- **Overall progress:** ~18% (see "How progress % is counted" below).
 
 ## Phase 1: in progress
 | Step | Status |
@@ -15,8 +15,8 @@
 | B4. `core/templates.py` + `tests/core/test_templates.py` | ✅ 98/98 tests pass, ruff clean |
 | B5. `core/validation.py` + `tests/core/test_validation.py` | ✅ 155/155 tests pass, ruff clean |
 | B6. `core/categories.py` + `file_storage.user_file` + `tests/core/test_categories.py` | ✅ 201/201 tests pass, ruff clean |
-| C7. `file_storage.py` CSV part | ⏳ Next |
-| C8. `core/entries.py` | |
+| C7. `file_storage.py` CSV part (`read_csv`, `write_csv`, shared `_atomic_write`) + tests | ✅ 218/218 tests pass, ruff clean |
+| C8. `core/entries.py` | ⏳ Next |
 | C8.5. Archive / restore a category | |
 | C2a. Change password | |
 | C2b. Recovery codes | |
@@ -79,3 +79,8 @@ Report the % to the user after every finished step.
 - **`conftest.py` redirects `DATA_DIR` / `USERS_DIR` / `USERS_FILE` to `tmp_path` in every test (approved):** Tests can never touch the real `data/`. To make this work, `accounts.py` defaults changed from `users_file=config.USERS_FILE` to `None`, resolved inside the function. Python computes default arguments once, when the module loads.
 - **Category rules (approved):** Names are 1-30 characters, Arabic allowed (they never become paths), and unique ignoring case (`casefold`). Field keys are English snake_case, 30 characters max, auto-normalized (`"Pages Read"` → `pages_read`). 1-10 fields per category. A unit is only allowed on number fields. No renaming categories in Phase 1, because entries store the category name.
 - **`config.json` shape:** `{"categories": [asdict(Category), ...]}`. Code outside `categories.py` only ever sees `Category` / `Field` objects.
+- **CSV is always rewritten in full, never appended (approved 2026-12-14):** An interrupted append leaves half a row and damages the file. About 9,000 rows a year rewrite in milliseconds, so safety wins (YAGNI).
+- **Strict CSV columns (approved):** `read_csv` raises if the header or a row's cell count is wrong. `write_csv` raises if a row's keys aren't exactly the columns, or a value isn't `str`. It checks before touching the disk.
+- **CSV encoding (approved):** Write `utf-8`, read `utf-8-sig`, so a file re-saved by Excel (with a BOM) still loads. Files are opened with `newline=""` so Windows doesn't add blank lines.
+- **`_atomic_write(path, write_contents, newline)` (approved):** Shared by `write_json` and `write_csv` (DRY), so there is one place to fix the safe-write logic.
+- **Storage only handles text:** Turning `True`/`45.0` into `"yes"`/`"45"` and back is `entries.py`'s job, because it knows each field's type.

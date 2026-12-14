@@ -1,15 +1,17 @@
-"""Reading and writing data files (JSON now, CSV in a later step).
+"""Reading and writing data files: JSON (settings, accounts) and CSV (entries).
 
 This is the only module that opens files. The rest of the app asks it to load
 or save data, so switching to a database later (Phase 3) only changes the storage folder.
 """
 
+import csv
 import json
 import os
 import re
 import tempfile
+from collections.abc import Callable, Sequence
 from pathlib import Path
-from typing import Any
+from typing import Any, TextIO
 
 from tracker import config
 
@@ -49,10 +51,70 @@ def read_json(path: Path) -> dict[str, Any]:
 
 
 def write_json(path: Path, data: dict[str, Any]) -> None:
-    """Save a dict to a JSON file safely, creating its folder if needed.
+    """Save a dict to a JSON file safely, creating its folder if needed."""
 
-    We write to a temporary file first, then swap it in with os.replace.
-    If the app crashes mid-write, the old file stays complete instead of half-written.
+    def dump(file: TextIO) -> None:
+        # ensure_ascii=False keeps Arabic readable in the file instead of \u escape codes.
+        json.dump(data, file, ensure_ascii=False, indent=2)
+
+    _atomic_write(path, dump)
+
+
+def read_csv(path: Path, columns: Sequence[str]) -> list[dict[str, str]]:
+    """Load a CSV file as a list of rows, each row a dict of column -> text.
+
+    A missing file returns []. A file whose header or rows don't match `columns`
+    raises ValueError: stopping is safer than working on (and re-saving) damaged data.
+    """
+    if not path.exists():
+        return []
+
+    # newline="" lets the csv module handle line endings itself (see write_csv).
+    # utf-8-sig also reads files that Excel saved with a hidden BOM mark at the start.
+    with path.open(encoding="utf-8-sig", newline="") as file:
+        reader = csv.DictReader(file)
+        if reader.fieldnames != list(columns):
+            raise ValueError(f"{path.name} has unexpected columns: {reader.fieldnames}")
+
+        rows = list(reader)
+
+    for line_number, row in enumerate(rows, start=2):  # line 1 is the header
+        # DictReader puts extra cells under the key None, and fills missing cells with None.
+        if None in row or None in row.values():
+            raise ValueError(f"{path.name} line {line_number} has the wrong number of cells")
+    return rows
+
+
+def write_csv(path: Path, columns: Sequence[str], rows: list[dict[str, str]]) -> None:
+    """Save rows to a CSV file safely, replacing the whole file.
+
+    Every row must have exactly `columns` as keys, and every value must already be
+    text (converting values is the caller's job). Checked before touching the disk.
+    """
+    expected = set(columns)
+    for index, row in enumerate(rows):
+        if set(row) != expected:
+            raise ValueError(f"Row {index} must have exactly these columns: {list(columns)}")
+        if not all(isinstance(value, str) for value in row.values()):
+            raise TypeError(f"Row {index}: every value must be a str")
+
+    def dump(file: TextIO) -> None:
+        writer = csv.DictWriter(file, fieldnames=list(columns))
+        writer.writeheader()
+        writer.writerows(rows)
+
+    # newline="" stops Python adding its own line ending on top of the one csv writes,
+    # which on Windows would leave an empty line between every row.
+    _atomic_write(path, dump, newline="")
+
+
+def _atomic_write(
+    path: Path, write_contents: Callable[[TextIO], None], newline: str | None = None
+) -> None:
+    """Write a file all-or-nothing: fill a temp file, then swap it in with os.replace.
+
+    If anything fails midway, the old file stays complete and the temp file is removed.
+    Creates the folder if needed. Shared by write_json and write_csv (one place to fix).
     """
     path.parent.mkdir(parents=True, exist_ok=True)
 
@@ -60,9 +122,8 @@ def write_json(path: Path, data: dict[str, Any]) -> None:
     # (all-or-nothing) when both files are on the same drive.
     fd, temp_name = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".tmp")
     try:
-        with os.fdopen(fd, "w", encoding="utf-8") as file:
-            # ensure_ascii=False keeps Arabic readable in the file instead of ع codes.
-            json.dump(data, file, ensure_ascii=False, indent=2)
+        with os.fdopen(fd, "w", encoding="utf-8", newline=newline) as file:
+            write_contents(file)
         os.replace(temp_name, path)
     except BaseException:
         # Something failed (bad data, disk full, Ctrl+C): remove the temp file

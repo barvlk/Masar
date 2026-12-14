@@ -99,3 +99,126 @@ def test_user_file_rejects_filenames_that_escape(filename: str) -> None:
     """Layer 2: even with a valid username, the final path must stay in that user's folder."""
     with pytest.raises(ValueError, match="escapes the user folder"):
         file_storage.user_file("ali", filename)
+
+
+# ---------------- CSV ----------------
+
+COLUMNS = ("entry_id", "date", "category", "field", "value")
+
+
+def make_row(value: str = "45", field: str = "duration") -> dict[str, str]:
+    """One Long Format row with every column filled in."""
+    return {
+        "entry_id": "e1",
+        "date": "2026-12-14",
+        "category": "Study",
+        "field": field,
+        "value": value,
+    }
+
+
+def test_csv_write_then_read_returns_same_rows(tmp_path: Path) -> None:
+    """What we save is exactly what we load back, in the same order."""
+    path = tmp_path / "entries.csv"
+    rows = [make_row("45"), make_row("4", field="focus")]
+    file_storage.write_csv(path, COLUMNS, rows)
+    assert file_storage.read_csv(path, COLUMNS) == rows
+
+
+def test_missing_csv_returns_empty_list(tmp_path: Path) -> None:
+    """No entries yet is normal, not an error."""
+    assert file_storage.read_csv(tmp_path / "entries.csv", COLUMNS) == []
+
+
+@pytest.mark.parametrize(
+    "tricky",
+    ['Calculus, chapter "2"', "line one\nline two", "تفاضل، الفصل الثاني", "=1+2", ""],
+)
+def test_csv_keeps_tricky_text_intact(tmp_path: Path, tricky: str) -> None:
+    """Commas, quotes, new lines, Arabic and empty text all survive a save and load."""
+    path = tmp_path / "entries.csv"
+    file_storage.write_csv(path, COLUMNS, [make_row(tricky, field="subject")])
+    assert file_storage.read_csv(path, COLUMNS)[0]["value"] == tricky
+
+
+def test_csv_has_no_blank_lines_between_rows(tmp_path: Path) -> None:
+    """newline="" works: header + 2 rows = exactly 3 lines, none empty."""
+    path = tmp_path / "entries.csv"
+    file_storage.write_csv(path, COLUMNS, [make_row(), make_row("4", field="focus")])
+    lines = path.read_bytes().splitlines()
+    assert len(lines) == 3
+    assert b"" not in lines
+
+
+def test_empty_rows_write_header_only(tmp_path: Path) -> None:
+    """Saving zero rows keeps a valid file with just the header."""
+    path = tmp_path / "entries.csv"
+    file_storage.write_csv(path, COLUMNS, [])
+    assert path.read_text(encoding="utf-8").strip() == ",".join(COLUMNS)
+    assert file_storage.read_csv(path, COLUMNS) == []
+
+
+def test_csv_with_wrong_header_raises(tmp_path: Path) -> None:
+    """A file from somewhere else (or edited by hand) is refused, not misread."""
+    path = tmp_path / "entries.csv"
+    path.write_text("id,day,value\n1,2026-12-14,45\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="unexpected columns"):
+        file_storage.read_csv(path, COLUMNS)
+
+
+@pytest.mark.parametrize("bad_line", ["e1,2026-12-14,Study,duration", "e1,2026-12-14,Study,a,b,c"])
+def test_csv_row_with_wrong_cell_count_raises(tmp_path: Path, bad_line: str) -> None:
+    """A row with a missing or extra cell means the file is damaged."""
+    path = tmp_path / "entries.csv"
+    path.write_text(",".join(COLUMNS) + "\n" + bad_line + "\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="line 2 has the wrong number of cells"):
+        file_storage.read_csv(path, COLUMNS)
+
+
+def test_csv_saved_by_excel_with_bom_is_read(tmp_path: Path) -> None:
+    """Excel adds a hidden BOM at the start; utf-8-sig reads past it."""
+    path = tmp_path / "entries.csv"
+    text = ",".join(COLUMNS) + "\ne1,2026-12-14,Study,duration,45\n"
+    path.write_text(text, encoding="utf-8-sig")
+    assert file_storage.read_csv(path, COLUMNS) == [make_row()]
+
+
+@pytest.mark.parametrize(
+    "bad_row",
+    [
+        {k: v for k, v in make_row().items() if k != "value"},  # missing column
+        {**make_row(), "extra": "x"},  # extra column
+    ],
+)
+def test_write_csv_refuses_rows_with_wrong_columns(tmp_path: Path, bad_row: dict[str, str]) -> None:
+    """Rows must match the columns exactly, checked before anything is written."""
+    path = tmp_path / "entries.csv"
+    with pytest.raises(ValueError, match="exactly these columns"):
+        file_storage.write_csv(path, COLUMNS, [bad_row])
+    assert not path.exists()
+
+
+def test_write_csv_refuses_non_text_values(tmp_path: Path) -> None:
+    """Converting 45.0 or True to text is entries.py's job; storage only takes str."""
+    row: dict = {**make_row(), "value": 45.0}
+    with pytest.raises(TypeError, match="must be a str"):
+        file_storage.write_csv(tmp_path / "entries.csv", COLUMNS, [row])
+
+
+def test_failed_csv_write_keeps_old_file_and_cleans_up(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """If writing crashes halfway, the old rows survive and no temp file is left."""
+    path = tmp_path / "entries.csv"
+    file_storage.write_csv(path, COLUMNS, [make_row()])
+
+    def crash(*args: object, **kwargs: object) -> None:
+        raise OSError("disk full")
+
+    # Make the swap step fail, after the temp file was fully written.
+    monkeypatch.setattr(file_storage.os, "replace", crash)
+    with pytest.raises(OSError, match="disk full"):
+        file_storage.write_csv(path, COLUMNS, [make_row("99")])
+
+    assert file_storage.read_csv(path, COLUMNS) == [make_row()]
+    assert [p.name for p in tmp_path.iterdir()] == ["entries.csv"]
