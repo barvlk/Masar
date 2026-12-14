@@ -34,6 +34,9 @@ USERNAME_PATTERN: Final[str] = r"^[a-z0-9_]+$"
 PASSWORD_MIN_LENGTH: Final[int] = 8
 # bcrypt ignores everything after 72 bytes, so we cap the length well below that.
 PASSWORD_MAX_LENGTH: Final[int] = 64
+# A character can take more than 1 byte (Arabic = 2, emoji = 4), so 64 characters
+# can still exceed 72 bytes. We check the byte size too, so no part of a password is ignored.
+PASSWORD_MAX_BYTES: Final[int] = 72
 
 # After this many wrong passwords in a row, the account is locked for a while.
 MAX_LOGIN_ATTEMPTS: Final[int] = 5

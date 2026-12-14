@@ -16,7 +16,8 @@ def test_data_paths_live_inside_data_dir() -> None:
 
 def test_password_max_fits_bcrypt_limit() -> None:
     """Even if every character took 1 byte, the max must stay under bcrypt's 72-byte limit."""
-    assert config.PASSWORD_MIN_LENGTH < config.PASSWORD_MAX_LENGTH < 72
+    assert config.PASSWORD_MIN_LENGTH < config.PASSWORD_MAX_LENGTH < config.PASSWORD_MAX_BYTES
+    assert config.PASSWORD_MAX_BYTES == 72
 
 
 def test_username_limits_are_ordered() -> None:
