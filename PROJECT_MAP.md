@@ -3,7 +3,7 @@
 هذي الخريطة توريك **وين كل ملف**، **وش وظيفته**، و**وش حالته**.
 تتحدّث بعد كل خطوة نخلصها.
 
-> 📊 **الإنجاز الحالي: 50%** · ✅ المرحلة 1 · ✅ المرحلة 2 (مع المراجعة) · الجاي: المرحلة 3 (بعد ما تقول "انتقل للمرحلة 3")
+> 📊 **الإنجاز الحالي: 50%** · ✅ المرحلة 1 · ✅ المرحلة 2 (مع المراجعة) · ✅ إصلاح المراجعة الخارجية: 5 من 5 · الجاي: المرحلة 3 (بعد ما تقول "انتقل للمرحلة 3")
 
 ---
 
@@ -116,6 +116,7 @@ personal-tracker/
 │   ├── ui/
 │   │   ├── conftest.py ........ ✅ 🧪 fixture `ali` لاختبارات الواجهة
 │   │   ├── test_cli.py ........ ✅ 🧪 جلسات كاملة بأجوبة جاهزة
+│   │   ├── test_categories_menu.py ✅ 🧪
 │   │   ├── test_reports_menu.py ✅ 🧪
 │   │   └── test_library_menu.py ✅ 🧪
 │   └── support/
@@ -206,25 +207,26 @@ personal-tracker/
 
 | ملف الكود | ملف الاختبار | عدد الاختبارات |
 |---|---|---|
-| `config.py` | `tests/test_config.py` | 7 |
+| `config.py` | `tests/test_config.py` | 8 |
 | `auth/rules.py` | `tests/auth/test_rules.py` | 28 |
 | `auth/passwords.py` | `tests/auth/test_passwords.py` | 12 |
 | `auth/recovery.py` | `tests/auth/test_recovery.py` | 11 |
-| `auth/accounts.py` | `tests/auth/test_accounts.py` | 51 |
+| `auth/accounts.py` | `tests/auth/test_accounts.py` | 56 |
 | `core/templates.py` | `tests/core/test_templates.py` | 28 |
-| `core/validation.py` | `tests/core/test_validation.py` | 57 |
+| `core/validation.py` | `tests/core/test_validation.py` | 75 |
 | `core/categories.py` | `tests/core/test_categories.py` | 41 |
 | `core/entries.py` | `tests/core/test_entries.py` | 29 |
 | `core/export.py` | `tests/core/test_export.py` | 23 |
 | `core/resources.py` | `tests/core/test_resources.py` | 62 |
 | `storage/file_storage.py` | `tests/storage/test_file_storage.py` | 50 |
-| `ui/` (كل الشاشات) + `main.py` | `tests/ui/test_cli.py` | 16 |
+| `ui/` (كل الشاشات) + `main.py` | `tests/ui/test_cli.py` | 18 |
 | `ui/reports_menu.py` | `tests/ui/test_reports_menu.py` | 19 |
 | `ui/library_menu.py` | `tests/ui/test_library_menu.py` | 15 |
-| `algorithms/streaks.py` | `tests/algorithms/test_streaks.py` | 21 |
+| `ui/categories_menu.py` | `tests/ui/test_categories_menu.py` | 6 |
+| `algorithms/streaks.py` | `tests/algorithms/test_streaks.py` | 23 |
 | `algorithms/stats.py` | `tests/algorithms/test_stats.py` | 31 |
 | `algorithms/correlation.py` | `tests/algorithms/test_correlation.py` | 26 |
 | `algorithms/ranking.py` | `tests/algorithms/test_ranking.py` | 12 |
 | `analysis/reports.py` | `tests/analysis/test_reports.py` | 26 |
 | `analysis/charts.py` | `tests/analysis/test_charts.py` | 35 |
-| **المجموع** | | **600** |
+| **المجموع** | | **634** |

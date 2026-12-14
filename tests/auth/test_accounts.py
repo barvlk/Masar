@@ -155,6 +155,51 @@ def test_unknown_username_locks_the_same_way(users_file: Path) -> None:
     assert last == accounts.ACCOUNT_LOCKED_MESSAGE
 
 
+def test_old_failures_of_other_names_are_removed(users_file: Path) -> None:
+    """The bug: one record per wrong name, kept forever. Records older than the window go."""
+    for name in ("ghost1", "ghost2", "ghost3"):
+        fail_login(name, users_file, times=1)
+    later = START + timedelta(minutes=config.LOCKOUT_MINUTES)
+    fail_login("someone", users_file, times=1, now=later)
+    assert list(file_storage.read_json(users_file)["login_attempts"]) == ["someone"]
+
+
+def test_recent_failures_are_kept(users_file: Path) -> None:
+    """A failure inside the window still counts, so guessing slowly can't dodge the lock."""
+    fail_login("ghost", users_file, times=1)
+    soon = START + timedelta(minutes=config.LOCKOUT_MINUTES - 1)
+    fail_login("someone", users_file, times=1, now=soon)
+    assert set(file_storage.read_json(users_file)["login_attempts"]) == {"ghost", "someone"}
+
+
+def test_an_active_lock_is_never_removed(ali: str, users_file: Path) -> None:
+    """Cleaning up must not unlock anyone early."""
+    fail_login("ali", users_file, times=config.MAX_LOGIN_ATTEMPTS)
+    still_locked = START + timedelta(minutes=config.LOCKOUT_MINUTES - 1)
+    fail_login("someone", users_file, times=1, now=still_locked)
+    with pytest.raises(accounts.AccountLockedError):
+        accounts.login("ali", PASSWORD, users_file, now=still_locked)
+
+
+def test_failures_older_than_the_window_are_forgotten(ali: str, users_file: Path) -> None:
+    """4 wrong guesses, a long pause, then 4 more: no lock, the old 4 were forgotten."""
+    almost = config.MAX_LOGIN_ATTEMPTS - 1
+    fail_login("ali", users_file, times=almost)
+    later = START + timedelta(minutes=config.LOCKOUT_MINUTES)
+    last = fail_login("ali", users_file, times=almost, now=later)
+    assert last == accounts.LOGIN_FAILED_MESSAGE
+
+
+def test_records_saved_before_times_were_kept_are_cleaned(users_file: Path) -> None:
+    """Old users.json files have no "last_failed" time. Unlocked ones are removed."""
+    file_storage.write_json(
+        users_file,
+        {"users": {}, "login_attempts": {"old": {"failed": 2, "locked_until": None}}},
+    )
+    fail_login("someone", users_file, times=1)
+    assert list(file_storage.read_json(users_file)["login_attempts"]) == ["someone"]
+
+
 def test_new_account_is_not_locked_by_earlier_attempts(users_file: Path) -> None:
     """If 'ghost' was locked before it existed, its new owner can still log in."""
     fail_login("ghost", users_file, times=config.MAX_LOGIN_ATTEMPTS)

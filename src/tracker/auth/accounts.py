@@ -4,8 +4,10 @@ Accounts are saved in data/users.json with this shape:
     {
       "users": {"ali": {"password_hash": "$2b$...", "recovery_codes": ["$2b$...", ...],
                         "created_at": "<UTC time>"}},
-      "login_attempts": {"ali": {"failed": 2, "locked_until": null}}
+      "login_attempts": {"ali": {"failed": 2, "locked_until": null,
+                                 "last_failed": "<UTC time>"}}
     }
+Attempt records are deleted once they are LOCKOUT_MINUTES old and not locked.
 Plain passwords and recovery codes are never saved: only their bcrypt hashes.
 """
 
@@ -345,14 +347,47 @@ def _is_locked(attempts: dict[str, Any], now: datetime) -> bool:
     return locked_until is not None and now < datetime.fromisoformat(locked_until)
 
 
+def _remove_stale_attempts(data: dict[str, Any], now: datetime) -> None:
+    """Delete the attempt records that no longer matter.
+
+    Every wrong guess at a new name adds a record, so without this users.json
+    grows forever. Done on each failure, when the file is being written anyway.
+    """
+    attempts = data["login_attempts"]
+    # Build the list first: deleting from a dict while looping over it raises an error.
+    stale = [name for name, entry in attempts.items() if _is_stale(entry, now)]
+    for name in stale:
+        del attempts[name]
+
+
+def _is_stale(entry: dict[str, Any], now: datetime) -> bool:
+    """Return True if this record can be deleted without weakening the lockout.
+
+    An active lock is never stale. Otherwise the record is stale once its last
+    failure is LOCKOUT_MINUTES old. The same window as the lock, so a slow
+    guesser still gets at most MAX_LOGIN_ATTEMPTS tries per LOCKOUT_MINUTES.
+    """
+    if _is_locked(entry, now):
+        return False
+    last_failed = entry.get("last_failed")
+    if last_failed is None:
+        # Saved by an older version that didn't keep the time: treat it as old.
+        return True
+    age = now - datetime.fromisoformat(last_failed)
+    return age >= timedelta(minutes=config.LOCKOUT_MINUTES)
+
+
 def _record_failure(data: dict[str, Any], name: str, now: datetime) -> bool:
     """Add one failed attempt for `name`. Return True if this failure locks it.
 
     When the limit is reached, the counter goes back to 0 and the lock end time is
     saved, so after the lock the user gets a fresh set of attempts.
+    Stale records are removed first, so the file can't grow without limit.
     """
+    _remove_stale_attempts(data, now)
     entry = data["login_attempts"].setdefault(name, {"failed": 0, "locked_until": None})
     entry["failed"] += 1
+    entry["last_failed"] = now.isoformat()
 
     if entry["failed"] >= config.MAX_LOGIN_ATTEMPTS:
         entry["failed"] = 0

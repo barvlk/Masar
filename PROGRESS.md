@@ -2,7 +2,8 @@
 
 ## Current status
 - **Phase:** 2 (analysis, algorithms, library). Started and **finished 2026-12-14**. ⛔ **Waiting for the explicit "انتقل للمرحلة 3".**
-- **Next step:** Phase 3, Part A, step 1: explain the database table design (users, recovery_codes, login_attempts, user_settings, categories, fields, entries, entry_values, resources, entry_resources, goals, shared_lists) and wait for approval before any code. Only after "انتقل للمرحلة 3".
+- **Now (before Phase 3):** fixing 5 bugs from an external review, one per step (see "External review fixes" below). All 5 fixed (634/634 pass, ruff clean). Next: the user commits, then waits for "انتقل للمرحلة 3".
+- **Then:** Phase 3, Part A, step 1: explain the database table design (users, recovery_codes, login_attempts, user_settings, categories, fields, entries, entry_values, resources, entry_resources, goals, shared_lists) and wait for approval before any code. Only after "انتقل للمرحلة 3".
 - **Overall progress:** 50% (Phase 0 + Phase 1 + Phase 2 complete) (see "How progress % is counted" below).
 
 ## Phase 2: done
@@ -19,6 +20,16 @@
 | C8b. Reports menu (`ui/reports_menu.py`), `file_storage.write_bytes`, `reports.field_correlation`, shared test helpers in `tests/support/` | ✅ 582/582 tests pass, ruff clean |
 | C8c. Library menu (`ui/library_menu.py`), resource checks made public | ✅ 597/597 tests pass, ruff clean |
 | End-of-phase review (tests, code review, security review) | ✅ See "Phase 2 review" below |
+
+## External review fixes (2026-12-14)
+An outside review found 5 bugs that the 600 tests didn't catch. Each was reproduced first. The fix for each: explain, add a test that fails because of the bug, fix, then run all tests and ruff.
+| # | Bug | Status |
+|---|---|---|
+| 1 | Template menu crashed when a custom category had a template's name in another case (`study` vs `Study`) | ✅ Fixed. The menu compares with `casefold()` like core's `_find`, and `add_template` is wrapped in `try/except CategoryError` as a safety net. 6 tests in `tests/ui/test_categories_menu.py` (4 failed before the fix). 606/606 pass. |
+| 2 | Export crashes on a folder it can't write to (`OSError` not caught) | ✅ Fixed. `account_menu.export_data` catches `OSError` and shows `texts.SAVE_FAILED` with `strerror` (same message as chart saving). 2 tests in `test_cli.py`: a faked `PermissionError`, and a real one (the "folder" is a file). |
+| 3 | Huge numbers (`1e308`) make report totals `inf`; scientific notation and `_` accepted | ✅ Fixed. `_parse_number` uses an allowlist regex first (digits, optional `.`/`٫`, optional `-` for its own message), so `1e3`, `1_000`, `0x10`, `+5`, `nan`, `inf` are refused. New `config.NUMBER_MAX = 1_000_000` with `NUMBER_TOO_BIG_ERROR`, so sums can never overflow. Old data is not re-checked (reading never re-validates). 627/627 pass, ruff clean. |
+| 4 | `longest_streak` counts future-dated entries, `current_streak` doesn't (possible after a time zone change) | ✅ Fixed (the user chose "filter"). `longest_streak(dates, today)` now takes `today` (required, like `current_streak`) and ignores later days. `reports.py` passes it. 2 new tests, incl. "longest is never shorter than current". |
+| 5 | `login_attempts` grows forever (one record per wrong name) | ✅ Fixed. Each record now has `last_failed`. On every failure, `_remove_stale_attempts` deletes records that are not locked and whose last failure is `LOCKOUT_MINUTES` old (records with no `last_failed`, from older files, count as old). Side effect, on purpose: failures older than the window are forgotten (still max 5 tries per 15 min). 5 new tests (3 failed before the fix). IDEAS.md entry removed. 634/634 pass. |
 
 ## Phase 2 review (2026-12-14)
 - **Tests:** 600 pass in about 20 s, also with `-W error` (no pandas or matplotlib warnings). ruff check and format are clean.
@@ -45,7 +56,7 @@
   1. Chart titles ("Time per category, last N days") are English text inside `analysis/charts.py`, not `ui/texts.py`. To revisit with the Arabic web charts in Phase 3 (IDEAS.md: Arabic text in charts).
   2. `time_split_chart` calls `list_entries` once per category, re-reading the CSV each time. This is fine for one person's data, and a single database query replaces it in Phase 3.
   3. User text (titles, notes, category names) is still printed raw in the terminal. It is only the user's own data, and the web app uses `html.escape` in Phase 3.
-  4. Phase 1 limitations still apply (lockout DoS, users.json race, no encryption at rest, login_attempts growth).
+  4. Phase 1 limitations still apply (lockout DoS, users.json race, no encryption at rest). login_attempts growth was fixed later (external review bug 5).
 - **Process note:** a `git stash` command (to test without the fix) was blocked. Correctly so, because CLAUDE.md forbids any git command that changes something. The same check was done on a scratchpad copy of `src/` instead.
 
 ## Phase 1: done
@@ -77,7 +88,7 @@
   2. `users.json` is read-modify-write. Two app windows writing at the same moment could lose one change. A database transaction fixes this in Phase 3.
   3. Data on disk is not encrypted. Anyone with access to this computer account can read `data/` (password hashes are still safe).
   4. User text is printed raw in the terminal. Only your own data is shown in Phase 1, and the web uses `html.escape` in Phase 3.
-  5. `login_attempts` only grows (see IDEAS.md).
+  5. ~~`login_attempts` only grows~~ Fixed 2026-12-14 (external review bug 5).
 - **Code review notes for later:**
   1. `ui/cli.py` is the biggest file (~490 lines). Split it per menu when Phase 2 adds reports and the library.
   2. `categories.py` and `entries.py` both read the user's `config.json` (categories and time zone). A small `core/settings.py` could own that file.
