@@ -9,6 +9,8 @@ this is the only file that changes.
 
 import bcrypt
 
+from tracker import config
+
 
 def hash_password(password: str) -> str:
     """Return a bcrypt hash of the password, ready to save in a JSON file.
@@ -18,7 +20,8 @@ def hash_password(password: str) -> str:
     The password must already pass rules.validate_password (at most 72 bytes).
     """
     # bcrypt works on bytes, not text, so we encode the str to UTF-8 bytes first.
-    hashed = bcrypt.hashpw(password.encode("utf-8"), bcrypt.gensalt())
+    salt = bcrypt.gensalt(rounds=config.BCRYPT_ROUNDS)
+    hashed = bcrypt.hashpw(password.encode("utf-8"), salt)
     # JSON can't store bytes, so we decode the hash back to a normal str.
     return hashed.decode("utf-8")
 

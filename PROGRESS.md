@@ -2,7 +2,8 @@
 
 ## Current status
 - **Phase:** 1 (accounts, categories, entries: CLI). Started 2026-12-14.
-- **Next step:** Phase 1, Part A, step 3: `auth/accounts.py` (create_account + login). The design is already explained and approved (see decisions below).
+- **Next step:** Phase 1, Part B, step 4: `core/templates.py` (ready-made categories: Study, Gym, Sleep, Courses, Gaming, Outings). Explain first.
+- **Overall progress:** ~12% (see "How progress % is counted" below).
 
 ## Phase 1: in progress
 | Step | Status |
@@ -10,11 +11,23 @@
 | A1. `auth/rules.py` + `tests/auth/test_rules.py` | ✅ 33/33 tests pass (whole suite), ruff clean |
 | A2. `auth/passwords.py` + `tests/auth/test_passwords.py` | ✅ 45/45 tests pass (whole suite), ruff clean |
 | A3a. `storage/file_storage.py` (JSON part only, pulled forward from step 7) + tests | ✅ 53/53 tests pass (whole suite), ruff clean |
-| A3. `auth/accounts.py` | ⏳ Next |
-| B4–B6. `templates.py`, `validation.py`, `categories.py` | |
-| C7–C8.5. `file_storage.py` CSV part, `entries.py`, archiving | |
-| C2. Account management | |
+| A3. `auth/accounts.py` + `tests/auth/test_accounts.py` + `tests/conftest.py` | ✅ 71/71 tests pass in ~4 s, ruff clean |
+| B4. `core/templates.py` | ⏳ Next |
+| B5. `core/validation.py` | |
+| B6. `core/categories.py` | |
+| C7. `file_storage.py` CSV part | |
+| C8. `core/entries.py` | |
+| C8.5. Archive / restore a category | |
+| C2a. Change password | |
+| C2b. Recovery codes | |
+| C2c. Export data | |
+| C2d. Delete account | |
 | D9. `cli.py` + `main.py` | |
+
+## How progress % is counted
+Each phase gets a weight based on its size: Phase 0 = 5%, 1 = 25%, 2 = 20%, 3 = 35%, 4 = 10%, 5 = 5%.
+Inside a phase, every step in its table counts equally. Phase 1 has 15 steps, so each one is worth 25/15 ≈ 1.7%.
+Report the % to the user after every finished step.
 
 ## Phase 0: done
 | Step | Status |
@@ -51,3 +64,6 @@
 - **`read_json` raises on a damaged file:** Returning `{}` would make the next save erase every account. A missing file returns `{}`, because that is the normal first run.
 - **`users.json` holds more than username + hash (approved 2026-12-14):** `{"users": {name: {password_hash, created_at}}, "login_attempts": {name: {failed, locked_until}}}`. The lockout must survive an app restart, and none of these fields are secret.
 - **Accounts design (approved 2026-12-14):** One generic login error. A dummy-hash check for unknown usernames, so response time doesn't reveal whether a name exists. Failed attempts are counted for ANY well-formed username, so the lock message doesn't reveal it either. Locked accounts reject even the correct password. Times are stored in UTC. Functions take an optional `users_file` path (tests use `tmp_path`) and `login` takes an optional `now` (tests skip ahead 15 minutes). Errors are raised as `AccountError` / `LoginError`.
+- **`BCRYPT_ROUNDS` lives in `config.py` (12):** `tests/conftest.py` lowers it to 4 for every test with `monkeypatch`. This took the test suite from 35 s down to about 4 s. The real app always uses 12.
+- **The dummy hash is built on first use (`@cache`), not at import:** It uses the same `BCRYPT_ROUNDS` as real hashes, so the timing protection stays accurate. It is also not computed when nobody needs it.
+- **The 5th wrong password shows the "locked" message straight away:** The user doesn't have to try a 6th time to find out.

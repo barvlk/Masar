@@ -37,6 +37,9 @@ PASSWORD_MAX_LENGTH: Final[int] = 64
 # A character can take more than 1 byte (Arabic = 2, emoji = 4), so 64 characters
 # can still exceed 72 bytes. We check the byte size too, so no part of a password is ignored.
 PASSWORD_MAX_BYTES: Final[int] = 72
+# bcrypt work factor: each +1 doubles the time to hash. 12 takes about 0.25 s, slow enough
+# to stop mass guessing but unnoticeable at login. Tests lower it to stay fast (tests/conftest.py).
+BCRYPT_ROUNDS: int = 12
 
 # After this many wrong passwords in a row, the account is locked for a while.
 MAX_LOGIN_ATTEMPTS: Final[int] = 5
