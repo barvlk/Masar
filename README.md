@@ -18,7 +18,7 @@ A flexible personal tracker for daily life: study, gym, sleep, courses, gaming, 
 ## Planned features
 - Accounts with a username and password (bcrypt-hashed). Each user sees only their own data.
 - Ready-made category templates, or custom categories with `number`, `text`, `yes/no` and `scale` (1–5) fields.
-- A Streamlit web app with an Arabic RTL interface and a database (Phase 3).
+- A web app (FastAPI + Jinja2 + HTMX) with an Arabic RTL interface and a database (Phase 3).
 - Linking entries to resources, weekly goals, and sharing a resource list.
 - AI weekly reviews and progress predictions.
 
