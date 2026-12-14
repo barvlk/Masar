@@ -159,3 +159,83 @@ def test_new_account_is_not_locked_by_earlier_attempts(users_file: Path) -> None
     fail_login("ghost", users_file, times=config.MAX_LOGIN_ATTEMPTS)
     accounts.create_account("ghost", PASSWORD, users_file)
     assert accounts.login("ghost", PASSWORD, users_file, now=START) == "ghost"
+
+
+# ---------------- change_password ----------------
+
+NEW_PASSWORD = "BrandNew456"
+
+
+def test_change_password_replaces_the_old_one(ali: str, users_file: Path) -> None:
+    """After the change, only the new password logs in."""
+    old_hash = file_storage.read_json(users_file)["users"]["ali"]["password_hash"]
+    accounts.change_password("ali", PASSWORD, NEW_PASSWORD, users_file)
+
+    assert accounts.login("ali", NEW_PASSWORD, users_file) == "ali"
+    with pytest.raises(accounts.LoginError):
+        accounts.login("ali", PASSWORD, users_file)
+
+    file_text = users_file.read_text(encoding="utf-8")
+    assert NEW_PASSWORD not in file_text  # still only a hash on disk
+    assert file_storage.read_json(users_file)["users"]["ali"]["password_hash"] != old_hash
+
+
+def test_change_password_accepts_any_case_of_the_username(ali: str, users_file: Path) -> None:
+    """The name is normalized like everywhere else."""
+    accounts.change_password(" ALI ", PASSWORD, NEW_PASSWORD, users_file)
+    assert accounts.login("ali", NEW_PASSWORD, users_file) == "ali"
+
+
+def test_wrong_current_password_changes_nothing(ali: str, users_file: Path) -> None:
+    """A wrong current password is refused and the old password still works."""
+    with pytest.raises(accounts.AccountError) as error:
+        accounts.change_password("ali", WRONG_PASSWORD, NEW_PASSWORD, users_file)
+    assert error.value.messages == [accounts.WRONG_CURRENT_PASSWORD_MESSAGE]
+    assert accounts.login("ali", PASSWORD, users_file) == "ali"
+
+
+def test_wrong_current_passwords_count_towards_the_lock(ali: str, users_file: Path) -> None:
+    """Guessing on the change screen locks the account like on the login screen."""
+    for _ in range(config.MAX_LOGIN_ATTEMPTS - 1):
+        with pytest.raises(accounts.AccountError):
+            accounts.change_password("ali", WRONG_PASSWORD, NEW_PASSWORD, users_file, now=START)
+
+    with pytest.raises(accounts.AccountError) as error:
+        accounts.change_password("ali", WRONG_PASSWORD, NEW_PASSWORD, users_file, now=START)
+    assert error.value.messages == [accounts.ACCOUNT_LOCKED_MESSAGE]
+
+    # Locked: even the right current password is refused for now.
+    with pytest.raises(accounts.AccountError, match="Too many failed attempts"):
+        accounts.change_password("ali", PASSWORD, NEW_PASSWORD, users_file, now=START)
+
+
+@pytest.mark.parametrize("weak", ["short1", "onlyletters", "12345678"])
+def test_weak_new_password_is_refused_without_counting_an_attempt(
+    ali: str, users_file: Path, weak: str
+) -> None:
+    """A weak new password is refused before the current one is even checked."""
+    with pytest.raises(accounts.AccountError):
+        accounts.change_password("ali", WRONG_PASSWORD, weak, users_file)
+    assert "ali" not in file_storage.read_json(users_file)["login_attempts"]
+
+
+def test_new_password_must_differ_from_the_old_one(ali: str, users_file: Path) -> None:
+    """Changing to the same password is refused, so the user isn't misled."""
+    with pytest.raises(accounts.AccountError) as error:
+        accounts.change_password("ali", PASSWORD, PASSWORD, users_file)
+    assert error.value.messages == [accounts.SAME_PASSWORD_MESSAGE]
+
+
+def test_unknown_user_gets_wrong_current_password(users_file: Path) -> None:
+    """A name with no account is treated like a wrong password."""
+    with pytest.raises(accounts.AccountError) as error:
+        accounts.change_password("nobody", PASSWORD, NEW_PASSWORD, users_file)
+    assert error.value.messages == [accounts.WRONG_CURRENT_PASSWORD_MESSAGE]
+
+
+def test_lock_raises_the_specific_locked_error(ali: str, users_file: Path) -> None:
+    """AccountLockedError is a LoginError, so old code catching LoginError still works."""
+    fail_login("ali", users_file, times=config.MAX_LOGIN_ATTEMPTS)
+    with pytest.raises(accounts.AccountLockedError):
+        accounts.login("ali", PASSWORD, users_file, now=START)
+    assert issubclass(accounts.AccountLockedError, accounts.LoginError)

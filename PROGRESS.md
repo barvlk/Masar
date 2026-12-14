@@ -2,8 +2,8 @@
 
 ## Current status
 - **Phase:** 1 (accounts, categories, entries: CLI). Started 2026-12-14.
-- **Next step:** Phase 1, Part C2, step C2a: change password (after entering the old one). Explain first.
-- **Overall progress:** ~22% (see "How progress % is counted" below).
+- **Next step:** Phase 1, Part C2, step C2b: recovery codes (shown once at sign-up, stored hashed, used to reset a forgotten password). Explain first.
+- **Overall progress:** ~23% (see "How progress % is counted" below).
 
 ## Phase 1: in progress
 | Step | Status |
@@ -18,8 +18,8 @@
 | C7. `file_storage.py` CSV part (`read_csv`, `write_csv`, shared `_atomic_write`) + tests | ✅ 218/218 tests pass, ruff clean |
 | C8. `core/entries.py` + `tests/core/test_entries.py` + `tzdata` | ✅ 244/244 tests pass, ruff clean |
 | C8.5. Archive / restore a category (in `categories.py`) + tests | ✅ 256/256 tests pass, ruff clean |
-| C2a. Change password | ⏳ Next |
-| C2b. Recovery codes | |
+| C2a. Change password (`accounts.change_password`) + tests | ✅ 266/266 tests pass, ruff clean |
+| C2b. Recovery codes | ⏳ Next |
 | C2c. Export data (⚠️ neutralize CSV injection, see decisions) | |
 | C2d. Delete account | |
 | D9. `cli.py` + `main.py` | |
@@ -93,3 +93,5 @@ Report the % to the user after every finished step.
 - **Archiving = an `archived: bool = False` field on `Category` (approved 2026-12-14):** One source of truth, not a separate list. Files saved earlier have no key, so `item.get("archived", False)` keeps them working (backward compatibility). `_set_archived` changes the flag in place, so a restored category keeps its position.
 - **Archived categories:** `list_categories` returns active ones only, unless `include_archived=True`. `get_category` refuses archived ones unless `include_archived=True`. Adding a name that is in the archive is refused, with a hint to restore it. No new entries in an archived category, but its old entries can still be edited or deleted. ⚠️ `entries._field_types` must include archived categories, or old values come back as text.
 - **Archiving single fields is postponed** to Phase 3, together with editing fields (see IDEAS.md).
+- **`change_password` checks the current password through `login()` (2026-12-14):** Wrong guesses on the change screen are counted and locked exactly like on the login screen, so someone at an unlocked computer can't guess the password without limit. The new password is checked first (rules, and it must differ from the old one), so a weak request never runs bcrypt or counts an attempt. The "Current password is wrong" message is specific, because the user is already logged in.
+- **`AccountLockedError(LoginError)`:** A subclass, so code can tell "locked" from "wrong password" without comparing message text. Old code catching `LoginError` still works.

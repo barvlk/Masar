@@ -22,10 +22,13 @@ from tracker.storage import file_storage
 LOGIN_FAILED_MESSAGE = "Wrong username or password."
 ACCOUNT_LOCKED_MESSAGE = f"Too many failed attempts. Try again in {config.LOCKOUT_MINUTES} minutes."
 USERNAME_TAKEN_MESSAGE = "This username is already taken."
+# The user is already logged in when changing a password, so this message can be specific.
+WRONG_CURRENT_PASSWORD_MESSAGE = "Current password is wrong."
+SAME_PASSWORD_MESSAGE = "New password must be different from the current one."
 
 
 class AccountError(Exception):
-    """Raised when an account can't be created. `messages` holds every problem found."""
+    """Raised when an account can't be created or changed. `messages` holds every problem."""
 
     def __init__(self, messages: list[str]) -> None:
         """Keep the full list so the UI can show each problem on its own line."""
@@ -35,6 +38,13 @@ class AccountError(Exception):
 
 class LoginError(Exception):
     """Raised when login fails. The message is always safe to show to the user."""
+
+
+class AccountLockedError(LoginError):
+    """Raised instead of LoginError when the name is locked after too many failures.
+
+    It is a LoginError too, so code that catches LoginError still catches it.
+    """
 
 
 def create_account(username: str, password: str, users_file: Path | None = None) -> str:
@@ -92,7 +102,7 @@ def login(
     # While locked, even the right password is refused. Otherwise an attacker
     # could keep guessing during the lock and still learn when a guess is correct.
     if attempts and _is_locked(attempts, now):
-        raise LoginError(ACCOUNT_LOCKED_MESSAGE)
+        raise AccountLockedError(ACCOUNT_LOCKED_MESSAGE)
 
     user = data["users"].get(name)
     stored_hash = user["password_hash"] if user else _dummy_hash()
@@ -109,7 +119,46 @@ def login(
     # "locked" message can't be used to discover which accounts exist.
     just_locked = _record_failure(data, name, now)
     file_storage.write_json(users_file, data)
-    raise LoginError(ACCOUNT_LOCKED_MESSAGE if just_locked else LOGIN_FAILED_MESSAGE)
+    if just_locked:
+        raise AccountLockedError(ACCOUNT_LOCKED_MESSAGE)
+    raise LoginError(LOGIN_FAILED_MESSAGE)
+
+
+def change_password(
+    username: str,
+    old_password: str,
+    new_password: str,
+    users_file: Path | None = None,
+    now: datetime | None = None,
+) -> None:
+    """Replace the user's password, after checking the current one.
+
+    Raises AccountError if the new password breaks the rules, equals the old one,
+    or the current password is wrong (or the account is locked).
+    """
+    users_file = users_file or config.USERS_FILE
+
+    # Check the new password first: if it's weak, refuse before running bcrypt
+    # or counting a failed attempt, since the request can't succeed anyway.
+    errors = rules.validate_password(new_password)
+    if new_password == old_password:
+        errors.append(SAME_PASSWORD_MESSAGE)
+    if errors:
+        raise AccountError(errors)
+
+    # Reuse login() to check the current password, so wrong guesses here are
+    # counted and locked exactly like on the login screen. Without this, someone
+    # using an unlocked computer could guess the password here without limit.
+    try:
+        name = login(username, old_password, users_file, now)
+    except AccountLockedError as error:
+        raise AccountError([str(error)]) from None
+    except LoginError:
+        raise AccountError([WRONG_CURRENT_PASSWORD_MESSAGE]) from None
+
+    data = _load_accounts(users_file)  # Reload: login() may have just saved the file.
+    data["users"][name]["password_hash"] = passwords.hash_password(new_password)
+    file_storage.write_json(users_file, data)
 
 
 @cache

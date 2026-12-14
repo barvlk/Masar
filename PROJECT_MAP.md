@@ -3,7 +3,7 @@
 هذي الخريطة توريك **وين كل ملف**، **وش وظيفته**، و**وش حالته**.
 تتحدّث بعد كل خطوة نخلصها.
 
-> 📊 **الإنجاز الحالي: 22%** · المرحلة 1 · الخطوة الجاية: C2a (تغيير كلمة المرور)
+> 📊 **الإنجاز الحالي: 23%** · المرحلة 1 · الخطوة الجاية: C2b (رموز الاسترداد)
 
 ---
 
@@ -46,8 +46,8 @@ personal-tracker/
 │   ├── auth/ .................. 🔐 الأمان والحسابات
 │   │   ├── rules.py ........... ✅ 🔐 حارس البوابة: شروط اسم المستخدم وكلمة المرور
 │   │   ├── passwords.py ....... ✅ 🔐 آلة البصمة: bcrypt hash + verify
-│   │   └── accounts.py ........ ✅ 🔐 الاستقبال: إنشاء حساب، دخول، قفل بعد 5 محاولات
-│   │                            ⏳ 🔐 + تغيير كلمة المرور، رموز الاسترداد، حذف الحساب (C2)
+│   │   └── accounts.py ........ ✅ 🔐 الاستقبال: إنشاء حساب، دخول، قفل بعد 5 محاولات، تغيير كلمة المرور
+│   │                            ⏳ 🔐 + رموز الاسترداد، حذف الحساب (C2b، C2d)
 │   │
 │   ├── core/ .................. 🧩 منطق التطبيق
 │   │   ├── templates.py ....... ✅ كتالوج الأقسام الجاهزة (Study, Gym, Sleep...)
@@ -154,6 +154,7 @@ personal-tracker/
 | تغيّر طول كلمة المرور، أو مدة القفل، أو عدد المحاولات | [config.py](src/tracker/config.py) |
 | تشوف كيف تنحفظ كلمة المرور | [passwords.py](src/tracker/auth/passwords.py) |
 | تفهم حماية تسجيل الدخول (الرسالة العامة، هجوم التوقيت، القفل) | [accounts.py](src/tracker/auth/accounts.py) |
+| تفهم ليش تغيير كلمة المرور يستخدم `login()` | [accounts.py](src/tracker/auth/accounts.py) (دالة `change_password`) |
 | تضيف قالب جديد أو تغيّر حقول قالب | [templates.py](src/tracker/core/templates.py) |
 | تغيّر وش يُقبل في الأرقام أو yes/no | [validation.py](src/tracker/core/validation.py) |
 | تفهم حماية المسارات (Path Traversal) | [file_storage.py](src/tracker/storage/file_storage.py) (دالة `user_file`) |
@@ -172,10 +173,10 @@ personal-tracker/
 | `config.py` | `tests/test_config.py` | 5 |
 | `auth/rules.py` | `tests/auth/test_rules.py` | 28 |
 | `auth/passwords.py` | `tests/auth/test_passwords.py` | 12 |
-| `auth/accounts.py` | `tests/auth/test_accounts.py` | 18 |
+| `auth/accounts.py` | `tests/auth/test_accounts.py` | 28 |
 | `core/templates.py` | `tests/core/test_templates.py` | 28 |
 | `core/validation.py` | `tests/core/test_validation.py` | 57 |
 | `core/categories.py` | `tests/core/test_categories.py` | 41 |
 | `core/entries.py` | `tests/core/test_entries.py` | 29 |
 | `storage/file_storage.py` | `tests/storage/test_file_storage.py` | 38 |
-| **المجموع** | | **256** |
+| **المجموع** | | **266** |
