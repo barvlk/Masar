@@ -7,18 +7,25 @@ ui/ without changing anything underneath.
 Each part of the main menu has its own module:
     entries_menu.py     log, list, edit and delete entries
     categories_menu.py  templates, custom categories, archive and restore
+    reports_menu.py     weekly report, charts, correlation
     account_menu.py     password, recovery codes, export, time zone, delete
     prompts.py          small helpers they all share (choose, yes/no, passwords)
 """
 
 from tracker.auth import accounts, rules
-from tracker.ui import account_menu, categories_menu, entries_menu, texts
+from tracker.ui import account_menu, categories_menu, entries_menu, reports_menu, texts
 from tracker.ui.console import Console
 from tracker.ui.prompts import ask_new_password, choose, show_messages
 
 # Shown in the start menu; the order matches the menu numbers.
 _START_OPTIONS = [texts.SIGN_UP, texts.LOG_IN, texts.FORGOT_PASSWORD]
-_MAIN_OPTIONS = [texts.LOG_ENTRY, texts.RECENT_ENTRIES, texts.MANAGE_CATEGORIES, texts.ACCOUNT]
+_MAIN_OPTIONS = [
+    texts.LOG_ENTRY,
+    texts.RECENT_ENTRIES,
+    texts.REPORTS,
+    texts.MANAGE_CATEGORIES,
+    texts.ACCOUNT,
+]
 _FEW_CODES = 2
 
 
@@ -116,6 +123,8 @@ def main_menu(console: Console, username: str) -> None:
         elif choice == 1:
             entries_menu.recent_entries(console, username)
         elif choice == 2:
+            reports_menu.reports_menu(console, username)
+        elif choice == 3:
             categories_menu.manage_categories(console, username)
         elif account_menu.account_menu(console, username):  # True: the account was deleted.
             return

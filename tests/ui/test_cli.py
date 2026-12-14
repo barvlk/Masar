@@ -1,7 +1,8 @@
-"""Tests for ui/cli.py: whole user sessions with scripted answers.
+"""Tests for the CLI: whole user sessions with scripted answers.
 
-FakeConsole plays the user: it answers each prompt from a list, in order,
-and records everything shown on screen. conftest.py keeps all data in a temp folder.
+FakeConsole (tests/support/cli_session.py) plays the user: it answers each prompt
+from a list, in order, and records everything shown on screen.
+The root conftest.py keeps all data in a temp folder.
 """
 
 import re
@@ -9,6 +10,17 @@ from datetime import date, timedelta
 from pathlib import Path
 
 import pytest
+from support.cli_session import (
+    LOGIN,
+    LOGOUT_QUIT,
+    MENU_ACCOUNT,
+    MENU_CATEGORIES,
+    MENU_LOG,
+    MENU_RECENT,
+    PASSWORD,
+    FakeConsole,
+    run_session,
+)
 
 from tracker import main as main_module
 from tracker.auth import accounts
@@ -16,57 +28,7 @@ from tracker.core import categories, entries
 from tracker.ui import cli, texts
 from tracker.ui.console import Console
 
-PASSWORD = "MySecret123"
 CODE_LINE = re.compile(r"^\s+[A-Z2-9]{4}-[A-Z2-9]{4}$")
-
-
-class FakeConsole(Console):
-    """A Console that answers from a script and remembers what was shown."""
-
-    def __init__(self, answers: list[str]) -> None:
-        """`answers` are given to prompts in order, normal and secret alike."""
-        self.answers = list(answers)
-        self.shown: list[str] = []
-        self.prompts: list[str] = []
-        self.secret_prompts: list[str] = []
-        super().__init__(ask_fn=self._answer, secret_fn=self._secret, show_fn=self.shown.append)
-
-    @property
-    def screen(self) -> str:
-        """Everything printed for the user, as one text."""
-        return "\n".join(self.shown)
-
-    def _answer(self, prompt: str) -> str:
-        """Return the next scripted answer (fail clearly if the script ran out)."""
-        self.prompts.append(prompt)
-        if not self.answers:
-            raise AssertionError(f"No scripted answer left for prompt: {prompt!r}")
-        return self.answers.pop(0)
-
-    def _secret(self, prompt: str) -> str:
-        """Like _answer, but also records that a hidden prompt was used."""
-        self.secret_prompts.append(prompt)
-        return self._answer(prompt)
-
-
-def run_session(answers: list[str]) -> FakeConsole:
-    """Run the whole CLI with these answers and check every answer was used."""
-    console = FakeConsole(answers)
-    cli.run(console)
-    assert console.answers == [], f"Unused answers: {console.answers}"
-    return console
-
-
-@pytest.fixture
-def ali() -> str:
-    """An existing account 'ali' with the Study template."""
-    accounts.create_account("ali", PASSWORD)
-    categories.add_template("ali", "Study")
-    return "ali"
-
-
-LOGIN = ["2", "ali", PASSWORD]  # start menu -> Log in -> username -> password
-LOGOUT_QUIT = ["0", "0"]  # main menu -> Log out, start menu -> Quit
 
 
 # ---------------- start menu ----------------
@@ -130,7 +92,7 @@ def test_invalid_menu_choices_are_asked_again() -> None:
 def test_log_an_entry_end_to_end(ali: str) -> None:
     """A wrong value is re-asked at once; skipped fields are left out."""
     console = run_session(
-        [*LOGIN, "1", "1", "", "Calculus", "abc", "45", "", "y", *LOGOUT_QUIT]
+        [*LOGIN, MENU_LOG, "1", "", "Calculus", "abc", "45", "", "y", *LOGOUT_QUIT]
         # log entry, Study, today, subject, bad duration, good duration, skip focus, goal y
     )
     assert "Enter a number, like 45 or 7.5." in console.screen
@@ -143,7 +105,7 @@ def test_entry_date_must_be_valid_and_not_in_the_future(ali: str) -> None:
     """Bad formats and future dates are re-asked; a past date is accepted."""
     past = (date.today() - timedelta(days=3)).isoformat()
     console = run_session(
-        [*LOGIN, "1", "1", "2099-01-01", "14/12/2026", past, "", "30", "", "", *LOGOUT_QUIT]
+        [*LOGIN, MENU_LOG, "1", "2099-01-01", "14/12/2026", past, "", "30", "", "", *LOGOUT_QUIT]
     )
     assert texts.FUTURE_DATE in console.screen
     assert texts.BAD_DATE in console.screen
@@ -155,8 +117,8 @@ def test_edit_then_delete_an_entry(ali: str) -> None:
     entries.add_entry("ali", "Study", {"subject": "Math", "duration": "45"})
     console = run_session(
         [*LOGIN]
-        + ["2", "1", "1", "", "60", "", ""]  # recent, 1st entry, edit, keep, 60, skip, skip
-        + ["2", "1", "2", "y"]  # recent, 1st entry, delete, confirm
+        + [MENU_RECENT, "1", "1", "", "60", "", ""]  # recent, 1st entry, edit, keep, 60, skip, skip
+        + [MENU_RECENT, "1", "2", "y"]  # recent, 1st entry, delete, confirm
         + LOGOUT_QUIT
     )
     assert "subject=Math, duration=60" in console.screen
@@ -167,7 +129,7 @@ def test_edit_then_delete_an_entry(ali: str) -> None:
 def test_no_categories_means_a_hint_instead_of_a_crash() -> None:
     """A new user with no categories is told what to do."""
     accounts.create_account("ali", PASSWORD)
-    console = run_session([*LOGIN, "1", *LOGOUT_QUIT])
+    console = run_session([*LOGIN, MENU_LOG, *LOGOUT_QUIT])
     assert texts.NO_CATEGORIES in console.screen
 
 
@@ -177,7 +139,7 @@ def test_no_categories_means_a_hint_instead_of_a_crash() -> None:
 def test_create_archive_and_restore_a_custom_category(ali: str) -> None:
     """Custom fields are normalized; archive hides it and restore brings it back."""
     run_session(
-        [*LOGIN, "3"]
+        [*LOGIN, MENU_CATEGORIES]
         + ["2", "Reading", "Pages Read", "1", "pages", ""]  # custom: name, field, number, unit
         + ["3", "2", "y"]  # archive the 2nd active category (Reading), confirm
         + ["4", "1"]  # restore the 1st archived one
@@ -195,14 +157,16 @@ def test_create_archive_and_restore_a_custom_category(ali: str) -> None:
 def test_export_writes_a_zip_in_the_chosen_folder(ali: str, tmp_path: Path) -> None:
     """Account > Export saves the ZIP where the user said and shows its path."""
     folder = tmp_path / "my exports"
-    console = run_session([*LOGIN, "4", "3", str(folder), *LOGOUT_QUIT])
+    console = run_session([*LOGIN, MENU_ACCOUNT, "3", str(folder), *LOGOUT_QUIT])
     [zip_file] = list(folder.glob("masar-export-ali-*.zip"))
     assert str(zip_file) in console.screen
 
 
 def test_change_password_from_the_account_menu(ali: str) -> None:
     """Current password + new password twice, all hidden."""
-    console = run_session([*LOGIN, "4", "1", PASSWORD, "NewPass456", "NewPass456", *LOGOUT_QUIT])
+    console = run_session(
+        [*LOGIN, MENU_ACCOUNT, "1", PASSWORD, "NewPass456", "NewPass456", *LOGOUT_QUIT]
+    )
     assert texts.PASSWORD_CHANGED in console.screen
     assert "NewPass456" not in console.screen
     assert accounts.login("ali", "NewPass456") == "ali"
@@ -210,7 +174,7 @@ def test_change_password_from_the_account_menu(ali: str) -> None:
 
 def test_delete_account_returns_to_the_start_menu(ali: str) -> None:
     """After deleting, the user is logged out, and the account is gone."""
-    console = run_session([*LOGIN, "4", "5", "ali", PASSWORD, "0"])
+    console = run_session([*LOGIN, MENU_ACCOUNT, "5", "ali", PASSWORD, "0"])
     assert texts.ACCOUNT_DELETED in console.screen
     with pytest.raises(accounts.LoginError):
         accounts.login("ali", PASSWORD)
@@ -218,7 +182,7 @@ def test_delete_account_returns_to_the_start_menu(ali: str) -> None:
 
 def test_wrong_confirmation_keeps_the_account(ali: str) -> None:
     """A wrong typed name cancels the deletion and stays logged in."""
-    console = run_session([*LOGIN, "4", "5", "sara", PASSWORD, *LOGOUT_QUIT])
+    console = run_session([*LOGIN, MENU_ACCOUNT, "5", "sara", PASSWORD, *LOGOUT_QUIT])
     assert accounts.DELETE_CONFIRMATION_MESSAGE in console.screen
     assert accounts.login("ali", PASSWORD) == "ali"
 

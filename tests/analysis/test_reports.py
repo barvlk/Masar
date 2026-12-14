@@ -7,10 +7,11 @@ Calendar used here (weeks start on Sunday):
     Dec 13 (Sun) - Dec 19 (Sat)  this week; today is Monday Dec 14
 """
 
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 
 import pytest
 
+from tracker import config
 from tracker.analysis import reports
 from tracker.analysis.reports import CategorySummary, FieldSummary
 from tracker.core import categories, entries
@@ -200,6 +201,49 @@ def test_categories_do_not_mix() -> None:
     log("Study", date(2026, 12, 7), duration="60")
     assert category("Sleep").days_logged == 0
     assert category("Study").days_logged == 1
+
+
+# ---------------- field_correlation ----------------
+
+SLEEP_HOURS = ("Sleep", "hours")
+STUDY_FOCUS = ("Study", "focus")
+
+
+def log_days(count: int) -> None:
+    """Log `count` days ending today: hours 5,6,7,5,6,7... and focus = hours - 3."""
+    for i in range(count):
+        hours = 5 + i % 3
+        day = TODAY - timedelta(days=i)
+        log("Sleep", day, hours=str(hours))
+        log("Study", day, focus=str(hours - 3))
+
+
+def test_correlation_needs_enough_shared_days() -> None:
+    log_days(config.CORRELATION_MIN_DAYS - 1)
+    result = reports.field_correlation("ali", SLEEP_HOURS, STUDY_FOCUS)
+    assert (result.r, result.days) == (None, config.CORRELATION_MIN_DAYS - 1)
+
+
+def test_correlation_over_all_history() -> None:
+    log_days(config.CORRELATION_MIN_DAYS + 6)  # older than any one week
+    result = reports.field_correlation("ali", SLEEP_HOURS, STUDY_FOCUS)
+    assert result.days == config.CORRELATION_MIN_DAYS + 6
+    assert result.r == pytest.approx(1.0)
+
+
+def test_correlation_averages_same_day_scale_values() -> None:
+    # A 2nd focus entry with the same value on some days: the average keeps the
+    # perfect line, while adding them up (e.g. 3 + 3 = 6) would break it.
+    log_days(config.CORRELATION_MIN_DAYS)
+    for i in range(0, config.CORRELATION_MIN_DAYS, 4):
+        log("Study", TODAY - timedelta(days=i), focus=str(5 + i % 3 - 3))
+    result = reports.field_correlation("ali", SLEEP_HOURS, STUDY_FOCUS)
+    assert result.r == pytest.approx(1.0)
+
+
+def test_correlation_with_no_data() -> None:
+    result = reports.field_correlation("ali", SLEEP_HOURS, STUDY_FOCUS)
+    assert (result.r, result.days) == (None, 0)
 
 
 # ---------------- isolation ----------------

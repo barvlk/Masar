@@ -1,4 +1,4 @@
-"""The weekly report: one summary per active category, for one week.
+"""The weekly report (one summary per active category), and correlation between two fields.
 
 This is the first module that joins the layers together:
 - core/ gives the user's categories and entries;
@@ -17,11 +17,14 @@ from datetime import date, datetime, timedelta
 import pandas as pd
 
 from tracker.algorithms import stats, streaks
+from tracker.algorithms.correlation import Correlation, correlate
 from tracker.core import categories, entries
 from tracker.core.entries import Entry
 from tracker.core.templates import Category, Field
 
 ONE_WEEK = timedelta(days=stats.DAYS_PER_WEEK)
+# Same-day values of these types are averaged in the daily table, not added up.
+AVERAGED_TYPES = ("scale", "yes/no")
 
 
 @dataclass(frozen=True)
@@ -84,6 +87,23 @@ def build_weekly_report(
         for category in categories.list_categories(username)  # active ones, in the user's order
     )
     return WeeklyReport(start, start + ONE_WEEK - timedelta(days=1), today, summaries)
+
+
+def field_correlation(username: str, first: stats.Column, second: stats.Column) -> Correlation:
+    """Correlate two fields, e.g. ("Sleep", "hours") and ("Study", "focus"), over all history.
+
+    All history, not one week: the more shared days, the more the result can be trusted.
+    Same-day scale and yes/no values are averaged (focus 4 and 5 is 4.5, not 9).
+    """
+    averaged = [
+        (category.name, field.name)
+        # include_archived: old entries of an archived category keep their real types.
+        for category in categories.list_categories(username, include_archived=True)
+        for field in category.fields
+        if field.type in AVERAGED_TYPES
+    ]
+    frame = stats.to_frame(_records(entries.list_entries(username)))
+    return correlate(stats.daily_table(frame, average=averaged), first, second)
 
 
 # ---------------- one category ----------------

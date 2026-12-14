@@ -9,7 +9,7 @@ from tracker.core.templates import Category, Field
 from tracker.core.validation import FieldValue, ValidationError, parse_value
 from tracker.ui import texts
 from tracker.ui.console import Console
-from tracker.ui.prompts import ask_yes_no, choose
+from tracker.ui.prompts import ask_past_date, ask_yes_no, choose
 
 _RECENT_LIMIT = 10
 
@@ -69,19 +69,7 @@ def _edit_entry(console: Console, username: str, entry: Entry) -> None:
 
 def ask_entry_date(console: Console, username: str) -> date | None:
     """Ask for a date. Return None for today, or a past date. Re-asks until valid."""
-    while True:
-        raw = console.ask(texts.ENTRY_DATE).strip()
-        if not raw:
-            return None
-        try:
-            chosen = date.fromisoformat(raw)
-        except ValueError:
-            console.show(texts.BAD_DATE)
-            continue
-        if chosen > entries.today(username):
-            console.show(texts.FUTURE_DATE)
-            continue
-        return chosen
+    return ask_past_date(console, texts.ENTRY_DATE, entries.today(username))
 
 
 def ask_field_values(

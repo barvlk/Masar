@@ -19,8 +19,9 @@ where = ["src"]
 
 # ---------------- pytest ----------------
 [tool.pytest.ini_options]
-# Lets tests do `from tracker import ...` without installing the package.
-pythonpath = ["src"]
+# "src": tests do `from tracker import ...` without installing the package.
+# "tests": tests share helpers with `from support.cli_session import ...`.
+pythonpath = ["src", "tests"]
 testpaths = ["tests"]
 # Allows test files with the same name in different test folders.
 addopts = "--import-mode=importlib"

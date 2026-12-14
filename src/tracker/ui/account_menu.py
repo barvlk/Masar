@@ -1,13 +1,11 @@
 """CLI screens for the account: password, recovery codes, export, time zone, delete."""
 
-from pathlib import Path
-
 from tracker.auth import accounts
 from tracker.core import entries, export
 from tracker.core.entries import EntryError
 from tracker.ui import texts
 from tracker.ui.console import Console
-from tracker.ui.prompts import ask_new_password, choose, default_export_folder, show_messages
+from tracker.ui.prompts import ask_folder, ask_new_password, choose, show_messages
 
 
 def account_menu(console: Console, username: str) -> bool:
@@ -60,10 +58,7 @@ def new_recovery_codes(console: Console, username: str) -> None:
 
 def export_data(console: Console, username: str) -> None:
     """Ask where to save, then write the user's data export there."""
-    default = default_export_folder()
-    raw = console.ask(texts.EXPORT_FOLDER.format(default=default)).strip()
-    # expanduser turns "~/Desktop" into the real home folder path.
-    folder = Path(raw).expanduser() if raw else default
+    folder = ask_folder(console, texts.EXPORT_FOLDER)
     path = export.export_user_data(username, folder)
     console.show(texts.EXPORTED.format(path=path))
 

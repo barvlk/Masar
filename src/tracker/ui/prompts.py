@@ -3,6 +3,7 @@
 They only talk to the Console, so they work the same in the real terminal and in tests.
 """
 
+from datetime import date
 from pathlib import Path
 
 from tracker.auth import rules
@@ -59,6 +60,31 @@ def show_messages(console: Console, messages: list[str]) -> None:
     """Show each message on its own line."""
     for message in messages:
         console.show(f"- {message}")
+
+
+def ask_past_date(console: Console, prompt: str, today: date) -> date | None:
+    """Ask for a date up to `today`. Return None if left empty. Re-asks until valid."""
+    while True:
+        raw = console.ask(prompt).strip()
+        if not raw:
+            return None
+        try:
+            chosen = date.fromisoformat(raw)
+        except ValueError:
+            console.show(texts.BAD_DATE)
+            continue
+        if chosen > today:
+            console.show(texts.FUTURE_DATE)
+            continue
+        return chosen
+
+
+def ask_folder(console: Console, prompt: str) -> Path:
+    """Ask for a folder to save in. Enter means the default (Downloads, or home)."""
+    default = default_export_folder()
+    raw = console.ask(prompt.format(default=default)).strip()
+    # expanduser turns "~/Desktop" into the real home folder path.
+    return Path(raw).expanduser() if raw else default
 
 
 def default_export_folder() -> Path:

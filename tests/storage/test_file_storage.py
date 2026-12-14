@@ -244,6 +244,25 @@ def test_failed_zip_write_leaves_nothing_behind(tmp_path: Path) -> None:
     assert list(tmp_path.iterdir()) == []
 
 
+# ---------------- write_bytes ----------------
+
+
+def test_write_bytes_saves_exactly_the_bytes(tmp_path: Path) -> None:
+    """The file holds the same bytes, and a missing folder is created."""
+    path = tmp_path / "new folder" / "chart.png"
+    data = b"\x89PNG\r\n\x1a\n" + bytes(range(256))
+    file_storage.write_bytes(path, data)
+    assert path.read_bytes() == data
+    assert [p.name for p in path.parent.iterdir()] == ["chart.png"]  # no temp file left
+
+
+def test_write_bytes_replaces_an_old_file(tmp_path: Path) -> None:
+    path = tmp_path / "chart.png"
+    file_storage.write_bytes(path, b"old")
+    file_storage.write_bytes(path, b"new")
+    assert path.read_bytes() == b"new"
+
+
 # ---------------- delete_user_folder ----------------
 
 

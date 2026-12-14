@@ -3,7 +3,7 @@
 هذي الخريطة توريك **وين كل ملف**، **وش وظيفته**، و**وش حالته**.
 تتحدّث بعد كل خطوة نخلصها.
 
-> 📊 **الإنجاز الحالي: 47.5%** · ✅ المرحلة 1 خلصت · 🚀 المرحلة 2: 7 من 8 (8a ✅) · الجاي: 8b قائمة التقارير
+> 📊 **الإنجاز الحالي: 47.5%** · ✅ المرحلة 1 خلصت · 🚀 المرحلة 2: 7 من 8 (8a ✅ 8b ✅) · الجاي: 8c قائمة المكتبة
 
 ---
 
@@ -82,8 +82,8 @@ personal-tracker/
 │       ├── entries_menu.py .... ✅ شاشات التسجيل وآخر التسجيلات
 │       ├── categories_menu.py . ✅ شاشات إدارة الأقسام
 │       ├── account_menu.py .... ✅ شاشات الحساب
-│       ├── reports_menu.py .... ⏳ التقارير والرسومات والارتباط (8b)
-│       ├── library_menu.py .... ⬜ المكتبة (8c)
+│       ├── reports_menu.py .... ✅ التقرير الأسبوعي كنص، الرسومات PNG، الارتباط
+│       ├── library_menu.py .... ⏳ المكتبة (8c)
 │       ├── texts.py ........... ✅ كل نصوص الواجهة في مكان واحد (للترجمة)
 │       ├── console.py ......... ✅ قناة الكلام مع المستخدم (ask / ask_secret / show)
 │       └── web/ ............... ⬜ واجهة Streamlit (المرحلة 3)
@@ -113,8 +113,12 @@ personal-tracker/
 │   │   └── test_resources.py .. ✅ 🧪
 │   ├── storage/
 │   │   └── test_file_storage.py ✅ 🧪
-│   └── ui/
-│       └── test_cli.py ........ ✅ 🧪 جلسات كاملة بأجوبة جاهزة (FakeConsole)
+│   ├── ui/
+│   │   ├── conftest.py ........ ✅ 🧪 fixture `ali` لاختبارات الواجهة
+│   │   ├── test_cli.py ........ ✅ 🧪 جلسات كاملة بأجوبة جاهزة
+│   │   └── test_reports_menu.py ✅ 🧪
+│   └── support/
+│       └── cli_session.py ..... ✅ 🧪 FakeConsole و run_session وأرقام القوائم (مشتركة)
 │
 └── 🚫 data/ ................... بيانات المستخدمين (تنسوى لما تشغّل البرنامج)
     ├── users.json ............. 🔐 الحسابات: اسم + بصمة كلمة المرور + بصمات رموز الاسترداد + عداد المحاولات
@@ -191,7 +195,7 @@ personal-tracker/
 | تعرف ليش اتخذنا قرار معيّن | [PROGRESS.md](PROGRESS.md) (قسم Design decisions) |
 | تشغّل البرنامج | `masar` في التيرمنال، بعد ما تفعّل الـ venv |
 | تغيّر أي نص يظهر في التيرمنال | [texts.py](src/tracker/ui/texts.py) |
-| تفهم كيف نختبر الواجهة بدون ما أحد يكتب | [console.py](src/tracker/ui/console.py) و [test_cli.py](tests/ui/test_cli.py) |
+| تفهم كيف نختبر الواجهة بدون ما أحد يكتب | [console.py](src/tracker/ui/console.py) و [cli_session.py](tests/support/cli_session.py) |
 | تشغّل الاختبارات | `python -m pytest` في التيرمنال، بعد ما تفعّل الـ venv |
 | تفحص ترتيب الكود | `ruff check .` و `ruff format .` |
 
@@ -212,12 +216,13 @@ personal-tracker/
 | `core/entries.py` | `tests/core/test_entries.py` | 29 |
 | `core/export.py` | `tests/core/test_export.py` | 23 |
 | `core/resources.py` | `tests/core/test_resources.py` | 62 |
-| `storage/file_storage.py` | `tests/storage/test_file_storage.py` | 48 |
+| `storage/file_storage.py` | `tests/storage/test_file_storage.py` | 50 |
 | `ui/` (كل الشاشات) + `main.py` | `tests/ui/test_cli.py` | 16 |
+| `ui/reports_menu.py` | `tests/ui/test_reports_menu.py` | 19 |
 | `algorithms/streaks.py` | `tests/algorithms/test_streaks.py` | 21 |
 | `algorithms/stats.py` | `tests/algorithms/test_stats.py` | 31 |
 | `algorithms/correlation.py` | `tests/algorithms/test_correlation.py` | 26 |
 | `algorithms/ranking.py` | `tests/algorithms/test_ranking.py` | 12 |
-| `analysis/reports.py` | `tests/analysis/test_reports.py` | 22 |
+| `analysis/reports.py` | `tests/analysis/test_reports.py` | 26 |
 | `analysis/charts.py` | `tests/analysis/test_charts.py` | 32 |
-| **المجموع** | | **557** |
+| **المجموع** | | **582** |

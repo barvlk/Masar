@@ -147,6 +147,11 @@ def write_zip(path: Path, files: dict[str, str]) -> None:
     _atomic_write(path, dump, binary=True)
 
 
+def write_bytes(path: Path, data: bytes) -> None:
+    """Save raw bytes (e.g. a PNG chart) safely: all-or-nothing, folder created if needed."""
+    _atomic_write(path, lambda file: file.write(data), binary=True)
+
+
 def _atomic_write(
     path: Path,
     write_contents: Callable[[Any], None],
@@ -156,8 +161,8 @@ def _atomic_write(
     """Write a file all-or-nothing: fill a temp file, then swap it in with os.replace.
 
     If anything fails midway, the old file stays complete and the temp file is removed.
-    Creates the folder if needed. Shared by write_json, write_csv and write_zip.
-    `binary=True` opens the file for bytes (a ZIP isn't text).
+    Creates the folder if needed. Shared by write_json, write_csv, write_zip and write_bytes.
+    `binary=True` opens the file for bytes (a ZIP or a PNG isn't text).
     """
     path.parent.mkdir(parents=True, exist_ok=True)
 
