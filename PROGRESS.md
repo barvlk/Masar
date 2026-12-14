@@ -2,16 +2,17 @@
 
 ## Current status
 - **Phase:** 1 (accounts, categories, entries: CLI). Started 2026-12-14.
-- **Next step:** Phase 1, Part A, step 3: `auth/accounts.py` (create_account + login, generic error, lock after 5 wrong tries). Explain the design first.
+- **Next step:** Phase 1, Part A, step 3: `auth/accounts.py` (create_account + login). The design is already explained and approved (see decisions below).
 
 ## Phase 1: in progress
 | Step | Status |
 |---|---|
 | A1. `auth/rules.py` + `tests/auth/test_rules.py` | ✅ 33/33 tests pass (whole suite), ruff clean |
 | A2. `auth/passwords.py` + `tests/auth/test_passwords.py` | ✅ 45/45 tests pass (whole suite), ruff clean |
+| A3a. `storage/file_storage.py` (JSON part only, pulled forward from step 7) + tests | ✅ 53/53 tests pass (whole suite), ruff clean |
 | A3. `auth/accounts.py` | ⏳ Next |
 | B4–B6. `templates.py`, `validation.py`, `categories.py` | |
-| C7–C8.5. `file_storage.py`, `entries.py`, archiving | |
+| C7–C8.5. `file_storage.py` CSV part, `entries.py`, archiving | |
 | C2. Account management | |
 | D9. `cli.py` + `main.py` | |
 
@@ -45,3 +46,8 @@
 - **`verify_password` returns False on a damaged hash:** bcrypt raises `ValueError` for a non-bcrypt hash. Catching it means a broken `users.json` fails the login instead of crashing the app.
 - **Hashes are stored as `str`:** bcrypt returns bytes, but JSON can only hold text, so `hash_password` decodes the hash to UTF-8.
 - **Test fixture with `scope="module"`:** bcrypt takes about 0.25 s per hash on purpose, so the test file hashes the shared password once instead of in every test.
+- **`file_storage.py` JSON part written early (approved 2026-12-14):** `accounts.py` needs JSON now, and CLAUDE.md says `file_storage.py` is the only module that touches files. Step 7 will add the CSV functions.
+- **Atomic JSON writes:** `write_json` writes to a temp file in the same folder, then `os.replace` swaps it in. A crash mid-write never leaves a half-written `users.json`.
+- **`read_json` raises on a damaged file:** Returning `{}` would make the next save erase every account. A missing file returns `{}`, because that is the normal first run.
+- **`users.json` holds more than username + hash (approved 2026-12-14):** `{"users": {name: {password_hash, created_at}}, "login_attempts": {name: {failed, locked_until}}}`. The lockout must survive an app restart, and none of these fields are secret.
+- **Accounts design (approved 2026-12-14):** One generic login error. A dummy-hash check for unknown usernames, so response time doesn't reveal whether a name exists. Failed attempts are counted for ANY well-formed username, so the lock message doesn't reveal it either. Locked accounts reject even the correct password. Times are stored in UTC. Functions take an optional `users_file` path (tests use `tmp_path`) and `login` takes an optional `now` (tests skip ahead 15 minutes). Errors are raised as `AccountError` / `LoginError`.
