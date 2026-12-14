@@ -7,13 +7,13 @@
 <main class="auth">
   <div class="auth__grid">
     <section class="auth__intro">
-      <div class="auth__brand">{{ icon("flame") }} مسار</div>
+      <div class="auth__brand">{{ icon("flame") }} {{ t("app.name") }}</div>
       <h1 class="auth__headline">{% block headline %}{% endblock %}</h1>
       <p class="auth__lead">{% block lead %}{% endblock %}</p>
       <ul class="auth__features">
-        <li>{{ icon("check") }}<span><strong>سجّل بضغطتين.</strong> مذاكرة، جيم، نوم… أي شي يهمك.</span></li>
-        <li>{{ icon("flame") }}<span><strong>سلسلة أيامك تحفّزك.</strong> كل يوم تسجّل فيه يطوّل مسارك.</span></li>
-        <li>{{ icon("chart-line") }}<span><strong>شوف تقدمك.</strong> أسبوع بأسبوع، بأرقام واضحة.</span></li>
+        {% for key, icon_name in [("log", "check"), ("streak", "flame"), ("progress", "chart-line")] %}
+        <li>{{ icon(icon_name) }}<span><strong>{{ t("auth.features." ~ key) }}</strong> {{ t("auth.features." ~ key ~ "_text") }}</span></li>
+        {% endfor %}
       </ul>
     </section>
 
@@ -22,12 +22,19 @@
     </div>
   </div>
 
-  {# The page switches theme at once (app.js); HTMX saves the choice in the background. #}
-  <div class="theme-toggle" role="group" aria-label="الوضع">
-    <button class="theme-toggle__button" type="button" data-set-theme="light" aria-label="الوضع النهاري"
-            hx-post="/appearance/theme" hx-vals='{"theme": "light"}' hx-swap="none">{{ icon("sun") }}</button>
-    <button class="theme-toggle__button" type="button" data-set-theme="dark" aria-label="الوضع الليلي"
-            hx-post="/appearance/theme" hx-vals='{"theme": "dark"}' hx-swap="none">{{ icon("moon") }}</button>
+  <div class="auth__switches">
+    {# The page switches theme at once (app.js); HTMX saves the choice in the background. #}
+    <div class="theme-toggle" role="group" aria-label="{{ t("settings.theme") }}">
+      <button class="theme-toggle__button" type="button" data-set-theme="light" aria-label="{{ t("settings.theme.light_aria") }}"
+              hx-post="/appearance/theme" hx-vals='{"theme": "light"}' hx-swap="none">{{ icon("sun") }}</button>
+      <button class="theme-toggle__button" type="button" data-set-theme="dark" aria-label="{{ t("settings.theme.dark_aria") }}"
+              hx-post="/appearance/theme" hx-vals='{"theme": "dark"}' hx-swap="none">{{ icon("moon") }}</button>
+    </div>
+    {# The language switch shows the OTHER language, written in itself ("English" / "العربية").
+       Every word comes from the server, so the answer asks HTMX to reload the page (HX-Refresh). #}
+    <button class="language-toggle" type="button" lang="{{ 'en' if lang == 'ar' else 'ar' }}"
+            hx-post="/appearance/language" hx-vals='{{ {"language": "en" if lang == "ar" else "ar"} | tojson }}'
+            hx-swap="none">{{ t("auth.language") }}</button>
   </div>
 </main>
 {% endblock %}

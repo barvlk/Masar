@@ -1,9 +1,9 @@
 {% extends "auth/_layout.html" %}
 {# Login. A plain form posted to /login; the password is never sent back into the page. #}
 
-{% block title %}تسجيل الدخول · مسار{% endblock %}
-{% block headline %}أهلًا فيك من جديد{% endblock %}
-{% block lead %}كل يوم خطوة صغيرة. كمّل من حيث وقفت، ومسارك يكبر معك.{% endblock %}
+{% block title %}{{ t("login.page_title") }} · {{ t("app.name") }}{% endblock %}
+{% block headline %}{{ t("login.headline") }}{% endblock %}
+{% block lead %}{{ t("login.lead") }}{% endblock %}
 
 {% block panel %}
 {% if user %}
@@ -11,28 +11,28 @@
 {% else %}
   <form class="card auth__card" method="post" action="/login" data-submit-once>
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-    <h2 class="auth__title">تسجيل الدخول</h2>
+    <h2 class="auth__title">{{ t("login.title") }}</h2>
 
     {% if error %}<p class="form-error" role="alert">{{ error }}</p>{% endif %}
 
     <label class="field">
-      <span class="field__label">اسم الدخول</span>
+      <span class="field__label">{{ t("login.username") }}</span>
       {# dir="ltr": login names are English letters, so they read left to right. #}
       <input class="input" name="username" value="{{ form.username }}" dir="ltr"
              autocomplete="username" autocapitalize="none" spellcheck="false" required autofocus>
     </label>
     <label class="field">
-      <span class="field__label">كلمة المرور</span>
+      <span class="field__label">{{ t("login.password") }}</span>
       <input class="input" type="password" name="password" dir="ltr"
              autocomplete="current-password" required>
     </label>
 
-    <button class="btn btn--primary auth__submit" type="submit" data-busy-label="جاري الدخول…">دخول</button>
+    <button class="btn btn--primary auth__submit" type="submit" data-busy-label="{{ t("login.busy") }}">{{ t("login.submit") }}</button>
   </form>
 
   <div class="auth__new">
-    <span>أول مرة هنا؟</span>
-    <a class="btn btn--secondary" href="/signup">ابدأ مسارك</a>
+    <span>{{ t("login.new_here") }}</span>
+    <a class="btn btn--secondary" href="/signup">{{ t("login.start") }}</a>
   </div>
 {% endif %}
 {% endblock %}

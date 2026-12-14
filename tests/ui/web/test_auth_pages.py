@@ -115,7 +115,7 @@ def test_weak_password_lists_every_problem_in_arabic(anon: TestClient) -> None:
 
 def test_passwords_must_match(anon: TestClient) -> None:
     response = signup(anon, password_confirm="Different123")
-    assert labels.PASSWORDS_DIFFER in response.text
+    assert labels.t("signup.passwords_differ", "ar") in response.text
 
 
 def test_taken_username_is_refused(anon: TestClient, ali: str) -> None:
@@ -189,15 +189,15 @@ def test_login_failure_never_reveals_if_the_name_exists(anon: TestClient, ali: s
     wrong_password = anon.post("/login", data={"username": "ali", "password": "Wrong1234"})
     unknown_name = anon.post("/login", data={"username": "ghost", "password": "Wrong1234"})
     assert wrong_password.status_code == unknown_name.status_code == 400
-    assert labels.LOGIN_FAILED in wrong_password.text
-    assert labels.LOGIN_FAILED in unknown_name.text
+    assert labels.t("login.failed", "ar") in wrong_password.text
+    assert labels.t("login.failed", "ar") in unknown_name.text
 
 
 def test_fifth_wrong_password_locks(anon: TestClient, ali: str) -> None:
     for _ in range(config.MAX_LOGIN_ATTEMPTS - 1):
         anon.post("/login", data={"username": "ali", "password": "Wrong1234"})
     last = anon.post("/login", data={"username": "ali", "password": "Wrong1234"})
-    assert labels.ACCOUNT_LOCKED in last.text
+    assert labels.t("login.locked", "ar") in last.text
 
 
 def test_typed_username_is_escaped(anon: TestClient) -> None:
@@ -328,7 +328,7 @@ def test_too_many_logins_from_one_address(anon: TestClient) -> None:
         anon.post("/login", data={"username": "ghost", "password": "Wrong1234"})
     response = anon.post("/login", data={"username": "ghost", "password": "Wrong1234"})
     assert response.status_code == 429
-    assert labels.RATE_LIMITED in response.text
+    assert labels.t("rate_limited", "ar") in response.text
 
 
 def test_too_many_signups_from_one_address(anon: TestClient) -> None:

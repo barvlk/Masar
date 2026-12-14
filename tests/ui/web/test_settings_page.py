@@ -10,12 +10,12 @@ from tracker.core import profile
 from tracker.ui.web import appearance
 from tracker.ui.web.appearance import Appearance
 
-CHOICES = {"theme": "light", "font_scale": "1.125", "digits": "latin"}
+CHOICES = {"theme": "light", "font_scale": "1.125", "language": "ar"}
 
 
 def test_settings_page_has_every_look_option(client: TestClient) -> None:
     html = client.get("/settings").text
-    for name in ("theme", "font_scale", "digits"):
+    for name in ("theme", "font_scale", "language"):
         assert f'name="{name}"' in html
 
 
@@ -74,7 +74,7 @@ def test_save_sets_the_cookie_and_answers_with_a_toast(client: TestClient) -> No
     assert response.headers["HX-Trigger"] == "settings-saved"
     assert 'class="toast"' in response.text
     saved = appearance.from_cookie(response.cookies[appearance.COOKIE_NAME])
-    assert saved == Appearance("light", 1.125, "latin")
+    assert saved == Appearance("light", 1.125, "ar")
 
 
 def test_cookie_is_http_only_and_same_site_lax(client: TestClient) -> None:
@@ -84,14 +84,14 @@ def test_cookie_is_http_only_and_same_site_lax(client: TestClient) -> None:
 
 
 def test_tampered_form_can_only_save_allowed_values(client: TestClient) -> None:
-    data = {"theme": "<b>", "font_scale": "9", "digits": "x"}
+    data = {"theme": "<b>", "font_scale": "9", "language": "x"}
     response = client.post("/settings/appearance", data=data)
     assert appearance.from_cookie(response.cookies[appearance.COOKIE_NAME]) == appearance.DEFAULT
 
 
-def test_changing_digits_reloads_the_page(client: TestClient) -> None:
-    """Numbers are drawn by the server, so new digits need a fresh page."""
-    response = client.post("/settings/appearance", data={**CHOICES, "digits": "arabic"})
+def test_changing_language_reloads_the_page(client: TestClient) -> None:
+    """Every word is drawn by the server, so a new language needs a fresh page."""
+    response = client.post("/settings/appearance", data={**CHOICES, "language": "en"})
     assert response.headers["HX-Refresh"] == "true"
 
 
@@ -104,7 +104,7 @@ def test_other_changes_do_not_reload(client: TestClient) -> None:
 
 @pytest.mark.parametrize("page", ["/design", "/settings"])
 def test_saved_look_is_applied_before_the_first_paint(page: str, client: TestClient) -> None:
-    html = use_appearance(client, Appearance("light", 1.125, "latin")).get(page).text
+    html = use_appearance(client, Appearance("light", 1.125, "ar")).get(page).text
     assert 'data-theme="light"' in html
     assert "--font-scale: 1.125;" in html
 
@@ -134,10 +134,10 @@ def test_theme_can_be_saved_before_login(anon: TestClient) -> None:
 
 
 def test_theme_button_keeps_the_other_choices(client: TestClient) -> None:
-    use_appearance(client, Appearance("dark", 1.125, "arabic"))
+    use_appearance(client, Appearance("dark", 1.125, "en"))
     response = client.post("/appearance/theme", data={"theme": "light"})
     saved = appearance.from_cookie(response.cookies[appearance.COOKIE_NAME])
-    assert saved == Appearance("light", 1.125, "arabic")
+    assert saved == Appearance("light", 1.125, "en")
 
 
 def test_theme_button_needs_the_csrf_token(anon: TestClient) -> None:
@@ -149,3 +149,39 @@ def test_login_page_has_the_sun_and_moon(anon: TestClient) -> None:
     html = anon.get("/login").text
     assert 'data-set-theme="light"' in html
     assert 'data-set-theme="dark"' in html
+
+
+# ---------------- language ----------------
+
+
+def test_settings_offer_both_languages(client: TestClient) -> None:
+    html = client.get("/settings").text
+    assert '<label for="language-ar" lang="ar">العربية</label>' in html
+    assert '<label for="language-en" lang="en">English</label>' in html
+
+
+def test_settings_page_in_english(client: TestClient) -> None:
+    html = use_appearance(client, Appearance(language="en")).get("/settings").text
+    for text in ("Settings", "Appearance", "Text size", "Language", "Log out"):
+        assert text in html
+
+
+def test_language_switch_before_login(anon: TestClient) -> None:
+    response = anon.post("/appearance/language", data={"language": "en"})
+    assert response.status_code == 204
+    assert response.headers["HX-Refresh"] == "true"
+    assert appearance.from_cookie(response.cookies[appearance.COOKIE_NAME]).language == "en"
+
+
+def test_login_page_offers_the_other_language(anon: TestClient) -> None:
+    assert ">English</button>" in anon.get("/login").text
+    use_appearance(anon, Appearance(language="en"))
+    html = anon.get("/login").text
+    assert ">العربية</button>" in html
+    assert "Welcome back" in html
+
+
+def test_english_error_messages(anon: TestClient) -> None:
+    use_appearance(anon, Appearance(language="en"))
+    response = anon.post("/login", data={"username": "ghost", "password": "Wrong1234"})
+    assert "Wrong username or password." in response.text

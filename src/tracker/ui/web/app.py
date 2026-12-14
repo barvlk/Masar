@@ -21,7 +21,7 @@ from tracker import config
 from tracker.ui.web import auth, csrf
 from tracker.ui.web.rate_limit import RateLimiter
 from tracker.ui.web.routes import auth as auth_routes
-from tracker.ui.web.routes import design, settings
+from tracker.ui.web.routes import categories, design, settings
 from tracker.ui.web.templating import STATIC_DIR, templates
 
 SESSION_COOKIE = "masar-session"
@@ -88,6 +88,10 @@ def create_app(secret_key: str | None = None, dev: bool | None = None) -> FastAP
         if response.headers.get("content-type", "").startswith("text/html"):
             # After logout, the back button must not show a cached private page.
             response.headers.setdefault("Cache-Control", "no-store")
+        elif request.url.path.startswith("/static/"):
+            # The browser may keep CSS/JS/fonts, but must ask before using them. If the
+            # file didn't change, the answer is a tiny "304 Not Modified", not the file.
+            response.headers.setdefault("Cache-Control", "no-cache")
         return response
 
     app.add_exception_handler(auth.LoginRequiredError, auth.login_required_handler)
@@ -105,6 +109,7 @@ def create_app(secret_key: str | None = None, dev: bool | None = None) -> FastAP
     private = [Depends(auth.current_user)]
     app.include_router(design.router, dependencies=private)
     app.include_router(settings.router, dependencies=private)
+    app.include_router(categories.router, dependencies=private)
     return app
 
 

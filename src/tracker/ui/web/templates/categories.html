@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{# "My categories": what you track. The body is one partial (categories_body.html), re-drawn
+   by HTMX after every change, so the page never reloads. #}
+
+{% block title %}{{ t("categories.title") }} · {{ t("app.name") }}{% endblock %}
+
+{% block content %}
+  <header class="page-header">
+    <div>
+      <h1 class="page-header__title">{{ t("categories.title") }}</h1>
+      <p class="muted">{{ t("categories.lead") }}</p>
+    </div>
+  </header>
+
+  {% include "partials/categories_body.html" %}
+
+  {# The "build your own category" window: HTMX fills it, app.js opens and closes it. #}
+  <dialog class="sheet" id="category-dialog" aria-label="{{ t("builder.title") }}">
+    <div id="category-dialog-body"></div>
+  </dialog>
+{% endblock %}

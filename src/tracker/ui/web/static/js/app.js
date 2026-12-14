@@ -3,12 +3,11 @@
 // No user data is handled here: everything real happens on the server.
 "use strict";
 
-// ---------- Digits: the same choice as the server's formatting.py ----------
-// The server writes <html data-digits="latin|arabic">. "nu-latn" = 0-9, "nu-arab" = ٠-٩.
-function digitLocale() {
-  var digits = document.documentElement.dataset.digits === "arabic" ? "arab" : "latn";
-  // "ca-gregory": plain "ar" can default to the Hijri calendar.
-  return "ar-u-nu-" + digits + "-ca-gregory";
+// ---------- Language for dates and times ----------
+// The server writes <html lang="ar|en">. Western digits (0-9) in both languages, and
+// the Gregorian calendar ("ca-gregory"), because plain "ar" can default to the Hijri one.
+function pageLocale() {
+  return document.documentElement.lang === "en" ? "en-GB-u-ca-gregory" : "ar-u-nu-latn-ca-gregory";
 }
 
 // ---------- Clock (in the user's time zone, not the computer's) ----------
@@ -16,7 +15,7 @@ function startClock() {
   var clock = document.querySelector(".clock");
   if (!clock) return;
   var timeZone = clock.dataset.timezone;
-  var locale = digitLocale(); // the clock uses the user's digits too
+  var locale = pageLocale(); // the clock speaks the page's language too
   var timeFormat = new Intl.DateTimeFormat(locale, { timeZone: timeZone, hour: "2-digit", minute: "2-digit" });
   var dateFormat = new Intl.DateTimeFormat(locale, { timeZone: timeZone, weekday: "long", day: "numeric", month: "long" });
   var timeText = clock.querySelector("[data-clock-time]");
@@ -91,39 +90,67 @@ function setupSettingsForm() {
   });
 }
 
-// ---------- Quick-log window ----------
-// HTMX fills the window's body from the server; this code only opens and closes it.
-function setupQuickLog() {
-  var dialog = document.getElementById("log-dialog");
-  if (!dialog) return;
-
-  // htmx:afterSwap fires after HTMX has put new HTML in the page.
+// ---------- Windows (<dialog>): quick log, custom category ----------
+// HTMX fills a window's body from the server; this code only opens and closes it.
+// It works for EVERY <dialog> on the page, so a new window needs no new code.
+function setupDialogs() {
+  // htmx:afterSwap fires after HTMX has put new HTML in the page. If that HTML
+  // landed inside a closed <dialog>, open it.
   document.body.addEventListener("htmx:afterSwap", function (event) {
-    if (event.detail.target.id === "log-dialog-body" && !dialog.open) {
-      dialog.showModal(); // modal: on top of the page, focus stays inside, Esc closes
-    }
+    var dialog = event.detail.target.closest("dialog");
+    if (dialog && !dialog.open) dialog.showModal(); // on top, focus stays inside, Esc closes
   });
 
-  // The server sends the header "HX-Trigger: log-saved" after a good save.
-  // HTMX turns it into this event, and we close the window.
-  document.body.addEventListener("log-saved", function () {
-    dialog.close();
-  });
-
-  dialog.addEventListener("click", function (event) {
-    if (event.target.closest("[data-close-dialog]")) {
+  // After a good save the server sends "HX-Trigger: log-saved" or "close-dialog".
+  // HTMX turns the header into an event, and we close whatever window is open.
+  function closeAll() {
+    document.querySelectorAll("dialog[open]").forEach(function (dialog) {
       dialog.close();
-      return;
-    }
-    // A click on the dimmed area outside the window also closes it. The dimmed
-    // area belongs to the <dialog> element itself, so we check the click position.
-    var box = dialog.getBoundingClientRect();
-    var outside =
-      event.clientX < box.left || event.clientX > box.right ||
-      event.clientY < box.top || event.clientY > box.bottom;
-    if (event.target === dialog && outside) dialog.close();
+    });
+  }
+  document.body.addEventListener("log-saved", closeAll);
+  document.body.addEventListener("close-dialog", closeAll);
+
+  document.querySelectorAll("dialog").forEach(function (dialog) {
+    dialog.addEventListener("click", function (event) {
+      if (event.target.closest("[data-close-dialog]")) {
+        dialog.close();
+        return;
+      }
+      // A click on the dimmed area outside the window also closes it. The dimmed
+      // area belongs to the <dialog> element itself, so we check the click position.
+      var box = dialog.getBoundingClientRect();
+      var outside =
+        event.clientX < box.left || event.clientX > box.right ||
+        event.clientY < box.top || event.clientY > box.bottom;
+      if (event.target === dialog && outside) dialog.close();
+    });
   });
 }
+
+// ---------- Custom category: add / remove field rows ----------
+// One listener on the document ("event delegation"): it also works for rows and
+// buttons that HTMX adds later, which didn't exist when the page loaded.
+document.addEventListener("click", function (event) {
+  var add = event.target.closest("[data-add-field]");
+  if (add) {
+    var form = add.closest("form");
+    var rows = form.querySelector("[data-field-rows]");
+    var max = Number(rows.dataset.max);
+    if (rows.children.length >= max) return; // the server checks the limit too
+    // <template> content is never shown; we copy it to make a new empty row.
+    var template = form.querySelector("[data-field-row-template]");
+    rows.appendChild(template.content.cloneNode(true));
+    rows.lastElementChild.querySelector("input").focus();
+    return;
+  }
+  var remove = event.target.closest("[data-remove-field]");
+  if (remove) {
+    var list = remove.closest("[data-field-rows]");
+    // Keep at least one row: a category needs a field.
+    if (list.children.length > 1) remove.closest(".field-row").remove();
+  }
+});
 
 // ---------- Sun / moon buttons (account pages) ----------
 // The theme changes at once here; HTMX (hx-post on the same button) saves it on the server.
@@ -188,7 +215,7 @@ document.addEventListener("animationend", function (event) {
 
 document.addEventListener("DOMContentLoaded", function () {
   startClock();
-  setupQuickLog();
+  setupDialogs();
   setupSettingsForm();
   setupThemeToggle();
 });

@@ -9,6 +9,7 @@ from tracker.ui.web.appearance import (
     from_cookie,
     from_mapping,
     to_cookie,
+    with_language,
     with_theme,
 )
 
@@ -19,8 +20,8 @@ def test_nothing_saved_means_defaults() -> None:
 
 
 def test_defaults_match_the_design() -> None:
-    """Follow the device's theme, 16px text (medium), Latin digits."""
-    assert Appearance("system", 1.0, "latin") == DEFAULT
+    """Follow the device's theme, 16px text (medium), Arabic."""
+    assert Appearance("system", 1.0, "ar") == DEFAULT
 
 
 def test_three_font_sizes() -> None:
@@ -29,13 +30,13 @@ def test_three_font_sizes() -> None:
 
 
 def test_cookie_round_trip() -> None:
-    chosen = Appearance("light", 1.125, "arabic")
+    chosen = Appearance("light", 1.125, "en")
     assert from_cookie(to_cookie(chosen)) == chosen
 
 
 def test_cookie_uses_only_cookie_safe_characters() -> None:
     """No "=", ",", ";", spaces or quotes, which would break or be quoted in a cookie."""
-    value = to_cookie(Appearance("dark", 1.125, "arabic"))
+    value = to_cookie(Appearance("dark", 1.125, "en"))
     assert not set(value) & set('=,; "')
 
 
@@ -48,7 +49,8 @@ def test_cookie_uses_only_cookie_safe_characters() -> None:
         ("font_scale", "3"),
         ("font_scale", "abc"),
         ("font_scale", "nan"),
-        ("digits", "roman"),
+        ("language", "fr"),
+        ("language", "EN"),
     ],
 )
 def test_a_bad_value_falls_back_to_its_default(field: str, bad: str) -> None:
@@ -63,9 +65,9 @@ def test_one_bad_value_keeps_the_good_ones() -> None:
 
 
 def test_old_cookie_with_removed_options_still_works() -> None:
-    """Cookies saved before overlay/blur were removed still load: the extra parts are ignored."""
+    """Cookies from before (overlay, blur, digits) still load: the extra parts are ignored."""
     old = "theme:dark|font_scale:1.125|overlay:0.5|blur:10|digits:arabic"
-    assert from_cookie(old) == Appearance("dark", 1.125, "arabic")
+    assert from_cookie(old) == Appearance("dark", 1.125, "ar")
 
 
 def test_damaged_cookie_does_not_crash() -> None:
@@ -79,8 +81,14 @@ def test_every_font_size_is_accepted(scale: float) -> None:
 
 
 def test_with_theme_changes_only_the_theme() -> None:
-    chosen = Appearance("dark", 1.125, "arabic")
-    assert with_theme(chosen, "light") == Appearance("light", 1.125, "arabic")
+    chosen = Appearance("dark", 1.125, "en")
+    assert with_theme(chosen, "light") == Appearance("light", 1.125, "en")
+
+
+def test_with_language_changes_only_the_language() -> None:
+    chosen = Appearance("dark", 1.125, "ar")
+    assert with_language(chosen, "en") == Appearance("dark", 1.125, "en")
+    assert with_language(chosen, "<script>").language == "ar"
 
 
 def test_with_theme_refuses_unknown_themes() -> None:

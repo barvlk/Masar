@@ -1,0 +1,87 @@
+{# The whole body of the categories page. Every change answers with this same partial,
+   which replaces the old one (outerHTML), so all three parts always agree. #}
+<div id="categories-body" class="categories">
+  {% if error %}<p class="form-error" role="alert">{{ error }}</p>{% endif %}
+  {% if toast %}
+    {% set message = toast %}
+    <div hx-swap-oob="beforeend:#toasts">{% include "partials/toast.html" %}</div>
+  {% endif %}
+
+  {# ---------- Your categories ---------- #}
+  <section aria-labelledby="mine-title">
+    <h2 class="section-title" id="mine-title">{{ t("categories.mine") }} <span class="count">{{ active | length | num }}</span></h2>
+    {% if active %}
+    <div class="tiles">
+      {% for card in active %}
+      <article class="card tile">
+        <div class="tile__head">
+          <span class="icon-badge">{{ icon(card.icon) }}</span>
+          <h3 class="tile__title">{{ card.title }}</h3>
+          {# hx-confirm asks before archiving. The name goes in hx-vals as JSON (tojson
+             escapes it), so any name the user chose is sent exactly, never as HTML. #}
+          <button class="btn btn--ghost btn--icon" type="button" aria-label="{{ t("categories.archive_aria", name=card.title) }}"
+                  hx-post="/categories/archive" hx-vals='{{ {"name": card.name} | tojson }}'
+                  hx-confirm="{{ t("categories.archive_confirm", name=card.title) }}"
+                  hx-target="#categories-body" hx-swap="outerHTML">{{ icon("archive") }}</button>
+        </div>
+        <ul class="chips-list">
+          {% for field in card.fields %}
+          <li class="chip" title="{{ field.type }}">{{ icon(field.icon) }}{{ field.title }}</li>
+          {% endfor %}
+        </ul>
+      </article>
+      {% endfor %}
+    </div>
+    {% else %}
+    <div class="empty">
+      <span class="icon-badge icon-badge--big">{{ icon("sparkles") }}</span>
+      <p><strong>{{ t("categories.empty") }}</strong></p>
+      <p class="muted">{{ t("categories.empty_text") }}</p>
+    </div>
+    {% endif %}
+  </section>
+
+  {# ---------- Add: live search + gallery, folded into one row until pressed ----------
+     Open by itself when there is nothing yet (a new user needs the suggestions), and
+     right after adding from the gallery (to add another without opening it again). #}
+  <details class="card add-category"{% if add_open or not active %} open{% endif %}>
+    <summary class="add-category__toggle">
+      <span class="icon-badge">{{ icon("plus") }}</span>
+      <span class="add-category__title">{{ t("categories.add") }}</span>
+      {{ icon("chevron-down") }}
+    </summary>
+    <div class="add-category__body">
+    <label class="search">
+      {{ icon("search") }}
+      <span class="visually-hidden">{{ t("categories.search_label") }}</span>
+      {# On every typing pause (200 ms), HTMX asks /categories/search and replaces the results. #}
+      <input class="search__input" type="search" name="q" autocomplete="off"
+             placeholder="{{ t("categories.search_placeholder") }}"
+             hx-get="/categories/search" hx-trigger="input changed delay:200ms, search"
+             hx-target="#template-results">
+    </label>
+    <div id="template-results">{% include "partials/template_results.html" %}</div>
+    </div>
+  </details>
+
+  {# ---------- Archive (closed by default) ---------- #}
+  {% if archived %}
+  <details class="card archive">
+    <summary class="archive__toggle">
+      {{ icon("archive") }}{{ t("categories.archive") }} <span class="count">{{ archived | length | num }}</span>
+      {{ icon("chevron-down") }}
+    </summary>
+    <ul class="archive__list">
+      {% for card in archived %}
+      <li class="archive__item">
+        <span class="icon-badge icon-badge--muted">{{ icon(card.icon) }}</span>
+        <span class="archive__name">{{ card.title }}</span>
+        <button class="btn btn--secondary btn--small" type="button"
+                hx-post="/categories/restore" hx-vals='{{ {"name": card.name} | tojson }}'
+                hx-target="#categories-body" hx-swap="outerHTML">{{ icon("archive-restore") }}{{ t("categories.restore") }}</button>
+      </li>
+      {% endfor %}
+    </ul>
+  </details>
+  {% endif %}
+</div>

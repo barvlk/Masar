@@ -52,11 +52,12 @@ def test_both_themes_define_the_same_colors() -> None:
     assert theme_colors("dark").keys() == theme_colors("light").keys()
 
 
-def test_dark_theme_uses_the_agreed_colors() -> None:
-    """Navy, not black; off-white, not pure white (CLAUDE.md, visual identity)."""
+def test_dark_theme_is_ink_and_warm_white() -> None:
+    """Ink, not pure black; warm off-white, not pure white (CLAUDE.md, visual identity)."""
     colors = theme_colors("dark")
-    assert colors["bg"] == "#131B28"
-    assert colors["text"] == "#E6EAF0"
+    assert colors["bg"] == "#12141C"
+    assert colors["text"] == "#E8E4DC"
+    assert colors["bg"] != "#000000" and colors["text"] != "#FFFFFF"
 
 
 def test_components_have_no_raw_colors() -> None:

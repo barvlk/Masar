@@ -1,0 +1,44 @@
+{# "Build your own category". Each field row = a name (any language), a type, and a unit
+   (numbers only: CSS shows the unit box only when "number" is chosen). "+ field" copies the
+   empty row from the <template> below (app.js), up to max_fields. #}
+{% macro field_row(label="", field_type="number", unit="") %}
+<div class="field-row">
+  <input class="input" name="field_label" value="{{ label }}" maxlength="{{ max_length }}"
+         placeholder="{{ t("builder.field_example") }}" aria-label="{{ t("builder.field_name") }}">
+  <select class="input" name="field_type" aria-label="{{ t("builder.field_type") }}">
+    {% for value, type_label in field_types %}
+    <option value="{{ value }}" {% if value == field_type %}selected{% endif %}>{{ type_label }}</option>
+    {% endfor %}
+  </select>
+  <input class="input field-row__unit" name="field_unit" value="{{ unit or '' }}" maxlength="{{ max_length }}"
+         placeholder="{{ t("builder.unit_example") }}" aria-label="{{ t("builder.unit") }}">
+  <button class="btn btn--ghost btn--icon" type="button" data-remove-field aria-label="{{ t("builder.remove_field") }}">{{ icon("trash-2") }}</button>
+</div>
+{% endmacro %}
+
+<form class="builder" hx-post="/categories/custom" hx-target="#categories-body" hx-swap="outerHTML">
+  <header class="quick-log__header">
+    <h2 class="card__title">{{ icon("sparkles") }}{{ t("builder.title") }}</h2>
+    <button class="btn btn--ghost btn--icon" type="button" data-close-dialog aria-label="{{ t("close") }}">{{ icon("x") }}</button>
+  </header>
+
+  {% if error %}<p class="form-error" role="alert">{{ error }}</p>{% endif %}
+
+  <label class="field">
+    <span class="field__label">{{ t("builder.name") }}</span>
+    <input class="input" name="name" value="{{ name }}" maxlength="{{ name_max_length }}"
+           placeholder="{{ t("builder.name_example") }}" required autofocus>
+  </label>
+
+  <fieldset class="builder__fields">
+    <legend class="field__label">{{ t("builder.fields") }}</legend>
+    <div class="field-rows" data-field-rows data-max="{{ max_fields }}">
+      {% for label, field_type, unit in rows %}{{ field_row(label, field_type, unit) }}{% endfor %}
+    </div>
+    <template data-field-row-template>{{ field_row() }}</template>
+    <button class="btn btn--ghost" type="button" data-add-field>{{ icon("plus") }}{{ t("builder.add_field") }}</button>
+    <p class="field__hint">{{ t("builder.hint") }}</p>
+  </fieldset>
+
+  <button class="btn btn--primary quick-log__save" type="submit">{{ icon("check") }}{{ t("builder.submit") }}</button>
+</form>

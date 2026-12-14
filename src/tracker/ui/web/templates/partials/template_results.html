@@ -1,0 +1,34 @@
+{# The gallery under the search box: the search results, or the suggestions when the box
+   is empty. Each template is one big button: one tap adds it. #}
+{% if mode == "search" %}
+  {% if results %}
+  <p class="muted results__note">{{ t("categories.found") }}</p>
+  {% else %}
+  <p class="muted results__note">{{ t("categories.not_found", query=query) }}</p>
+  {% endif %}
+{% else %}
+  <p class="muted results__note">{{ icon("sparkles") }}{{ t("categories.suggested") }}</p>
+{% endif %}
+
+{% if results %}
+<div class="template-grid">
+  {% for card in results %}
+  <button class="template-card" type="button" {% if card.taken %}disabled{% endif %}
+          hx-post="/categories/templates" hx-vals='{{ {"name": card.name} | tojson }}'
+          hx-target="#categories-body" hx-swap="outerHTML">
+    <span class="icon-badge">{{ icon(card.icon) }}</span>
+    <span class="template-card__text">
+      <strong>{{ card.title }}</strong>
+      <span class="muted">{{ card.blurb }}</span>
+    </span>
+    <span class="template-card__action">{% if card.taken %}{{ t("categories.taken") }}{% else %}{{ icon("plus") }}{% endif %}</span>
+  </button>
+  {% endfor %}
+</div>
+{% endif %}
+
+<button class="custom-cta" type="button"
+        hx-get="/categories/custom?name={{ query | urlencode }}" hx-target="#category-dialog-body">
+  {{ icon("sparkles") }}
+  {% if query %}{{ t("categories.custom_named", query=query) }}{% else %}{{ t("categories.custom") }}{% endif %}
+</button>

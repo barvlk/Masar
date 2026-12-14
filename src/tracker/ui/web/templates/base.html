@@ -3,22 +3,22 @@
 
 {% block body %}
   <div class="layout">
-    <nav class="sidebar" aria-label="القائمة الرئيسية">
-      <div class="sidebar__brand">{{ icon("flame") }} مسار</div>
+    <nav class="sidebar" aria-label="{{ t("nav.label") }}">
+      <div class="sidebar__brand">{{ icon("flame") }} {{ t("app.name") }}</div>
       <ul class="nav">
         {# active_nav comes from the route: the key of the page we are on.
            "#" = a page that doesn't exist yet. "اليوم" shows the design page until step D6. #}
-        {% for key, label, icon_name, href in [
-          ("today", "اليوم", "sun", "/design"),
-          ("categories", "أقسامي", "layout-grid", "#"),
-          ("library", "المكتبة", "library-big", "#"),
-          ("reports", "التقارير", "chart-line", "#"),
-          ("friends", "الأصحاب", "users", "#"),
-          ("settings", "الإعدادات", "settings", "/settings"),
+        {% for key, icon_name, href in [
+          ("today", "sun", "/design"),
+          ("categories", "layout-grid", "/categories"),
+          ("library", "library-big", "#"),
+          ("reports", "chart-line", "#"),
+          ("friends", "users", "#"),
+          ("settings", "settings", "/settings"),
         ] %}
         <li>
           <a class="nav__link" href="{{ href }}" {% if key == active_nav %}aria-current="page"{% endif %}>
-            {{ icon(icon_name) }}<span>{{ label }}</span>
+            {{ icon(icon_name) }}<span>{{ t("nav." ~ key) }}</span>
           </a>
         </li>
         {% endfor %}
@@ -30,7 +30,7 @@
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
         {# The display name, never the login name (that one is shown in Settings only). #}
         <span class="muted">{{ display_name }}</span>
-        <button class="btn btn--ghost btn--small" type="submit">{{ icon("log-out") }}خروج</button>
+        <button class="btn btn--ghost btn--small" type="submit">{{ icon("log-out") }}{{ t("logout") }}</button>
       </form>
       {% endif %}
 

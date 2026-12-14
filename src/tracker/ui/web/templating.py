@@ -4,9 +4,10 @@ Three things live here so no route can get them wrong:
 1. autoescape is ALWAYS on: any value put in a template ({{ name }}) has its
    <, >, &, " and ' turned into harmless text. That is our main XSS defense.
 2. the `icon("name")` helper, which puts a Lucide SVG inline in the page.
-3. the `num` filter ({{ 45 | num }}), so every number uses the user's digit style.
+3. `t("key")` (the text in the page's language) and the `num` filter ({{ 1234 | num }}).
 """
 
+import hashlib
 import re
 from functools import cache
 from pathlib import Path
@@ -55,6 +56,31 @@ def icon(name: str) -> Markup:
     return Markup(svg.strip())
 
 
+def static_url(path: str) -> str:
+    """The link to a static file, with a fingerprint of its content.
+
+    Example: "/static/css/theme.css?v=9dcbbf02c0".
+
+    Browsers keep copies of CSS and JS. Without the fingerprint, a changed theme.css
+    keeps the same link, and the browser may show its old copy. With it, any change
+    to the file changes the link, so every browser fetches the new one.
+    """
+    file = (STATIC_DIR / path).resolve()
+    # The path is written by us in templates, but checked anyway: never outside static/.
+    if not file.is_relative_to(STATIC_DIR):
+        raise ValueError(f"Not a static file: {path!r}")
+    return f"/static/{path}?v={_fingerprint(file, file.stat().st_mtime_ns)}"
+
+
+@cache
+def _fingerprint(file: Path, _modified: int) -> str:
+    """The first 10 hex characters of the file's MD5 (a label, not security).
+
+    Cached by (file, modification time): read once, and again only when the file changes.
+    """
+    return hashlib.md5(file.read_bytes(), usedforsecurity=False).hexdigest()[:10]
+
+
 def _build_environment() -> Environment:
     """Create the Jinja2 environment with our safety settings."""
     environment = Environment(
@@ -65,20 +91,21 @@ def _build_environment() -> Environment:
         lstrip_blocks=True,
     )
     environment.globals["icon"] = icon
-    # {{ labels.SAVE }} in any template: the Arabic text lives in labels.py, not in the HTML.
-    environment.globals["labels"] = labels
-    environment.filters["num"] = _num_filter
+    environment.globals["static"] = static_url
+    # {{ t("nav.today") }} in any template: the words live in labels.py, in both languages.
+    environment.globals["t"] = _translate
+    environment.filters["num"] = formatting.format_number
     return environment
 
 
 @pass_context
-def _num_filter(context: Context, value: float) -> str:
-    """{{ value | num }}: format a number with the digit style of the page being drawn.
+def _translate(context: Context, key: str, **params: object) -> str:
+    """{{ t("key", name=...) }}: the text for `key` in the language of the page being drawn.
 
-    pass_context gives the filter the template's variables, so it can read `digits`
+    pass_context gives the function the template's variables, so it reads `lang`
     (added to every page by _appearance_processor) without each template passing it.
     """
-    return formatting.format_number(value, context.get("digits", formatting.DEFAULT_DIGITS))
+    return labels.t(key, context["lang"], **params)
 
 
 def appearance_for(request: Request) -> appearance.Appearance:
@@ -86,22 +113,24 @@ def appearance_for(request: Request) -> appearance.Appearance:
     return appearance.from_cookie(request.cookies.get(appearance.COOKIE_NAME))
 
 
-def digits_for(request: Request) -> str:
-    """Return the digit style for this request (part of the appearance settings)."""
-    return appearance_for(request).digits
+def lang_for(request: Request) -> str:
+    """Return this visitor's language ("ar" or "en"), part of the appearance settings."""
+    return appearance_for(request).language
 
 
 def _appearance_processor(request: Request) -> dict[str, Any]:
     """Add the shared values to EVERY template, full pages and HTMX partials alike.
 
     A "context processor" runs before each render, so no route can forget it.
-    base.html uses `appearance` to set the theme and CSS variables before the first paint.
+    skeleton.html uses them to set the language, direction, theme and text size
+    before the first paint.
     """
     chosen = appearance_for(request)
     user = auth.session_user(request)  # only for showing who is logged in, never for access
     return {
         "appearance": chosen,
-        "digits": chosen.digits,
+        "lang": chosen.language,
+        "dir": labels.DIRECTIONS[chosen.language],  # "rtl" for Arabic, "ltr" for English
         # The time zone is the default for now; step D6 uses the logged-in user's own.
         "timezone": config.DEFAULT_TIMEZONE,
         "csrf_token": csrf.csrf_token(request),  # every form and HTMX request needs it

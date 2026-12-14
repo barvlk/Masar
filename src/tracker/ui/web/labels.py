@@ -1,115 +1,476 @@
-"""Arabic display text for the web interface, all in one place (like ui/texts.py for the CLI).
+"""Every word the web interface shows, in Arabic and English, all in one place (i18n).
 
-Field and category names are saved as stable English keys ("duration", "Study").
-Only what the user SEES is translated here, so the data never changes with the language.
-A custom category or field the user named themselves is shown exactly as they typed it.
+Each text has a KEY ("nav.today") and its two translations side by side, so a missing
+translation is easy to spot (and tests/ui/web/test_labels.py checks it anyway).
+Templates write {{ t("nav.today") }}; Python code calls t("nav.today", lang).
+
+What is NOT translated: what the user typed (a category they named, a note). It is
+shown exactly as written, in any language.
+
+Data never depends on the language: categories and fields are saved under stable
+English keys ("Study", "duration"); only what is SHOWN changes.
 """
+
+import re
 
 from tracker import config
 from tracker.auth import accounts, rules
-from tracker.core import profile
+from tracker.core import categories, profile
+from tracker.core.templates import Field
 
-CATEGORY_NAMES = {
-    "Study": "مذاكرة",
-    "Gym": "جيم",
-    "Sleep": "نوم",
-    "Courses": "دورات",
-    "Gaming": "لعب",
-    "Outings": "طلعات",
+LANGUAGES = ("ar", "en")
+DEFAULT_LANGUAGE = "ar"
+DIRECTIONS = {"ar": "rtl", "en": "ltr"}  # Arabic reads right to left
+
+# key: (Arabic, English). {name}-style placeholders are filled by t(..., name=...).
+TEXTS: dict[str, tuple[str, str]] = {
+    # ---- general ----
+    "app.name": ("مسار", "Masar"),
+    "save": ("حفظ", "Save"),
+    "saved": ("انحفظ", "Saved"),
+    "close": ("إغلاق", "Close"),
+    "cancel": ("إلغاء", "Cancel"),
+    "undo": ("تراجع", "Undo"),
+    "yes": ("نعم", "Yes"),
+    "no": ("لا", "No"),
+    "logout": ("خروج", "Log out"),
+    "logout.full": ("تسجيل خروج", "Log out"),
+    # ---- navigation ----
+    "nav.label": ("القائمة الرئيسية", "Main menu"),
+    "nav.today": ("اليوم", "Today"),
+    "nav.categories": ("مساراتي", "My paths"),
+    "nav.library": ("المكتبة", "Library"),
+    "nav.reports": ("التقارير", "Reports"),
+    "nav.friends": ("الأصحاب", "Friends"),
+    "nav.settings": ("الإعدادات", "Settings"),
+    # ---- today ----
+    "today.title": ("اليوم", "Today"),
+    "today.page_title": ("نظام التصميم", "Design system"),
+    "welcome.title": ("أهلًا {name}!", "Welcome, {name}!"),
+    "welcome.text": (
+        "هذا مسارك. ابدأ بأول تسجيل، وكل يوم تسجّل فيه يطوّل خطّك.",
+        "This is your path. Log your first entry: every day you log makes it longer.",
+    ),
+    "week.title": ("أسبوعك", "Your week"),
+    "week.count": ("{done} من {total} أيام", "{done} of {total} days"),
+    "week.aria": (
+        "سجّلت {done} أيام من {total} هذا الأسبوع",
+        "Logged {done} of {total} days this week",
+    ),
+    "today.my_categories": ("مساراتي", "My paths"),
+    "quicklog.aria": ("تسجيل سريع", "Quick log"),
+    "quicklog.button": ("تسجيل: {name}", "Log: {name}"),
+    "quicklog.other": ("رقم آخر", "Other number"),
+    "quicklog.other_placeholder": ("اكتب الرقم", "Type the number"),
+    "quicklog.more": ("تفاصيل أكثر", "More details"),
+    "quicklog.nothing_today": ("ما سجّلت اليوم", "Nothing logged today"),
+    "quicklog.today": ("اليوم: {value}", "Today: {value}"),
+    "quicklog.times": ("سجّلت {count} مرة", "Logged {count} times"),
+    "quicklog.need_value": (
+        "اختر قيمة أو عبّ حقل واحد على الأقل.",
+        "Pick a value or fill in at least one field.",
+    ),
+    "quicklog.bad_value": ("قيمة غير صحيحة في: {field}", "Invalid value in: {field}"),
+    "buttons.title": ("الأزرار", "Buttons"),
+    "buttons.new_category": ("مسار جديد", "New path"),
+    "buttons.search": ("بحث", "Search"),
+    "buttons.disabled": ("معطّل", "Disabled"),
+    # ---- settings ----
+    "settings.title": ("الإعدادات", "Settings"),
+    "settings.look": ("المظهر", "Appearance"),
+    "settings.theme": ("الوضع", "Theme"),
+    "settings.theme.system": ("تلقائي", "Automatic"),
+    "settings.theme.dark": ("ليلي", "Dark"),
+    "settings.theme.light": ("نهاري", "Light"),
+    "settings.theme.light_aria": ("الوضع النهاري", "Light theme"),
+    "settings.theme.dark_aria": ("الوضع الليلي", "Dark theme"),
+    "settings.font": ("حجم الخط", "Text size"),
+    "settings.font.small": ("صغير", "Small"),
+    "settings.font.medium": ("وسط", "Medium"),
+    "settings.font.large": ("كبير", "Large"),
+    "settings.language": ("اللغة", "Language"),
+    "settings.unsaved": ("عندك تغييرات ما انحفظت", "You have unsaved changes"),
+    "settings.account": ("الحساب", "Account"),
+    "settings.name": ("الاسم", "Name"),
+    "settings.age": ("العمر", "Age"),
+    "settings.gender": ("الجنس", "Gender"),
+    "settings.login_name": ("اسم الدخول", "Login name"),
+    "gender.male": ("ذكر", "Male"),
+    "gender.female": ("أنثى", "Female"),
+    # ---- account pages ----
+    "auth.features.log": ("سجّل بضغطتين.", "Log in two taps."),
+    "auth.features.log_text": (
+        "مذاكرة، جيم، نوم… أي شي يهمك.",
+        "Study, gym, sleep… anything you care about.",
+    ),
+    "auth.features.streak": ("سلسلة أيامك تحفّزك.", "Your streak keeps you going."),
+    "auth.features.streak_text": (
+        "كل يوم تسجّل فيه يطوّل مسارك.",
+        "Every day you log makes your path longer.",
+    ),
+    "auth.features.progress": ("شوف تقدمك.", "See your progress."),
+    "auth.features.progress_text": (
+        "أسبوع بأسبوع، بأرقام واضحة.",
+        "Week by week, in clear numbers.",
+    ),
+    "auth.language": ("English", "العربية"),  # the switch shows the OTHER language
+    "login.page_title": ("تسجيل الدخول", "Log in"),
+    "login.headline": ("أهلًا فيك من جديد", "Welcome back"),
+    "login.lead": (
+        "كل يوم خطوة صغيرة. كمّل من حيث وقفت، ومسارك يكبر معك.",
+        "One small step a day. Pick up where you left off, and watch your path grow.",
+    ),
+    "login.title": ("تسجيل الدخول", "Log in"),
+    "login.username": ("اسم الدخول", "Login name"),
+    "login.password": ("كلمة المرور", "Password"),
+    "login.submit": ("دخول", "Log in"),
+    "login.busy": ("جاري الدخول…", "Logging in…"),
+    "login.new_here": ("أول مرة هنا؟", "New here?"),
+    "login.start": ("ابدأ مسارك", "Start your path"),
+    "login.failed": ("اسم المستخدم أو كلمة المرور غلط.", "Wrong username or password."),
+    "login.locked": (
+        f"محاولات غلط كثيرة. جرّب بعد {config.LOCKOUT_MINUTES} دقيقة.",
+        f"Too many failed attempts. Try again in {config.LOCKOUT_MINUTES} minutes.",
+    ),
+    "rate_limited": (
+        "طلبات كثيرة من جهازك. انتظر شوي وجرّب مرة ثانية.",
+        "Too many requests from your device. Wait a little and try again.",
+    ),
+    "signup.page_title": ("حساب جديد", "New account"),
+    "signup.headline": ("مرحبًا فيك في مسار", "Welcome to Masar"),
+    "signup.lead": (
+        "ابدأ اليوم: اختر اللي يهمك، سجّل بضغطتين، وخلّ أيامك المتتالية تحفّزك.",
+        "Start today: pick what matters to you, log in two taps, and let your streak motivate you.",
+    ),
+    "signup.title": ("حساب جديد", "New account"),
+    "signup.display_name": ("وش نناديك؟", "What should we call you?"),
+    "signup.display_name_example": ("مثلًا: مجيد", "e.g. Sam"),
+    "signup.age": ("العمر", "Age"),
+    "signup.gender": ("الجنس", "Gender"),
+    "signup.username_hint": (
+        "للدخول بس، ما يشوفه غيرك. من 3 إلى 20: حروف إنجليزية وأرقام و _",
+        "For logging in only, nobody else sees it. 3 to 20: English letters, digits and _",
+    ),
+    "signup.password_hint": (
+        "من 8 إلى 64، فيها حرف ورقم على الأقل",
+        "8 to 64, with at least one letter and one digit",
+    ),
+    "signup.password_again": ("أعد كتابة كلمة المرور", "Type the password again"),
+    "signup.submit": ("ابدأ مسارك", "Start your path"),
+    "signup.busy": ("جاري إنشاء الحساب…", "Creating your account…"),
+    "signup.have_account": ("عندك حساب؟", "Have an account?"),
+    "signup.login": ("سجّل دخول", "Log in"),
+    "signup.passwords_differ": ("كلمتا المرور مو متطابقتين.", "The two passwords don't match."),
+    "codes.page_title": ("رموز الاسترداد", "Recovery codes"),
+    "codes.headline": ("حسابك جاهز!", "Your account is ready!"),
+    "codes.lead": ("خطوة أخيرة صغيرة قبل ما تبدأ مسارك.", "One small last step before you start."),
+    "codes.title": ("احفظ رموز الاسترداد", "Save your recovery codes"),
+    "codes.text": (
+        "إذا نسيت كلمة المرور، كل رمز من هذي يرجّع لك حسابك مرة وحدة.",
+        "If you forget your password, each of these codes gets your account back once.",
+    ),
+    "codes.warning": (
+        "تنعرض لك الحين بس، ولا نقدر نعرضها مرة ثانية. اكتبها أو صوّرها واحفظها بمكان آمن.",
+        "They are shown only now, and can never be shown again. "
+        "Write them down and keep them somewhere safe.",
+    ),
+    "codes.done": ("حفظتها، كمّل", "I saved them, continue"),
+    "already.title": ("أنت داخل باسم {name}", "You are logged in as {name}"),
+    "already.text": (
+        "هذا الجهاز فاتح حساب {name}. إذا هذا مو حسابك، اطلع منه أول.",
+        "This device has {name}'s account open. If it isn't yours, log out first.",
+    ),
+    "already.continue": ("كمّل كـ {name}", "Continue as {name}"),
+    "already.not_you": ("مو أنت؟ سجّل خروج", "Not you? Log out"),
+    "csrf.page_title": ("الصفحة قديمة", "Old page"),
+    "csrf.title": ("هذي الصفحة قديمة", "This page is out of date"),
+    "csrf.text": (
+        "انرسل النموذج من صفحة قديمة (مثلًا بعد التحديث أو الرجوع للخلف)، فما سوّينا أي تغيير.",
+        "The form was sent from an old page (after a refresh or going back), "
+        "so nothing was changed.",
+    ),
+    "csrf.back": ("رجوع لمسار", "Back to Masar"),
+    # ---- categories page ----
+    "categories.title": ("مساراتي", "My paths"),
+    "categories.lead": (
+        "اختر اللي تبي تتابعه، أو سوّ مسارك الخاص بحقولك.",
+        "Pick what you want to track, or build your own.",
+    ),
+    "categories.mine": ("مساراتك", "Your paths"),
+    "categories.archive_aria": ("أرشفة {name}", "Archive {name}"),
+    "categories.archive_confirm": (
+        "تنقل «{name}» للأرشيف؟ تسجيلاتك فيه تبقى محفوظة، وتقدر ترجّعه متى ما بغيت.",
+        "Move “{name}” to the archive? Its entries are kept, and you can bring it back any time.",
+    ),
+    "categories.empty": ("ما عندك مسارات للحين.", "No paths yet."),
+    "categories.empty_text": (
+        "اختر من الاقتراحات تحت، أو اكتب أي شي تبي تتابعه.",
+        "Pick a suggestion below, or type anything you want to track.",
+    ),
+    "categories.add": ("أضف مسار", "Add a path"),
+    "categories.search_label": ("ابحث عن مسار", "Search for a path"),
+    "categories.search_placeholder": (
+        "وش تبي تتابع؟ مثلًا: قراءة، نوم، مشي…",
+        "What do you want to track? e.g. reading, sleep, walking…",
+    ),
+    "categories.found": ("لقينا لك:", "Found for you:"),
+    "categories.not_found": (
+        "ما عندنا قالب جاهز لـ«{query}». سوّه مسار خاص بحقولك، يمديك.",
+        "No ready template for “{query}”. Build it as your own path.",
+    ),
+    "categories.suggested": ("مقترح لك", "Suggested for you"),
+    "categories.taken": ("عندك", "Added"),
+    "categories.custom_named": (
+        "سوّ «{query}» مسار خاص بحقولك",
+        "Build “{query}” as your own path",
+    ),
+    "categories.custom": ("سوّ مسار خاص بحقولك", "Build your own path"),
+    "categories.archive": ("الأرشيف", "Archive"),
+    "categories.restore": ("رجّعه", "Restore"),
+    "categories.added": ("انضاف {name}", "{name} added"),
+    "categories.archived": ("{name} انتقل للأرشيف", "{name} moved to the archive"),
+    "categories.restored": ("رجع {name}", "{name} restored"),
+    "builder.title": ("مسار خاص", "Your own path"),
+    "builder.name": ("اسم المسار", "Path name"),
+    "builder.name_example": ("مثلًا: تعلّم لغة", "e.g. Learning a language"),
+    "builder.fields": ("الحقول: وش تبي تسجّل كل مرة؟", "Fields: what do you log each time?"),
+    "builder.field_name": ("اسم الحقل", "Field name"),
+    "builder.field_example": ("اسم الحقل، مثلًا: عدد الكلمات", "Field name, e.g. new words"),
+    "builder.field_type": ("نوع الحقل", "Field type"),
+    "builder.unit": ("الوحدة", "Unit"),
+    "builder.unit_example": ("الوحدة، مثلًا: صفحة", "Unit, e.g. pages"),
+    "builder.remove_field": ("شيل الحقل", "Remove field"),
+    "builder.add_field": ("حقل", "Field"),
+    "builder.hint": (
+        "أول حقل رقمي يطلع لك في التسجيل السريع بأزرار جاهزة.",
+        "The first number field shows up in the quick log with ready-made buttons.",
+    ),
+    "builder.submit": ("أضف المسار", "Add path"),
+}
+
+# ---- names of saved things (keys never change; only their display does) ----
+
+CATEGORY_NAMES: dict[str, tuple[str, str]] = {
+    "Study": ("مذاكرة", "Study"),
+    "Gym": ("جيم", "Gym"),
+    "Sleep": ("نوم", "Sleep"),
+    "Courses": ("دورات", "Courses"),
+    "Gaming": ("لعب", "Gaming"),
+    "Outings": ("طلعات", "Outings"),
+    "Reading": ("قراءة", "Reading"),
+    "Water": ("شرب الماء", "Water"),
+    "Walking": ("مشي", "Walking"),
+    "Period": ("الدورة الشهرية", "Period"),
+}
+
+TEMPLATE_BLURBS: dict[str, tuple[str, str]] = {
+    "Study": ("وقت المذاكرة، المادة، وتركيزك.", "Study time, subject and focus."),
+    "Gym": ("تمرينك ومدته وشدته.", "Your workout, its length and intensity."),
+    "Sleep": ("ساعات نومك وجودته.", "Hours slept and how well."),
+    "Courses": ("الدروس اللي خلصتها ووقتها.", "Lessons finished and time spent."),
+    "Gaming": ("وقت اللعب، عشان يبقى بحدود.", "Play time, to keep it in check."),
+    "Outings": ("طلعاتك ومدتها واستمتاعك.", "Your outings, how long and how fun."),
+    "Reading": ("الكتاب والصفحات ومتعتك.", "The book, the pages, the enjoyment."),
+    "Water": ("كم كوب شربت اليوم.", "How many cups you drank today."),
+    "Walking": ("خطواتك ووقت المشي.", "Your steps and walking time."),
+    "Period": ("الغزارة والألم والمزاج كل يوم.", "Flow, pain and mood, day by day."),
 }
 
 CATEGORY_ICONS = {
     "Study": "book-open",
-    "Gym": "flame",
+    "Gym": "dumbbell",
     "Sleep": "moon",
+    "Courses": "graduation-cap",
+    "Gaming": "gamepad-2",
+    "Outings": "map-pin",
+    "Reading": "book-marked",
+    "Water": "droplet",
+    "Walking": "footprints",
+    "Period": "calendar-heart",
 }
-DEFAULT_CATEGORY_ICON = "layout-grid"
+DEFAULT_CATEGORY_ICON = "sparkles"  # a category the user built themselves
 
-FIELD_LABELS = {
-    "duration": "المدة",
-    "subject": "المادة",
-    "focus": "التركيز",
-    "goal_met": "حققت الهدف؟",
-    "workout": "التمرين",
-    "intensity": "الشدة",
-    "hours": "الساعات",
-    "quality": "جودة النوم",
-    "course": "الدورة",
-    "lessons": "الدروس",
-    "game": "اللعبة",
-    "place": "المكان",
-    "enjoyment": "الاستمتاع",
+FIELD_LABELS: dict[str, tuple[str, str]] = {
+    "duration": ("المدة", "Duration"),
+    "subject": ("المادة", "Subject"),
+    "focus": ("التركيز", "Focus"),
+    "goal_met": ("حققت الهدف؟", "Goal met?"),
+    "workout": ("التمرين", "Workout"),
+    "intensity": ("الشدة", "Intensity"),
+    "hours": ("الساعات", "Hours"),
+    "quality": ("جودة النوم", "Sleep quality"),
+    "course": ("الدورة", "Course"),
+    "lessons": ("الدروس", "Lessons"),
+    "game": ("اللعبة", "Game"),
+    "place": ("المكان", "Place"),
+    "enjoyment": ("الاستمتاع", "Enjoyment"),
+    "book": ("الكتاب", "Book"),
+    "pages": ("الصفحات", "Pages"),
+    "cups": ("الأكواب", "Cups"),
+    "steps": ("الخطوات", "Steps"),
+    "flow": ("الغزارة", "Flow"),
+    "pain": ("الألم", "Pain"),
+    "mood": ("المزاج", "Mood"),
+    "note": ("ملاحظة", "Note"),
 }
 
-UNIT_LABELS = {
-    "minutes": "دقيقة",
-    "hours": "ساعة",
-    "lessons": "درس",
+# Each field type: its name on screen, and the small icon next to it.
+FIELD_TYPES: dict[str, tuple[tuple[str, str], str]] = {
+    "number": (("رقم", "Number"), "hash"),
+    "scale": (("تقييم من 1 إلى 5", "Score from 1 to 5"), "star"),
+    "yes/no": (("نعم / لا", "Yes / no"), "toggle-left"),
+    "text": (("نص", "Text"), "type"),
 }
 
-YES = "نعم"
-NO = "لا"
-OTHER_NUMBER = "رقم آخر"
-MORE_DETAILS = "تفاصيل أكثر"
-SAVE = "حفظ"
-SAVED = "انحفظ"
-CLOSE = "إغلاق"
-NOTHING_TODAY = "ما سجّلت اليوم"
-TODAY_PREFIX = "اليوم:"
-LOGGED_TIMES = "سجّلت {count} مرة"
-NEED_A_VALUE = "اختر قيمة أو عبّ حقل واحد على الأقل."
-BAD_VALUE = "قيمة غير صحيحة في: {field}"
+UNIT_LABELS: dict[str, tuple[str, str]] = {
+    "minutes": ("دقيقة", "min"),
+    "hours": ("ساعة", "h"),
+    "lessons": ("درس", "lessons"),
+    "pages": ("صفحة", "pages"),
+    "cups": ("كوب", "cups"),
+    "steps": ("خطوة", "steps"),
+}
 
 
-def category_name(key: str) -> str:
-    """Arabic name of a template category, or the user's own name unchanged."""
-    return CATEGORY_NAMES.get(key, key)
+def clean_language(choice: str | None) -> str:
+    """Return a supported language. Anything else (or a tampered cookie) means Arabic."""
+    return choice if choice in LANGUAGES else DEFAULT_LANGUAGE
 
 
-def field_label(name: str) -> str:
-    """Arabic label of a template field, or the field key with "_" shown as spaces."""
-    return FIELD_LABELS.get(name, name.replace("_", " "))
+def t(key: str, lang: str, **params: object) -> str:
+    """The text for `key` in `lang`, with {placeholders} filled from `params`.
+
+    A missing key raises KeyError on purpose: a typo should fail loudly in tests,
+    never show a blank button to a user.
+    """
+    text = _pick(TEXTS[key], lang)
+    return text.format(**params) if params else text
 
 
-def unit_label(unit: str | None) -> str:
-    """Arabic unit, or the unit as typed, or "" when there is none."""
+def category_name(key: str, lang: str) -> str:
+    """A template's name in `lang`, or the user's own category name unchanged."""
+    names = CATEGORY_NAMES.get(key)
+    return _pick(names, lang) if names else key
+
+
+def template_blurb(key: str, lang: str) -> str:
+    """The one-line description of a template, or "" for anything else."""
+    blurb = TEMPLATE_BLURBS.get(key)
+    return _pick(blurb, lang) if blurb else ""
+
+
+def field_title(field: Field, lang: str) -> str:
+    """What a field is called on screen: the user's own label, else the translated key."""
+    return field.label or field_label(field.name, lang)
+
+
+def field_label(name: str, lang: str) -> str:
+    """A template field's label in `lang`, or the key with "_" shown as spaces."""
+    labels = FIELD_LABELS.get(name)
+    return _pick(labels, lang) if labels else name.replace("_", " ")
+
+
+def field_type_label(field_type: str, lang: str) -> str:
+    """How a field type is called on screen ("رقم" / "Number")."""
+    names, _icon = FIELD_TYPES[field_type]
+    return _pick(names, lang)
+
+
+def field_type_icon(field_type: str) -> str:
+    """The icon of a field type, the same in every language."""
+    return FIELD_TYPES[field_type][1]
+
+
+def unit_label(unit: str | None, lang: str) -> str:
+    """A unit in `lang`, or the unit as the user typed it, or "" when there is none."""
     if unit is None:
         return ""
-    return UNIT_LABELS.get(unit, unit)
+    labels = UNIT_LABELS.get(unit)
+    return _pick(labels, lang) if labels else unit
 
 
-# ---------------- Accounts (login, sign-up) ----------------
+# ---------------- messages from auth/ and core/ ----------------
+# Those modules speak English (shared with the English CLI). In English they are shown
+# as they are; in Arabic they are translated here. An unknown message is shown as it
+# is rather than hidden.
 
-LOGIN_FAILED = "اسم المستخدم أو كلمة المرور غلط."
-ACCOUNT_LOCKED = f"محاولات غلط كثيرة. جرّب بعد {config.LOCKOUT_MINUTES} دقيقة."
-RATE_LIMITED = "طلبات كثيرة من جهازك. انتظر شوي وجرّب مرة ثانية."
-PASSWORDS_DIFFER = "كلمتا المرور مو متطابقتين."
-
-# The auth/ module speaks English (shared with the CLI). Its messages are translated
-# here by looking them up; an unknown message is shown as it is rather than hidden.
-_ACCOUNT_MESSAGES = {
+_ACCOUNT_MESSAGES_AR = {
     rules.USERNAME_LENGTH_ERROR: (
-        f"اسم المستخدم لازم يكون من {config.USERNAME_MIN_LENGTH}"
-        f" إلى {config.USERNAME_MAX_LENGTH} حرف."
+        f"اسم المستخدم لازم يكون من {config.USERNAME_MIN_LENGTH} "
+        f"إلى {config.USERNAME_MAX_LENGTH} حرف."
     ),
     rules.USERNAME_CHARS_ERROR: "اسم المستخدم: حروف إنجليزية وأرقام و _ بس.",
     rules.PASSWORD_LENGTH_ERROR: (
-        f"كلمة المرور لازم تكون من {config.PASSWORD_MIN_LENGTH}"
-        f" إلى {config.PASSWORD_MAX_LENGTH} حرف."
+        f"كلمة المرور لازم تكون من {config.PASSWORD_MIN_LENGTH} "
+        f"إلى {config.PASSWORD_MAX_LENGTH} حرف."
     ),
     rules.PASSWORD_BYTES_ERROR: "كلمة المرور طويلة. قلّل الحروف العربية أو الإيموجي.",
     rules.PASSWORD_LETTER_ERROR: "كلمة المرور لازم فيها حرف واحد على الأقل.",
     rules.PASSWORD_DIGIT_ERROR: "كلمة المرور لازم فيها رقم واحد على الأقل.",
     accounts.USERNAME_TAKEN_MESSAGE: "اسم المستخدم هذا مأخوذ. جرّب اسم ثاني.",
-    accounts.LOGIN_FAILED_MESSAGE: LOGIN_FAILED,
-    accounts.ACCOUNT_LOCKED_MESSAGE: ACCOUNT_LOCKED,
+    accounts.LOGIN_FAILED_MESSAGE: TEXTS["login.failed"][0],
+    accounts.ACCOUNT_LOCKED_MESSAGE: TEXTS["login.locked"][0],
     profile.DISPLAY_NAME_ERROR: f"الاسم لازم يكون من 1 إلى {config.DISPLAY_NAME_MAX_LENGTH} حرف.",
     profile.DISPLAY_NAME_CHARS_ERROR: "الاسم فيه رموز مخفية ما نقبلها.",
     profile.AGE_ERROR: f"العمر رقم صحيح من {config.AGE_MIN} إلى {config.AGE_MAX}.",
     profile.GENDER_ERROR: "اختر الجنس.",
 }
 
+# core/categories.py messages, some with a {name} inside ("You already have a category
+# named Gym."). Each English pattern is turned into a regex, so the name is found and
+# put into the Arabic sentence.
+_CATEGORY_MESSAGES_AR = (
+    (categories.CATEGORY_NAME_ERROR, f"اسم المسار من 1 إلى {config.CATEGORY_NAME_MAX_LENGTH} حرف."),
+    (categories.CATEGORY_NAME_CHARS_ERROR, "اسم المسار فيه رموز مخفية ما نقبلها."),
+    (categories.CATEGORY_EXISTS_ERROR, "عندك مسار اسمه {name}."),
+    (categories.CATEGORY_IN_ARCHIVE_ERROR, "{name} في الأرشيف. رجّعه بدل ما تضيفه من جديد."),
+    (categories.CATEGORY_NOT_FOUND_ERROR, "ما عندك مسار اسمه {name}."),
+    (categories.ALREADY_ARCHIVED_ERROR, "{name} في الأرشيف أصلًا."),
+    (categories.NOT_ARCHIVED_ERROR, "{name} مو في الأرشيف."),
+    (categories.FIELD_COUNT_ERROR, f"المسار يحتاج من 1 إلى {config.MAX_FIELDS_PER_CATEGORY} حقول."),
+    (
+        categories.FIELD_LABEL_ERROR,
+        f"كل حقل يحتاج اسم من 1 إلى {config.FIELD_NAME_MAX_LENGTH} حرف.",
+    ),
+    (categories.FIELD_LABEL_DUPLICATE_ERROR, "فيه حقلين بنفس الاسم: {name}."),
+    (categories.FIELD_TYPE_ERROR, "اختر نوع كل حقل."),
+    (
+        categories.FIELD_UNIT_ERROR,
+        f"الوحدة للأرقام بس، وبحد أقصى {config.FIELD_NAME_MAX_LENGTH} حرف.",
+    ),
+)
 
-def account_message(message: str) -> str:
-    """Arabic version of a message from auth/, or the message itself if it isn't known."""
-    return _ACCOUNT_MESSAGES.get(message, message)
+
+def account_message(message: str, lang: str) -> str:
+    """A message from auth/ or core/profile.py, in `lang`."""
+    if lang == "en":
+        return message
+    return _ACCOUNT_MESSAGES_AR.get(message, message)
+
+
+def category_message(message: str, lang: str) -> str:
+    """A message from core/categories.py, in `lang` (template names translated too).
+
+    core/ says "category" (it is shared with the CLI); the English web interface calls
+    them "paths", so English gets the same sentence with that one word changed.
+    """
+    for english, arabic in _CATEGORY_MESSAGES_AR:
+        # "{name}" in the English pattern becomes "(?P<name>.+)": "any text, call it name".
+        pattern = re.escape(english).replace(re.escape("{name}"), "(?P<name>.+)")
+        match = re.fullmatch(pattern, message)
+        if match:
+            name = match.groupdict().get("name")
+            wanted = _as_paths(english) if lang == "en" else arabic
+            return wanted.format(name=category_name(name, lang)) if name else wanted
+    return _as_paths(message) if lang == "en" else message
+
+
+def _as_paths(text: str) -> str:
+    """The same English sentence, saying "path" where core/ says "category"."""
+    return text.replace("category", "path").replace("Category", "Path")
+
+
+def _pick(pair: tuple[str, str], lang: str) -> str:
+    """The Arabic or English half of a (Arabic, English) pair."""
+    arabic, english = pair
+    return english if lang == "en" else arabic

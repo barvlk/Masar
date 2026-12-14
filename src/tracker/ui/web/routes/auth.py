@@ -11,17 +11,18 @@ from datetime import date
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
+from tracker import config
 from tracker.auth import accounts, rules
 from tracker.core import profile
 from tracker.ui.web import auth, labels
-from tracker.ui.web.templating import templates
+from tracker.ui.web.templating import lang_for, templates
 
 router = APIRouter()
 
 HOME_PATH = "/design"  # "اليوم" until step D6 builds the real page
 # The sign-up fields that are sent back into the form after a mistake. Never the passwords.
 SIGNUP_FIELDS = ("display_name", "age", "gender", "username")
-GENDER_CHOICES = (("male", "ذكر"), ("female", "أنثى"))
+GENDER_CHOICES = config.GENDERS  # shown as t("gender.male") / t("gender.female")
 
 
 @router.get("/")
@@ -51,20 +52,21 @@ async def login_submit(request: Request) -> Response:
     failures and locks the name after 5.
     """
     form = await request.form()
+    lang = lang_for(request)
     username = str(form.get("username", ""))
     if not request.app.state.login_limiter.allow(_client_ip(request)):
         return _render(
-            request, "auth/login.html", 429, error=labels.RATE_LIMITED, username=username
+            request, "auth/login.html", 429, error=labels.t("rate_limited", lang), username=username
         )
     try:
         name = accounts.login(username, str(form.get("password", "")))
     except accounts.AccountLockedError:
         return _render(
-            request, "auth/login.html", 400, error=labels.ACCOUNT_LOCKED, username=username
+            request, "auth/login.html", 400, error=labels.t("login.locked", lang), username=username
         )
     except accounts.LoginError:
         return _render(
-            request, "auth/login.html", 400, error=labels.LOGIN_FAILED, username=username
+            request, "auth/login.html", 400, error=labels.t("login.failed", lang), username=username
         )
     auth.log_in(request, name)
     # 303 "See Other": the browser follows it with a GET, so refresh won't re-post the form.
@@ -86,13 +88,15 @@ async def signup_submit(request: Request) -> Response:
     keep a copy either (the back button won't bring them back).
     """
     form = await request.form()
+    lang = lang_for(request)
     typed = {name: str(form.get(name, "")) for name in SIGNUP_FIELDS}  # sent back on errors
     if not request.app.state.signup_limiter.allow(_client_ip(request)):
-        return _render(request, "auth/signup.html", 429, errors=[labels.RATE_LIMITED], **typed)
+        errors = [labels.t("rate_limited", lang)]
+        return _render(request, "auth/signup.html", 429, errors=errors, **typed)
 
     # Check EVERYTHING before creating anything, and show every problem at once.
     errors = _signup_errors(
-        typed, str(form.get("password", "")), str(form.get("password_confirm", ""))
+        typed, str(form.get("password", "")), str(form.get("password_confirm", "")), lang
     )
     if errors:
         return _render(request, "auth/signup.html", 400, errors=errors, **typed)
@@ -102,7 +106,7 @@ async def signup_submit(request: Request) -> Response:
     try:
         new_account = accounts.create_account(typed["username"], str(form.get("password", "")))
     except accounts.AccountError as error:  # the only one left here: the name is taken
-        messages = [labels.account_message(message) for message in error.messages]
+        messages = [labels.account_message(message, lang) for message in error.messages]
         return _render(request, "auth/signup.html", 400, errors=messages, **typed)
     profile.save_profile(new_account.username, new_profile)
 
@@ -121,17 +125,17 @@ def logout(request: Request) -> RedirectResponse:
     return RedirectResponse(auth.LOGIN_PATH, status_code=303)
 
 
-def _signup_errors(typed: dict[str, str], password: str, confirm: str) -> list[str]:
-    """Every problem with the sign-up form, in Arabic, without creating anything."""
+def _signup_errors(typed: dict[str, str], password: str, confirm: str, lang: str) -> list[str]:
+    """Every problem with the sign-up form, in the visitor's language, creating nothing."""
     errors = rules.validate_username(rules.normalize_username(typed["username"]))
     errors += rules.validate_password(password)
     try:
         profile.build_profile(typed["display_name"], typed["age"], typed["gender"], date.today())
     except profile.ProfileError as error:
         errors += error.messages
-    messages = [labels.account_message(message) for message in errors]
+    messages = [labels.account_message(message, lang) for message in errors]
     if password != confirm:
-        messages.append(labels.PASSWORDS_DIFFER)
+        messages.append(labels.t("signup.passwords_differ", lang))
     return messages
 
 

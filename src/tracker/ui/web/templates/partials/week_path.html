@@ -1,14 +1,14 @@
-{# Masar's signature element: "خط الأسبوع". One dot per day, joined by a line that
+{# Masar's signature element: the week path. One dot per day, joined by a line that
    lights up only between two logged days, so a broken streak is seen at a glance.
    Shapes are SVG; colors come from CSS classes; day names are HTML so they stay
    readable on a phone (SVG text would shrink with the drawing). #}
 <section class="card week-path" aria-labelledby="week-path-title">
   <div class="card__header">
-    <h2 class="card__title" id="week-path-title">مسارك هذا الأسبوع</h2>
-    <span class="muted">{{ week_logged_days | num }} من {{ 7 | num }} أيام</span>
+    <h2 class="card__title" id="week-path-title">{{ t("week.title") }}</h2>
+    <span class="muted">{{ t("week.count", done=week_logged_days | num, total=7 | num) }}</span>
   </div>
   <svg class="week-path__drawing" viewBox="0 0 {{ chart_width }} 40" role="img"
-       aria-label="سجّلت {{ week_logged_days | num }} أيام من {{ 7 | num }} هذا الأسبوع">
+       aria-label="{{ t("week.aria", done=week_logged_days | num, total=7 | num) }}">
     {% for segment in week_segments %}
     <line class="sig-line{% if segment.done %} sig-line--done{% endif %}"
           x1="{{ segment.x1 }}" y1="20" x2="{{ segment.x2 }}" y2="20" />

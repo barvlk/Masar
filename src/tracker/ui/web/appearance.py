@@ -1,4 +1,4 @@
-"""Appearance settings: theme, font size and digits, and their allowed values.
+"""Appearance settings: theme, text size and language, and their allowed values.
 
 Until step D7 stores them in the user's settings, they live in one browser cookie.
 A cookie is input from the browser, so it is never trusted: every value is checked
@@ -8,11 +8,11 @@ HTML attribute); a checked number can never carry HTML or CSS of its own.
 """
 
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from starlette.responses import Response
 
-from tracker.ui.web import formatting
+from tracker.ui.web import labels
 
 COOKIE_NAME = "masar-appearance"
 COOKIE_MAX_AGE = 60 * 60 * 24 * 365  # one year, in seconds
@@ -27,7 +27,7 @@ class Appearance:
 
     theme: str = "system"
     font_scale: float = 1.0
-    digits: str = formatting.DEFAULT_DIGITS
+    language: str = labels.DEFAULT_LANGUAGE
 
 
 DEFAULT = Appearance()
@@ -42,17 +42,18 @@ def from_mapping(values: Mapping[str, str]) -> Appearance:
     return Appearance(
         theme=_choice(values.get("theme"), THEMES, DEFAULT.theme),
         font_scale=_float_choice(values.get("font_scale"), FONT_SCALES, DEFAULT.font_scale),
-        digits=formatting.clean_digits(values.get("digits")),
+        language=labels.clean_language(values.get("language")),
     )
 
 
 def with_theme(current: Appearance, theme: str) -> Appearance:
     """Return `current` with only the theme changed (checked). Used by the sun/moon buttons."""
-    return Appearance(
-        theme=_choice(theme, THEMES, DEFAULT.theme),
-        font_scale=current.font_scale,
-        digits=current.digits,
-    )
+    return replace(current, theme=_choice(theme, THEMES, DEFAULT.theme))
+
+
+def with_language(current: Appearance, language: str) -> Appearance:
+    """Return `current` with only the language changed (checked). Used on the login pages."""
+    return replace(current, language=labels.clean_language(language))
 
 
 def set_cookie(response: Response, chosen: Appearance) -> None:
@@ -80,7 +81,7 @@ def to_cookie(appearance: Appearance) -> str:
     pairs = {
         "theme": appearance.theme,
         "font_scale": appearance.font_scale,
-        "digits": appearance.digits,
+        "language": appearance.language,
     }
     return "|".join(f"{key}:{value}" for key, value in pairs.items())
 

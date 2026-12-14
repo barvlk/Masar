@@ -1,0 +1,246 @@
+"""The categories page (/categories): your categories, the template gallery with live
+search, your own custom categories, and the archive.
+
+All the rules live in core/: categories.py (add, archive, restore, checks),
+suggestions.py (search and suggestions) and profile.py. This file only turns
+requests into calls and answers into HTML.
+
+Every change (add, archive, restore) answers with the WHOLE page body (#categories-body)
+and a toast. Re-drawing the body keeps every part in step (a template added from the
+gallery leaves the gallery and joins "your categories") without the page reloading.
+"""
+
+from collections.abc import Callable
+from datetime import date
+
+from fastapi import APIRouter, Depends, Request
+from fastapi.responses import HTMLResponse
+
+from tracker import config
+from tracker.core import categories, profile, suggestions
+from tracker.core import templates as category_templates
+from tracker.core.categories import CategoryError
+from tracker.core.templates import Category, Field
+from tracker.ui.web import auth, labels
+from tracker.ui.web.templating import lang_for, templates
+
+router = APIRouter(prefix="/categories")
+
+CurrentUser = Depends(auth.current_user)
+
+
+@router.get("", response_class=HTMLResponse)
+def categories_page(request: Request, username: str = CurrentUser) -> HTMLResponse:
+    """The full page."""
+    return templates.TemplateResponse(
+        request,
+        "categories.html",
+        {**_body_context(username, lang_for(request)), "active_nav": "categories"},
+    )
+
+
+@router.get("/search", response_class=HTMLResponse)
+def search(request: Request, q: str = "", username: str = CurrentUser) -> HTMLResponse:
+    """Live search (HTMX, on every key): matching templates, or the suggestions when empty."""
+    return templates.TemplateResponse(
+        request,
+        "partials/template_results.html",
+        _results_context(username, q[:60], lang_for(request)),
+    )
+
+
+@router.post("/templates", response_class=HTMLResponse)
+async def add_template(request: Request, username: str = CurrentUser) -> HTMLResponse:
+    """Add a template to the user's categories."""
+    form = await request.form()
+    try:
+        added = categories.add_template(username, str(form.get("name", "")))
+    except CategoryError as error:
+        return _body(request, username, error=_error(error, request), add_open=True)
+    lang = lang_for(request)
+    toast = labels.t("categories.added", lang, name=_title(added, lang))
+    # The gallery stays open, so the next one is one tap away too.
+    return _body(request, username, toast=toast, add_open=True)
+
+
+@router.get("/custom", response_class=HTMLResponse)
+def custom_form(request: Request, name: str = "", username: str = CurrentUser) -> HTMLResponse:
+    """The "build your own category" window, with the searched name already filled in."""
+    context = {"name": name[: config.CATEGORY_NAME_MAX_LENGTH], "rows": [("", "number", "")]}
+    return _builder(request, context)
+
+
+@router.post("/custom", response_class=HTMLResponse)
+async def add_custom(request: Request, username: str = CurrentUser) -> HTMLResponse:
+    """Save a custom category. On a mistake, the window comes back with what was typed.
+
+    The form sends one label, type and unit per field row, in order (getlist keeps
+    them lined up). A unit is kept for number fields only, whatever the form sent.
+    """
+    form = await request.form()
+    name = str(form.get("name", ""))
+    rows = list(
+        zip(
+            [str(value) for value in form.getlist("field_label")],
+            [str(value) for value in form.getlist("field_type")],
+            [str(value) for value in form.getlist("field_unit")],
+            strict=False,  # a tampered form may send uneven lists: extra values are dropped
+        )
+    )
+    specs = [
+        (label, field_type, unit if field_type == "number" else None)
+        for label, field_type, unit in rows
+        if label.strip()  # an empty row is ignored, not an error
+    ]
+    try:
+        fields = categories.fields_from_labels(specs)
+        added = categories.add_custom_category(username, name, fields)
+    except CategoryError as error:
+        response = _builder(
+            request,
+            {
+                "name": name,
+                "rows": rows or [("", "number", "")],
+                "error": _error(error, request),
+            },
+        )
+        response.headers["HX-Retarget"] = "#category-dialog-body"
+        response.headers["HX-Reswap"] = "innerHTML"
+        return response
+    toast = labels.t("categories.added", lang_for(request), name=added.name)
+    response = _body(request, username, toast=toast)
+    response.headers["HX-Trigger"] = "close-dialog"
+    return response
+
+
+@router.post("/archive", response_class=HTMLResponse)
+async def archive(request: Request, username: str = CurrentUser) -> HTMLResponse:
+    """Move a category to the archive. Its entries are kept, and reports stay correct."""
+    return await _change(request, username, categories.archive_category, "categories.archived")
+
+
+@router.post("/restore", response_class=HTMLResponse)
+async def restore(request: Request, username: str = CurrentUser) -> HTMLResponse:
+    """Bring a category back from the archive, in its old place."""
+    return await _change(request, username, categories.restore_category, "categories.restored")
+
+
+# ---------------- helpers ----------------
+
+
+async def _change(
+    request: Request, username: str, action: Callable[[str, str], Category], message_key: str
+) -> HTMLResponse:
+    """Run archive or restore on the posted name and answer with the new body + a toast."""
+    form = await request.form()
+    try:
+        changed = action(username, str(form.get("name", "")))
+    except CategoryError as error:
+        return _body(request, username, error=_error(error, request))
+    lang = lang_for(request)
+    return _body(request, username, toast=labels.t(message_key, lang, name=_title(changed, lang)))
+
+
+def _body(
+    request: Request,
+    username: str,
+    toast: str | None = None,
+    error: str | None = None,
+    add_open: bool = False,
+) -> HTMLResponse:
+    """The page body, re-drawn, with an optional toast (good news) or error line.
+
+    add_open keeps the "add" list unfolded (after adding from it).
+    """
+    context = {
+        **_body_context(username, lang_for(request)),
+        "toast": toast,
+        "error": error,
+        "add_open": add_open,
+    }
+    return templates.TemplateResponse(request, "partials/categories_body.html", context)
+
+
+def _builder(request: Request, context: dict) -> HTMLResponse:
+    """The custom-category window."""
+    full = {
+        "error": None,
+        "field_types": [
+            (value, labels.field_type_label(value, lang_for(request)))
+            for value in labels.FIELD_TYPES
+        ],
+        "max_fields": config.MAX_FIELDS_PER_CATEGORY,
+        "max_length": config.FIELD_NAME_MAX_LENGTH,
+        "name_max_length": config.CATEGORY_NAME_MAX_LENGTH,
+        **context,
+    }
+    return templates.TemplateResponse(request, "partials/category_builder.html", full)
+
+
+def _body_context(username: str, lang: str) -> dict:
+    """Everything the page body shows: active categories, archive, gallery."""
+    active = categories.list_categories(username)
+    archived = categories.list_archived_categories(username)
+    return {
+        "active": [_card(category, lang) for category in active],
+        "archived": [_card(category, lang) for category in archived],
+        "toast": None,
+        "error": None,
+        "add_open": False,
+        **_results_context(username, "", lang),
+    }
+
+
+def _results_context(username: str, query: str, lang: str) -> dict:
+    """The gallery: search results for `query`, or the profile-based suggestions."""
+    taken = {c.name.casefold() for c in categories.list_categories(username, include_archived=True)}
+    if query.strip():
+        names = suggestions.search_templates(query)
+        mode = "search"
+    else:
+        names = suggestions.suggested_templates(profile.get_profile(username), taken, date.today())
+        mode = "suggested"
+    return {
+        "query": query.strip(),
+        "mode": mode,
+        "results": [_template_card(name, name.casefold() in taken, lang) for name in names],
+    }
+
+
+def _card(category: Category, lang: str) -> dict:
+    """One of the user's categories, ready to draw."""
+    return {
+        "name": category.name,  # the real name: sent back by the archive/restore buttons
+        "title": _title(category, lang),
+        "icon": labels.CATEGORY_ICONS.get(category.name, labels.DEFAULT_CATEGORY_ICON),
+        "fields": [_field_chip(field, lang) for field in category.fields],
+    }
+
+
+def _template_card(name: str, taken: bool, lang: str) -> dict:
+    """One template in the gallery."""
+    template = category_templates.get_template(name)
+    return {
+        **_card(template, lang),
+        "blurb": labels.template_blurb(name, lang),
+        "taken": taken,
+    }
+
+
+def _field_chip(field: Field, lang: str) -> dict:
+    """A field as a small chip: its name and the icon of its type."""
+    return {
+        "title": labels.field_title(field, lang),
+        "type": labels.field_type_label(field.type, lang),
+        "icon": labels.field_type_icon(field.type),
+    }
+
+
+def _error(error: CategoryError, request: Request) -> str:
+    """A message from core/categories.py, in the visitor's language."""
+    return labels.category_message(str(error), lang_for(request))
+
+
+def _title(category: Category, lang: str) -> str:
+    """What a category is called on screen (templates are translated, custom ones as typed)."""
+    return labels.category_name(category.name, lang)

@@ -811,6 +811,38 @@ a {
   font-size: var(--text-xl);
 }
 
+/* Under the account pages: the sun/moon switch and the language switch, side by side. */
+.auth__switches {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.language-toggle {
+  min-height: 2.75rem;
+  padding: 0 var(--space-5);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  color: var(--text-muted);
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    color var(--motion-fast) var(--ease),
+    border-color var(--motion-fast) var(--ease),
+    transform var(--motion-fast) var(--ease);
+}
+
+.language-toggle:hover {
+  color: var(--text);
+  border-color: var(--text-muted);
+}
+
+.language-toggle:active {
+  transform: scale(var(--press-scale));
+}
+
 /* Sun and moon under the page. The current theme's button is highlighted. */
 .theme-toggle {
   display: inline-flex;
@@ -916,6 +948,431 @@ ul.form-error {
   margin-top: 0;
 }
 
+/* ---------- Categories page ---------- */
+.categories {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+}
+
+/* Small number next to a title: "أقسامك 4". */
+.count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.6rem;
+  margin-inline-start: var(--space-2);
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-pill);
+  background: var(--surface-2);
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  font-weight: 500;
+  vertical-align: middle;
+}
+
+/* An icon in a soft peach circle: the visual "face" of each category. */
+.icon-badge {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: var(--radius-pill);
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+
+.icon-badge--muted {
+  background: var(--surface-2);
+  color: var(--text-muted);
+}
+
+.icon-badge--big {
+  width: 3.5rem;
+  height: 3.5rem;
+}
+
+.icon-badge--big .icon {
+  width: 1.75rem;
+  height: 1.75rem;
+}
+
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
+  gap: var(--space-4);
+}
+
+/* Tiles arrive one after another (a 40 ms step each), which makes the page feel alive. */
+.tile {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  animation: tile-in var(--motion-normal) var(--ease) both;
+  transition:
+    transform var(--motion-fast) var(--ease),
+    border-color var(--motion-fast) var(--ease);
+}
+
+.tile:nth-child(2) { animation-delay: 40ms; }
+.tile:nth-child(3) { animation-delay: 80ms; }
+.tile:nth-child(4) { animation-delay: 120ms; }
+.tile:nth-child(5) { animation-delay: 160ms; }
+.tile:nth-child(n + 6) { animation-delay: 200ms; }
+
+.tile:hover {
+  transform: translateY(-2px);
+  border-color: var(--text-muted);
+}
+
+@keyframes tile-in {
+  from {
+    opacity: 0;
+    transform: translateY(0.5rem);
+  }
+}
+
+.tile__head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.tile__title {
+  flex: 1;
+  font-size: var(--text-lg);
+}
+
+/* The archive button stays quiet until the tile is hovered or the button focused. */
+.tile__head .btn--icon {
+  opacity: 0.45;
+}
+
+.tile:hover .btn--icon,
+.tile__head .btn--icon:focus-visible {
+  opacity: 1;
+}
+
+.chips-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 0.125rem var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+.chip .icon {
+  width: 0.9rem;
+  height: 0.9rem;
+}
+
+.empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-6) var(--space-4);
+  border: 1px dashed var(--border);
+  border-radius: var(--radius-md);
+  text-align: center;
+}
+
+/* "Add" is one row until pressed (a <details>), so it doesn't fill the page.
+   The chevron turns, and the content slides in, like the archive below. */
+.add-category {
+  padding: 0;
+}
+
+.add-category__toggle {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-4) var(--space-5);
+  cursor: pointer;
+  list-style: none; /* hides the default triangle; our chevron replaces it */
+  transition: color var(--motion-fast) var(--ease);
+}
+
+.add-category__toggle::-webkit-details-marker {
+  display: none;
+}
+
+.add-category__title {
+  flex: 1;
+  font-size: var(--text-lg);
+  font-weight: 600;
+}
+
+.add-category__toggle > .icon {
+  color: var(--text-muted);
+  transition: transform var(--motion-normal) var(--ease);
+}
+
+.add-category[open] .add-category__toggle > .icon {
+  transform: rotate(180deg);
+}
+
+.add-category__toggle:hover .add-category__title {
+  color: var(--accent-text);
+}
+
+.add-category__body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding: 0 var(--space-5) var(--space-5);
+}
+
+.add-category[open] .add-category__body {
+  animation: toast-in var(--motion-normal) var(--ease);
+}
+
+.search {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 0 var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--surface-2);
+  color: var(--text-muted);
+  transition: border-color var(--motion-fast) var(--ease);
+}
+
+.search:focus-within {
+  border-color: var(--accent-text);
+}
+
+.search__input {
+  flex: 1;
+  min-height: 3rem;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+}
+
+/* Hidden on screen, still read by screen readers. */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.results__note {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-sm);
+}
+
+.template-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr));
+  gap: var(--space-3);
+}
+
+/* A whole template is one button: tap anywhere on it to add it. */
+.template-card {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+  animation: tile-in var(--motion-normal) var(--ease) both;
+  transition:
+    border-color var(--motion-fast) var(--ease),
+    transform var(--motion-fast) var(--ease),
+    background-color var(--motion-fast) var(--ease);
+}
+
+.template-card:hover:not(:disabled) {
+  border-color: var(--accent-text);
+  transform: translateY(-2px);
+}
+
+.template-card:active:not(:disabled) {
+  transform: scale(var(--press-scale));
+}
+
+.template-card:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+
+.template-card__text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  font-size: var(--text-sm);
+}
+
+.template-card__text strong {
+  font-size: var(--text-base);
+}
+
+.template-card__action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 2rem;
+  height: 2rem;
+  border-radius: var(--radius-pill);
+  background: var(--surface-2);
+  color: var(--accent-text);
+  font-size: var(--text-sm);
+}
+
+.template-card:hover:not(:disabled) .template-card__action {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+/* "Build your own": a dashed, inviting box under the gallery. */
+.custom-cta {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  width: 100%;
+  min-height: 3rem;
+  border: 1px dashed var(--accent-text);
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--accent-text);
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    background-color var(--motion-fast) var(--ease),
+    transform var(--motion-fast) var(--ease);
+}
+
+.custom-cta:hover {
+  background: var(--accent-soft);
+}
+
+.custom-cta:active {
+  transform: scale(var(--press-scale));
+}
+
+.archive {
+  padding: 0;
+}
+
+.archive__toggle {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-4) var(--space-5);
+  color: var(--text-muted);
+  cursor: pointer;
+  list-style: none; /* hides the default triangle; our chevron replaces it */
+}
+
+.archive__toggle::-webkit-details-marker {
+  display: none;
+}
+
+.archive__toggle .icon:last-child {
+  margin-inline-start: auto;
+  transition: transform var(--motion-normal) var(--ease);
+}
+
+.archive[open] .archive__toggle .icon:last-child {
+  transform: rotate(180deg);
+}
+
+.archive__list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0 var(--space-5) var(--space-4);
+  list-style: none;
+  animation: toast-in var(--motion-normal) var(--ease);
+}
+
+.archive__item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.archive__name {
+  flex: 1;
+  color: var(--text-muted);
+}
+
+/* Custom category window */
+.builder {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.builder__fields {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  border: none;
+}
+
+.field-rows {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.field-row {
+  display: grid;
+  grid-template-columns: 1fr 9rem auto;
+  gap: var(--space-2);
+  animation: toast-in var(--motion-normal) var(--ease);
+}
+
+/* The unit box only shows for number fields: ":has" = "a row whose select has
+   the number option chosen". It then takes a line of its own. */
+.field-row__unit {
+  display: none;
+  grid-column: 1 / -1;
+}
+
+.field-row:has(option[value="number"]:checked) .field-row__unit {
+  display: block;
+}
+
+.field-row .btn--icon {
+  grid-column: 3;
+  grid-row: 1;
+}
+
 /* ---------- Settings ---------- */
 .settings {
   display: flex;
@@ -971,11 +1428,13 @@ ul.form-error {
 .toasts {
   position: fixed;
   inset-block-end: var(--space-5);
-  inset-inline-start: 50%;
-  translate: 50% 0; /* centered in RTL: start is the right edge, so we move right by half */
+  /* Centered in BOTH directions: stretched edge to edge, then its items centered.
+     (Moving it by half its width only works in one direction.) */
+  inset-inline: 0;
   z-index: 10;
   display: flex;
   flex-direction: column;
+  align-items: center;
   gap: var(--space-2);
   pointer-events: none;
 }

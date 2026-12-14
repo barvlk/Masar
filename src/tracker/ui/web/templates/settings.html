@@ -1,80 +1,81 @@
 {% extends "base.html" %}
 {# Settings: how Masar looks, and the account. Look changes preview at once, but are
-   only kept after "حفظ". The save bar appears only when something differs from what is saved. #}
+   only kept after "save". The save bar appears only when something differs from what is saved. #}
 
-{% block title %}الإعدادات · مسار{% endblock %}
+{% block title %}{{ t("settings.title") }} · {{ t("app.name") }}{% endblock %}
 
 {% block content %}
   <header class="page-header">
-    <h1 class="page-header__title">الإعدادات</h1>
+    <h1 class="page-header__title">{{ t("settings.title") }}</h1>
   </header>
 
   <form class="settings" hx-post="/settings/appearance" hx-target="#toasts" hx-swap="beforeend"
         data-settings-form>
 
     <section class="card settings-group">
-      <h2 class="section-title">المظهر</h2>
+      <h2 class="section-title">{{ t("settings.look") }}</h2>
 
       <div class="field">
-        <span class="field__label" id="theme-label">الوضع</span>
+        <span class="field__label" id="theme-label">{{ t("settings.theme") }}</span>
         <div class="segmented" role="radiogroup" aria-labelledby="theme-label">
-          {% for value, label in themes %}
+          {% for value in themes %}
           <input type="radio" name="theme" id="theme-{{ value }}" value="{{ value }}"
                  {% if appearance.theme == value %}checked{% endif %}>
-          <label for="theme-{{ value }}">{{ label }}</label>
+          <label for="theme-{{ value }}">{{ t("settings.theme." ~ value) }}</label>
           {% endfor %}
         </div>
       </div>
 
       <div class="field">
-        <span class="field__label" id="font-label">حجم الخط</span>
+        <span class="field__label" id="font-label">{{ t("settings.font") }}</span>
         <div class="segmented" role="radiogroup" aria-labelledby="font-label">
-          {% for value, label in font_sizes %}
+          {% for value, size in font_sizes %}
           <input type="radio" name="font_scale" id="font-{{ loop.index }}" value="{{ value }}"
                  {% if appearance.font_scale == value %}checked{% endif %}>
-          <label for="font-{{ loop.index }}">{{ label }}</label>
+          <label for="font-{{ loop.index }}">{{ t("settings.font." ~ size) }}</label>
           {% endfor %}
         </div>
       </div>
 
       <div class="field">
-        <span class="field__label" id="digits-label">الأرقام</span>
-        <div class="segmented" role="radiogroup" aria-labelledby="digits-label">
-          <input type="radio" name="digits" id="digits-latin" value="latin"
-                 {% if appearance.digits == "latin" %}checked{% endif %}>
-          <label for="digits-latin">123</label>
-          <input type="radio" name="digits" id="digits-arabic" value="arabic"
-                 {% if appearance.digits == "arabic" %}checked{% endif %}>
-          <label for="digits-arabic">١٢٣</label>
+        <span class="field__label" id="language-label">{{ t("settings.language") }}</span>
+        {# Each language is written in itself, so anyone can find their own. #}
+        <div class="segmented" role="radiogroup" aria-labelledby="language-label">
+          <input type="radio" name="language" id="language-ar" value="ar"
+                 {% if appearance.language == "ar" %}checked{% endif %}>
+          <label for="language-ar" lang="ar">العربية</label>
+          <input type="radio" name="language" id="language-en" value="en"
+                 {% if appearance.language == "en" %}checked{% endif %}>
+          <label for="language-en" lang="en">English</label>
         </div>
       </div>
     </section>
 
     {# Hidden until something changes. type="reset" puts every field back to what is saved. #}
-    <div class="save-bar" data-save-bar role="region" aria-label="تغييرات غير محفوظة">
-      <span>عندك تغييرات ما انحفظت</span>
+    <div class="save-bar" data-save-bar role="region" aria-label="{{ t("settings.unsaved") }}">
+      <span>{{ t("settings.unsaved") }}</span>
       <div class="row">
-        <button class="btn btn--ghost" type="reset">تراجع</button>
-        <button class="btn btn--primary" type="submit">{{ icon("check") }}{{ labels.SAVE }}</button>
+        <button class="btn btn--ghost" type="reset">{{ t("undo") }}</button>
+        <button class="btn btn--primary" type="submit">{{ icon("check") }}{{ t("save") }}</button>
       </div>
     </div>
   </form>
 
   {# A separate form: forms can't be nested, and logging out has nothing to do with saving. #}
   <section class="card settings-group">
-    <h2 class="section-title">الحساب</h2>
+    <h2 class="section-title">{{ t("settings.account") }}</h2>
     <dl class="details">
       {% if profile %}
-      <div><dt>الاسم</dt><dd>{{ profile.display_name }}</dd></div>
-      <div><dt>العمر</dt><dd>{{ age | num }}</dd></div>
-      <div><dt>الجنس</dt><dd>{{ gender_label }}</dd></div>
+      <div><dt>{{ t("settings.name") }}</dt><dd>{{ profile.display_name }}</dd></div>
+      <div><dt>{{ t("settings.age") }}</dt><dd>{{ age | num }}</dd></div>
+      <div><dt>{{ t("settings.gender") }}</dt><dd>{{ t("gender." ~ profile.gender) }}</dd></div>
       {% endif %}
       {# The login name: shown only here, everywhere else we use the display name. #}
-      <div><dt>اسم الدخول</dt><dd dir="ltr">{{ username }}</dd></div>
+      <div><dt>{{ t("settings.login_name") }}</dt><dd dir="ltr">{{ username }}</dd></div>
     </dl>
     <form method="post" action="/logout">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-      <button class="btn btn--secondary" type="submit">{{ icon("log-out") }}تسجيل خروج</button>
+      <button class="btn btn--secondary" type="submit">{{ icon("log-out") }}{{ t("logout.full") }}</button>
     </form>
   </section>
 {% endblock %}

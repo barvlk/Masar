@@ -3,6 +3,22 @@
 Ideas we'll consider later, so they don't distract from the current phase.
 For each one: the idea, which phase it fits, and how complex it is.
 
+## More templates, suggested by profile and name
+- **Idea:** Add templates such as period tracking, reading, fasting and water. Order the suggestions by the profile's age and gender (e.g. period tracking is suggested to women, but anyone can find it by search). Typing a name like "دورة" or "قراءة" offers the matching template before building a custom one.
+- **Phase:** 3, with the categories page (D8), or right after it.
+- **Complexity:** Low. A keyword table + a filter on the profile. Nothing leaves the server.
+
+## AI-suggested fields for a custom category
+- **Idea:** The user types any category name, Claude suggests fields (name, type, unit), and the user edits them before saving.
+- **Phase:** 4 (with the Claude API).
+- **Complexity:** Medium.
+- **⚠️ Privacy:** Category names can be health data ("دورتي الشهرية"). Send only the name, never entries, and only after the user agrees, the first time.
+
+## A "date" field type
+- **Idea:** Today a field is number, text, yes/no or scale. Some categories need dates (the start of the next period, a deadline). Add a `date` type (validation, CSV storage, UI picker), plus things like "days since the last one" and "expected next".
+- **Phase:** 3 or later.
+- **Complexity:** Medium. It touches validation, entries and the reports.
+
 ## Server-side sessions
 - **Idea:** Keep a `sessions` table (random id, user, created, last seen). The cookie then holds only the id. Logout deletes the row, so a copied cookie dies at once. "Log out everywhere" becomes possible, and an absolute lifetime (e.g. 7 days) on top of the 30-minute idle timeout.
 - **Phase:** 3, with the database (C3/C4).

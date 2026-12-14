@@ -1,5 +1,7 @@
 """Tests for the web app skeleton: the design page, HTMX partials, static files, templating."""
 
+import os
+import re
 from datetime import date
 
 import pytest
@@ -7,7 +9,7 @@ from fastapi.testclient import TestClient
 from support.web_client import use_appearance
 
 from tracker.core.entries import Entry
-from tracker.ui.web import appearance, formatting, labels
+from tracker.ui.web import appearance, labels
 from tracker.ui.web.routes import design
 from tracker.ui.web.templating import icon, templates
 
@@ -104,20 +106,20 @@ def test_icon_refuses_names_that_could_leave_the_folder(bad: str) -> None:
 
 def test_design_page_shows_the_week_path_only(client: TestClient) -> None:
     html = client.get("/design").text
-    assert "مسارك هذا الأسبوع" in html
+    assert "أسبوعك" in html
     assert "طريق الهدف" not in html  # the ideas we didn't pick are gone
 
 
 def test_sample_week_is_drawn_right_to_left() -> None:
     """Sunday sits on the right (biggest x), Saturday on the left."""
-    days = design._sample_week_context()["week_days"]
+    days = design._sample_week_context("ar")["week_days"]
     xs = [day["x"] for day in days]
     assert xs == sorted(xs, reverse=True)
 
 
 def test_sample_week_states() -> None:
     """Logged days are done, an empty past day is missed, days after today are future."""
-    days = design._sample_week_context()["week_days"]
+    days = design._sample_week_context("ar")["week_days"]
     assert [day["state"] for day in days] == [
         *["done", "done", "missed", "done", "done"],
         *["future", "future"],
@@ -125,7 +127,7 @@ def test_sample_week_states() -> None:
 
 
 def test_line_lights_up_only_between_two_logged_days() -> None:
-    segments = design._sample_week_context()["week_segments"]
+    segments = design._sample_week_context("ar")["week_segments"]
     # Sun-Mon done, Mon-Tue no (Tue missed), Tue-Wed no, Wed-Thu done, then future.
     assert [segment["done"] for segment in segments] == [True, False, False, True, False, False]
 
@@ -188,13 +190,13 @@ def test_empty_save_comes_back_into_the_window_with_a_message(client: TestClient
     response = client.post("/design/log/study", data={})
     assert response.headers["HX-Retarget"] == "#log-dialog-body"
     assert "HX-Trigger" not in response.headers  # the window stays open
-    assert labels.NEED_A_VALUE in response.text
+    assert labels.t("quicklog.need_value", "ar") in response.text
 
 
 def test_bad_value_names_the_field_and_keeps_what_was_typed(client: TestClient) -> None:
     data = {"duration": "other", "duration__other": "abc", "subject": "فيزياء"}
     html = client.post("/design/log/study", data=data).text
-    assert labels.BAD_VALUE.format(field="المدة") in html
+    assert labels.t("quicklog.bad_value", "ar", field="المدة") in html
     assert 'value="abc"' in html
     assert 'value="فيزياء"' in html
 
@@ -207,53 +209,61 @@ def test_typed_text_is_escaped(client: TestClient) -> None:
     assert "&lt;script&gt;" in html
 
 
-# ---------------- digits ----------------
+# ---------------- language ----------------
 
 
 @pytest.fixture
-def arabic(client: TestClient) -> TestClient:
-    """The logged-in test browser, after saving Arabic digits in Settings."""
-    return use_appearance(client, appearance.Appearance(digits=formatting.ARABIC))
+def english(client: TestClient) -> TestClient:
+    """The logged-in test browser, after choosing English in Settings."""
+    return use_appearance(client, appearance.Appearance(language="en"))
 
 
-def test_latin_digits_by_default(client: TestClient) -> None:
+def test_arabic_and_right_to_left_by_default(client: TestClient) -> None:
     html = client.get("/design").text
-    assert 'data-digits="latin"' in html
+    assert '<html lang="ar" dir="rtl"' in html
     assert "4 من 7 أيام" in html
 
 
-def test_arabic_digits_everywhere_when_chosen(arabic: TestClient) -> None:
-    html = arabic.get("/design").text
-    assert 'data-digits="arabic"' in html
-    assert "٤ من ٧ أيام" in html
+def test_english_is_left_to_right(english: TestClient) -> None:
+    html = english.get("/design").text
+    assert '<html lang="en" dir="ltr"' in html
+    assert "4 of 7 days" in html
+    assert "Your week" in html
 
 
-def test_presets_look_arabic_but_send_plain_digits(arabic: TestClient) -> None:
-    """The button reads ٤٥ دقيقة, but the form still sends "45": data stays Latin."""
-    html = arabic.get("/design/log/study").text
-    assert "٤٥ دقيقة" in html
-    assert 'value="45"' in html
+def test_english_week_starts_on_the_left(english: TestClient) -> None:
+    """Sunday is where the reader starts: right in Arabic, left in English."""
+    arabic = [day["x"] for day in design._sample_week_context("ar")["week_days"]]
+    english_xs = [day["x"] for day in design._sample_week_context("en")["week_days"]]
+    assert arabic == sorted(arabic, reverse=True)
+    assert english_xs == sorted(english_xs)
 
 
-def test_typing_arabic_digits_is_accepted(client: TestClient) -> None:
-    """Input takes both kinds (core/validation reads "٢٥"); the card shows the user's style."""
+def test_quick_log_in_english(english: TestClient) -> None:
+    html = english.get("/design/log/study").text
+    assert "45 min" in html
+    assert "Other number" in html
+    assert 'value="45"' in html  # the data never changes with the language
+
+
+def test_saved_card_in_english(english: TestClient) -> None:
+    assert "Today: 45 min" in english.post("/design/log/study", data={"duration": "45"}).text
+
+
+def test_typing_arabic_digits_is_still_accepted(client: TestClient) -> None:
     data = {"duration": "other", "duration__other": "٢٥"}
     assert "25 دقيقة" in client.post("/design/log/study", data=data).text
 
 
-def test_saved_card_uses_arabic_digits_when_chosen(arabic: TestClient) -> None:
-    assert "٤٥ دقيقة" in arabic.post("/design/log/study", data={"duration": "45"}).text
-
-
-def test_tampered_digits_cookie_is_ignored_and_never_echoed(client: TestClient) -> None:
-    client.cookies.set(appearance.COOKIE_NAME, 'digits:"><script>x</script>')
+def test_tampered_language_cookie_is_ignored_and_never_echoed(client: TestClient) -> None:
+    client.cookies.set(appearance.COOKIE_NAME, 'language:"><script>x</script>')
     html = client.get("/design").text
-    assert 'data-digits="latin"' in html
+    assert '<html lang="ar" dir="rtl"' in html
     assert "<script>x</script>" not in html
 
 
-def test_no_mixed_digits_in_the_default_page(client: TestClient) -> None:
-    """With Latin chosen, no Arabic-Indic digit may appear anywhere in the page."""
+def test_no_arabic_indic_digits_anywhere(client: TestClient) -> None:
+    """Western digits only, in both languages."""
     html = client.get("/design").text
     assert not any("\u0660" <= char <= "\u0669" for char in html)
 
@@ -263,7 +273,7 @@ def test_no_mixed_digits_in_the_default_page(client: TestClient) -> None:
 
 def test_quote_is_above_the_week_path_without_a_card(client: TestClient) -> None:
     html = client.get("/design").text
-    assert html.index('id="quote"') < html.index("مسارك هذا الأسبوع")
+    assert html.index('id="quote"') < html.index("أسبوعك")
     assert 'class="quote swap-in"' in html  # plain text on the page, not a "card"
 
 
@@ -293,3 +303,36 @@ def test_quote_has_no_hint_text(client: TestClient) -> None:
 
 def test_button_examples_are_back(client: TestClient) -> None:
     assert "الأزرار" in client.get("/design").text
+
+
+# ---------------- browser caching ----------------
+
+
+def test_static_links_carry_a_content_fingerprint(client: TestClient) -> None:
+    """A changed CSS file gets a new link, so no browser keeps showing the old one."""
+    html = client.get("/design").text
+    assert re.search(r'href="/static/css/theme\.css\?v=[0-9a-f]{10}"', html)
+    assert re.search(r'src="/static/js/app\.js\?v=[0-9a-f]{10}"', html)
+
+
+def test_fingerprint_changes_when_the_file_changes(tmp_path, monkeypatch) -> None:  # noqa: ANN001
+    from tracker.ui.web import templating
+
+    monkeypatch.setattr(templating, "STATIC_DIR", tmp_path)
+    file = tmp_path / "a.css"
+    file.write_text("body { color: red; }", encoding="utf-8")
+    first = templating.static_url("a.css")
+    file.write_text("body { color: blue; }", encoding="utf-8")
+    os.utime(file, ns=(file.stat().st_atime_ns, file.stat().st_mtime_ns + 1_000_000))
+    assert templating.static_url("a.css") != first
+
+
+def test_static_files_must_be_checked_before_reuse(client: TestClient) -> None:
+    assert client.get("/static/css/theme.css").headers["Cache-Control"] == "no-cache"
+
+
+def test_static_url_refuses_paths_outside_static() -> None:
+    from tracker.ui.web import templating
+
+    with pytest.raises(ValueError, match="Not a static file"):
+        templating.static_url("../app.py")

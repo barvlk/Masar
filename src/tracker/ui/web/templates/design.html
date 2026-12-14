@@ -1,23 +1,23 @@
 {% extends "base.html" %}
 {# The design workbench: every component, in both themes, before any real page is built. #}
 
-{% block title %}نظام التصميم · مسار{% endblock %}
+{% block title %}{{ t("today.page_title") }} · {{ t("app.name") }}{% endblock %}
 
 {% block content %}
   {# Page header: title and date on the right. #}
   <header class="page-header">
     <div>
-      <h1 class="page-header__title">اليوم</h1>
+      <h1 class="page-header__title">{{ t("today.title") }}</h1>
       <p class="muted" data-today-date></p>
     </div>
   </header>
 
-  {# Right after sign-up only: "أهلًا مجيد", above the week path. It fades out by
+  {# Right after sign-up only: the welcome line, above the week path. It fades out by
      itself after 30 seconds (CSS), and app.js removes it then. #}
   {% if welcome %}
   <section class="welcome" role="status">
-    <p class="welcome__title">أهلًا {{ display_name }}!</p>
-    <p class="muted">هذا مسارك. ابدأ بأول تسجيل، وكل يوم تسجّل فيه يطوّل خطّك.</p>
+    <p class="welcome__title">{{ t("welcome.title", name=display_name) }}</p>
+    <p class="muted">{{ t("welcome.text") }}</p>
   </section>
   {% endif %}
 
@@ -28,7 +28,7 @@
 
   {# ---------- Category cards: the + opens the quick-log window ---------- #}
   <section>
-    <h2 class="section-title">أقسامي</h2>
+    <h2 class="section-title">{{ t("today.my_categories") }}</h2>
     <div class="grid">
       {% for card in cards %}
       {% include "partials/category_card.html" %}
@@ -39,22 +39,22 @@
   {# The quick-log window. <dialog> is built into the browser: showModal() opens it on top,
      dims the page behind, keeps keyboard focus inside, and Esc closes it.
      HTMX fills #log-dialog-body; app.js opens and closes the dialog. #}
-  <dialog class="sheet" id="log-dialog" aria-label="تسجيل سريع">
+  <dialog class="sheet" id="log-dialog" aria-label="{{ t("quicklog.aria") }}">
     <div id="log-dialog-body"></div>
   </dialog>
 
   {# ---------- Buttons ---------- #}
   <section class="card">
-    <h2 class="section-title">الأزرار</h2>
+    <h2 class="section-title">{{ t("buttons.title") }}</h2>
     <div class="row">
       <button class="btn btn--primary" type="button"
               hx-get="/design/toast" hx-target="#toasts" hx-swap="beforeend">
-        {{ icon("check") }}حفظ
+        {{ icon("check") }}{{ t("save") }}
       </button>
-      <button class="btn btn--secondary" type="button">{{ icon("plus") }}قسم جديد</button>
-      <button class="btn btn--ghost" type="button">إلغاء</button>
-      <button class="btn btn--secondary btn--icon" type="button" aria-label="بحث">{{ icon("search") }}</button>
-      <button class="btn btn--primary" type="button" disabled>معطّل</button>
+      <button class="btn btn--secondary" type="button">{{ icon("plus") }}{{ t("buttons.new_category") }}</button>
+      <button class="btn btn--ghost" type="button">{{ t("cancel") }}</button>
+      <button class="btn btn--secondary btn--icon" type="button" aria-label="{{ t("buttons.search") }}">{{ icon("search") }}</button>
+      <button class="btn btn--primary" type="button" disabled>{{ t("buttons.disabled") }}</button>
     </div>
   </section>
 {% endblock %}

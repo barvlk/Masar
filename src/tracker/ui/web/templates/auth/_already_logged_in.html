@@ -2,11 +2,11 @@
    It never opens that account silently: on a shared device the next person sees
    whose account it is, and can log out before using their own. #}
 <section class="card auth__card">
-  <h2 class="auth__title">أنت داخل باسم {{ display_name }}</h2>
-  <p class="muted">هذا الجهاز فاتح حساب {{ display_name }}. إذا هذا مو حسابك، اطلع منه أول.</p>
-  <a class="btn btn--primary auth__submit" href="/">كمّل كـ {{ display_name }}</a>
+  <h2 class="auth__title">{{ t("already.title", name=display_name) }}</h2>
+  <p class="muted">{{ t("already.text", name=display_name) }}</p>
+  <a class="btn btn--primary auth__submit" href="/">{{ t("already.continue", name=display_name) }}</a>
   <form method="post" action="/logout">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-    <button class="btn btn--ghost auth__submit" type="submit">{{ icon("log-out") }}مو أنت؟ سجّل خروج</button>
+    <button class="btn btn--ghost auth__submit" type="submit">{{ icon("log-out") }}{{ t("already.not_you") }}</button>
   </form>
 </section>

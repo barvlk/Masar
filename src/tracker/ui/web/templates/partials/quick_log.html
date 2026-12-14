@@ -1,10 +1,10 @@
 {# The quick-log window's content. Only the MAIN field is open, as buttons:
-   tap a value, tap "حفظ", done. Everything else waits under "تفاصيل أكثر".
+   tap a value, tap "save", done. Everything else waits under "more details".
    Text boxes come pre-filled with the last value typed (core/quick_log.last_text_values). #}
 <form class="quick-log" hx-post="/design/log/{{ key }}" hx-target="#card-{{ key }}" hx-swap="outerHTML">
   <header class="quick-log__header">
     <h2 class="card__title">{{ icon(icon_name) }}{{ title }}</h2>
-    <button class="btn btn--ghost btn--icon" type="button" data-close-dialog aria-label="{{ labels.CLOSE }}">{{ icon("x") }}</button>
+    <button class="btn btn--ghost btn--icon" type="button" data-close-dialog aria-label="{{ t("close") }}">{{ icon("x") }}</button>
   </header>
 
   {% if error %}<p class="form-error" role="alert">{{ error }}</p>{% endif %}
@@ -20,12 +20,12 @@
       {% endfor %}
       {% if allow_other %}
       <input type="radio" name="{{ main.name }}" id="main-other" value="other" {% if other_chosen %}checked{% endif %}>
-      <label for="main-other">{{ labels.OTHER_NUMBER }}</label>
+      <label for="main-other">{{ t("quicklog.other") }}</label>
       {% endif %}
     </div>
     {% if allow_other %}
     <input class="input quick-log__other" name="{{ main.name }}__other" value="{{ other_text }}"
-           inputmode="decimal" placeholder="اكتب الرقم" aria-label="{{ main.label }}: {{ labels.OTHER_NUMBER }}">
+           inputmode="decimal" placeholder="{{ t("quicklog.other_placeholder") }}" aria-label="{{ main.label }}: {{ t("quicklog.other") }}">
     {% endif %}
     {% else %}
     <input class="input" name="{{ main.name }}" value="{{ main.value }}" maxlength="200">
@@ -34,7 +34,7 @@
 
   {% if more %}
   <details class="more">
-    <summary class="more__toggle">{{ labels.MORE_DETAILS }}</summary>
+    <summary class="more__toggle">{{ t("quicklog.more") }}</summary>
     <div class="more__body">
       {% for field in more %}
       {% if field.choices %}
@@ -60,5 +60,5 @@
   </details>
   {% endif %}
 
-  <button class="btn btn--primary quick-log__save" type="submit">{{ icon("check") }}{{ labels.SAVE }}</button>
+  <button class="btn btn--primary quick-log__save" type="submit">{{ icon("check") }}{{ t("save") }}</button>
 </form>
