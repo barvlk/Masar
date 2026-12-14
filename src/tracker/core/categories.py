@@ -12,6 +12,7 @@ field types and old reports stay correct. It can be restored at any time.
 """
 
 import re
+import unicodedata
 from dataclasses import asdict
 from pathlib import Path
 from typing import Any
@@ -24,6 +25,7 @@ from tracker.storage import file_storage
 CONFIG_FILENAME = "config.json"
 
 CATEGORY_NAME_ERROR = f"Category name must be 1-{config.CATEGORY_NAME_MAX_LENGTH} characters long."
+CATEGORY_NAME_CHARS_ERROR = "Category name can't contain control characters."
 CATEGORY_EXISTS_ERROR = "You already have a category named {name}."
 CATEGORY_NOT_FOUND_ERROR = "You have no category named {name}."
 CATEGORY_ARCHIVED_ERROR = "{name} is in your archive. Restore it first."
@@ -42,6 +44,11 @@ FIELD_TYPE_ERROR = f"Field type must be one of: {', '.join(config.FIELD_TYPES)}.
 FIELD_UNIT_ERROR = (
     f"A unit is only for number fields, and at most {config.FIELD_NAME_MAX_LENGTH} characters."
 )
+FIELD_LABEL_ERROR = (
+    f"Each field needs a name of 1-{config.FIELD_NAME_MAX_LENGTH} characters, "
+    "without control characters."
+)
+FIELD_LABEL_DUPLICATE_ERROR = "Two fields can't both be called {name}."
 
 _FIELD_NAME_REGEX = re.compile(r"[a-z][a-z0-9_]*")
 
@@ -103,6 +110,25 @@ def add_custom_category(username: str, name: str, fields: list[Field]) -> Catego
     _check_custom_category(category)
     _save_new_category(username, category)
     return category
+
+
+def fields_from_labels(specs: list[tuple[str, str, str | None]]) -> list[Field]:
+    """Build fields from what the user typed: (label, type, unit), in any language.
+
+    The label ("الألم") is what the user sees. The KEY saved in entries.csv must be
+    English snake_case, so it is made for them: an English label gives a readable
+    key ("Pages Read" -> "pages_read"), anything else gives "field_1", "field_2"...
+    The user never sees the key. Labels are checked later, by add_custom_category.
+    """
+    fields: list[Field] = []
+    used: set[str] = set()
+    for position, (label, field_type, unit) in enumerate(specs, start=1):
+        key = normalize_field_name(label)
+        if not _is_valid_key(key) or key in used:
+            key = f"field_{position}"  # always valid, and unique: positions never repeat
+        used.add(key)
+        fields.append(Field(key, field_type, unit, label))
+    return fields
 
 
 def archive_category(username: str, name: str) -> Category:
@@ -186,37 +212,62 @@ def _category_from_dict(item: dict[str, Any]) -> Category:
 
 
 def _clean_field(field: Field) -> Field:
-    """Normalize the field name and tidy the unit (blank unit -> None)."""
+    """Normalize the field name, tidy the unit and label (blank -> None)."""
     unit = field.unit.strip() if field.unit else None
-    return Field(normalize_field_name(field.name), field.type.strip(), unit or None)
+    # Squeeze runs of spaces in the label: "  عدد   الصفحات " -> "عدد الصفحات".
+    label = re.sub(r"\s+", " ", field.label).strip() if field.label else None
+    return Field(normalize_field_name(field.name), field.type.strip(), unit or None, label or None)
 
 
 def _check_custom_category(category: Category) -> None:
     """Raise CategoryError if the name or any field breaks the rules."""
     if not 1 <= len(category.name) <= config.CATEGORY_NAME_MAX_LENGTH:
         raise CategoryError(CATEGORY_NAME_ERROR)
+    if _has_control_characters(category.name):
+        raise CategoryError(CATEGORY_NAME_CHARS_ERROR)
     if not 1 <= len(category.fields) <= config.MAX_FIELDS_PER_CATEGORY:
         raise CategoryError(FIELD_COUNT_ERROR)
 
     seen: set[str] = set()
+    seen_labels: set[str] = set()
     for field in category.fields:
         _check_field(field)
         if field.name in seen:
             raise CategoryError(FIELD_DUPLICATE_ERROR.format(name=field.name))
         seen.add(field.name)
+        if field.label is not None:
+            # Two fields both called "الألم" would be impossible to tell apart on screen.
+            if field.label.casefold() in seen_labels:
+                raise CategoryError(FIELD_LABEL_DUPLICATE_ERROR.format(name=field.label))
+            seen_labels.add(field.label.casefold())
 
 
 def _check_field(field: Field) -> None:
     """Raise CategoryError if one field's name, type or unit is invalid."""
-    name_ok = (
-        len(field.name) <= config.FIELD_NAME_MAX_LENGTH
-        and _FIELD_NAME_REGEX.fullmatch(field.name) is not None
-    )
-    if not name_ok:
+    if not _is_valid_key(field.name):
         raise CategoryError(FIELD_NAME_ERROR.format(name=field.name))
+    if field.label is not None and (
+        not 1 <= len(field.label) <= config.FIELD_NAME_MAX_LENGTH
+        or _has_control_characters(field.label)
+    ):
+        raise CategoryError(FIELD_LABEL_ERROR)
     if field.type not in config.FIELD_TYPES:
         raise CategoryError(FIELD_TYPE_ERROR)
     if field.unit is not None and (
         field.type != "number" or len(field.unit) > config.FIELD_NAME_MAX_LENGTH
     ):
         raise CategoryError(FIELD_UNIT_ERROR)
+
+
+def _is_valid_key(key: str) -> bool:
+    """True if `key` can be saved as a field key: English snake_case, not too long."""
+    return len(key) <= config.FIELD_NAME_MAX_LENGTH and _FIELD_NAME_REGEX.fullmatch(key) is not None
+
+
+def _has_control_characters(text: str) -> bool:
+    """True if `text` holds control or invisible format characters (category "C").
+
+    New lines, NUL, or right-to-left marks in a name can break the layout or make
+    two different names look the same, so names may not contain them.
+    """
+    return any(unicodedata.category(char).startswith("C") for char in text)

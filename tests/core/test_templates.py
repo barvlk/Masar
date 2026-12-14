@@ -9,12 +9,15 @@ import pytest
 from tracker import config
 from tracker.core import templates
 
-EXPECTED_NAMES = ["Study", "Gym", "Sleep", "Courses", "Gaming", "Outings"]
+EXPECTED_NAMES = [
+    *["Study", "Gym", "Sleep", "Courses", "Gaming", "Outings"],  # the six from CLAUDE.md
+    *["Reading", "Water", "Walking", "Period"],  # added with the categories page
+]
 ALL_TEMPLATES = [templates.get_template(name) for name in templates.list_templates()]
 
 
-def test_all_six_templates_exist_in_order() -> None:
-    """The six templates from CLAUDE.md are all there, in display order."""
+def test_all_templates_exist_in_order() -> None:
+    """The six templates from CLAUDE.md, then the four added later, in display order."""
     assert templates.list_templates() == EXPECTED_NAMES
 
 
@@ -77,8 +80,8 @@ def test_template_converts_to_plain_dict() -> None:
     assert sleep == {
         "name": "Sleep",
         "fields": (
-            {"name": "hours", "type": "number", "unit": "hours"},
-            {"name": "quality", "type": "scale", "unit": None},
+            {"name": "hours", "type": "number", "unit": "hours", "label": None},
+            {"name": "quality", "type": "scale", "unit": None, "label": None},
         ),
         "archived": False,
     }

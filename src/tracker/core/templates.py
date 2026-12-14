@@ -22,6 +22,10 @@ class Field:
     name: str  # English snake_case key saved in entries.csv, e.g. "goal_met"
     type: str  # One of config.FIELD_TYPES: "number", "text", "yes/no", "scale"
     unit: str | None = None  # Only for numbers, e.g. "minutes", shown next to the value
+    # What the user sees, when they named the field themselves (any language: "الألم").
+    # Template fields leave it empty: the interface translates their key instead.
+    # Saved files from before labels existed have no "label" key, and still load (default None).
+    label: str | None = None
 
 
 @dataclass(frozen=True)
@@ -84,6 +88,36 @@ _TEMPLATES: tuple[Category, ...] = (
             Field("place", "text"),
             _DURATION,
             Field("enjoyment", "scale"),
+        ),
+    ),
+    Category(
+        "Reading",
+        (
+            Field("book", "text"),
+            Field("pages", "number", "pages"),
+            Field("enjoyment", "scale"),
+        ),
+    ),
+    Category(
+        "Water",
+        (Field("cups", "number", "cups"),),
+    ),
+    Category(
+        "Walking",
+        (
+            Field("steps", "number", "steps"),
+            _DURATION,
+        ),
+    ),
+    # Period tracking: everything is a 1-5 score logged per day. The first field
+    # (flow) is the one the quick log opens with.
+    Category(
+        "Period",
+        (
+            Field("flow", "scale"),
+            Field("pain", "scale"),
+            Field("mood", "scale"),
+            Field("note", "text"),
         ),
     ),
 )

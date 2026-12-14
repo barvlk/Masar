@@ -254,3 +254,69 @@ def test_old_config_without_archived_key_still_loads() -> None:
     [reading] = categories.list_categories("ali")
     assert reading.name == "Reading"
     assert reading.archived is False
+
+
+# ---------------- labels: fields named in any language ----------------
+
+
+def test_arabic_labels_get_generated_keys() -> None:
+    fields = categories.fields_from_labels([("الألم", "scale", None), ("ملاحظة", "text", None)])
+    assert [(f.name, f.label) for f in fields] == [("field_1", "الألم"), ("field_2", "ملاحظة")]
+
+
+def test_english_labels_keep_a_readable_key() -> None:
+    (field,) = categories.fields_from_labels([("Pages Read", "number", "pages")])
+    assert (field.name, field.label, field.unit) == ("pages_read", "Pages Read", "pages")
+
+
+def test_generated_keys_never_collide() -> None:
+    """ "field 2" typed as a label would clash with the key made for field 2."""
+    fields = categories.fields_from_labels([("أ", "text", None), ("field 1", "text", None)])
+    assert len({field.name for field in fields}) == 2
+
+
+def test_custom_category_with_arabic_labels_is_saved_and_read_back() -> None:
+    fields = categories.fields_from_labels([("الألم", "scale", None), ("المزاج", "scale", None)])
+    categories.add_custom_category("ali", "دورتي الشهرية", fields)
+    saved = categories.get_category("ali", "دورتي الشهرية")
+    assert [field.label for field in saved.fields] == ["الألم", "المزاج"]
+
+
+def test_label_spaces_are_squeezed() -> None:
+    fields = categories.fields_from_labels([("  عدد   الصفحات ", "number", None)])
+    saved = categories.add_custom_category("ali", "قراءة", fields)
+    assert saved.fields[0].label == "عدد الصفحات"
+
+
+def test_two_fields_with_the_same_label_are_refused() -> None:
+    fields = categories.fields_from_labels([("الألم", "scale", None), ("الألم", "text", None)])
+    with pytest.raises(CategoryError, match="الألم"):
+        categories.add_custom_category("ali", "صحة", fields)
+
+
+@pytest.mark.parametrize("label", ["م" * 31, "ألم\u200f", "a\x00b"])
+def test_bad_labels_are_refused(label: str) -> None:
+    fields = [Field("field_1", "scale", None, label)]
+    with pytest.raises(CategoryError, match=re.escape(categories.FIELD_LABEL_ERROR)):
+        categories.add_custom_category("ali", "صحة", fields)
+
+
+@pytest.mark.parametrize("name", ["صحة\u202e", "a\x00b", "line\nbreak"])
+def test_category_names_with_control_characters_are_refused(name: str) -> None:
+    fields = categories.fields_from_labels([("الألم", "scale", None)])
+    with pytest.raises(CategoryError, match=re.escape(categories.CATEGORY_NAME_CHARS_ERROR)):
+        categories.add_custom_category("ali", name, fields)
+
+
+def test_old_files_without_labels_still_load() -> None:
+    """Fields saved before labels existed have no "label" key: they load with label None."""
+    path = file_storage.user_file("ali", categories.CONFIG_FILENAME)
+    old = {"name": "Old", "fields": [{"name": "x", "type": "number", "unit": None}]}
+    file_storage.write_json(path, {"categories": [old]})
+    assert categories.get_category("ali", "Old").fields[0].label is None
+
+
+def test_new_lines_in_a_label_become_spaces() -> None:
+    """Whitespace (new lines too) is squeezed BEFORE the check, so it isn't an error."""
+    saved = categories.add_custom_category("ali", "صحة", [Field("field_1", "scale", None, "a\nb")])
+    assert saved.fields[0].label == "a b"
