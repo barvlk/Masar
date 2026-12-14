@@ -1,0 +1,213 @@
+"""Tests for analysis/reports.py: the weekly report built from real saved entries.
+
+conftest.py points the data folder at a temporary folder for every test.
+Calendar used here (weeks start on Sunday):
+    Nov 29 (Sun) - Dec 5 (Sat)   the week before last
+    Dec 6  (Sun) - Dec 12 (Sat)  last complete week  <- the default report
+    Dec 13 (Sun) - Dec 19 (Sat)  this week; today is Monday Dec 14
+"""
+
+from datetime import UTC, date, datetime
+
+import pytest
+
+from tracker.analysis import reports
+from tracker.analysis.reports import CategorySummary, FieldSummary
+from tracker.core import categories, entries
+
+# 06:00 UTC = 09:00 in Riyadh, Monday Dec 14.
+NOW = datetime(2026, 12, 14, 6, 0, tzinfo=UTC)
+TODAY = date(2026, 12, 14)
+LAST_WEEK = date(2026, 12, 6)
+WEEK_BEFORE = date(2026, 11, 29)
+
+
+@pytest.fixture(autouse=True)
+def ali_categories() -> None:
+    """Every test starts with user 'ali' having Study and Sleep, in that order."""
+    categories.add_template("ali", "Study")
+    categories.add_template("ali", "Sleep")
+
+
+def log(category: str, day: date, user: str = "ali", **values: str) -> None:
+    """Save one entry for `user` on `day`."""
+    entries.add_entry(user, category, values, entry_date=day, now=NOW)
+
+
+def report(week: date | None = None, now: datetime = NOW) -> reports.WeeklyReport:
+    """Build ali's report with the clock pinned."""
+    return reports.build_weekly_report("ali", week=week, now=now)
+
+
+def category(name: str, week: date | None = None) -> CategorySummary:
+    """Return one category's summary from ali's report."""
+    [summary] = [c for c in report(week).categories if c.name == name]
+    return summary
+
+
+def field(category_name: str, field_name: str, week: date | None = None) -> FieldSummary:
+    """Return one field's summary from ali's report."""
+    [summary] = [f for f in category(category_name, week).fields if f.name == field_name]
+    return summary
+
+
+# ---------------- which week ----------------
+
+
+def test_default_is_the_last_complete_week() -> None:
+    result = report()
+    assert (result.week_start, result.week_end, result.today) == (
+        LAST_WEEK,
+        date(2026, 12, 12),
+        TODAY,
+    )
+
+
+@pytest.mark.parametrize(
+    ("now", "expected_start"),
+    [
+        (datetime(2026, 12, 13, 6, 0, tzinfo=UTC), LAST_WEEK),  # Sunday: last week just ended
+        (datetime(2026, 12, 19, 6, 0, tzinfo=UTC), LAST_WEEK),  # Saturday: this week not over
+        (datetime(2026, 12, 12, 6, 0, tzinfo=UTC), WEEK_BEFORE),  # Saturday the week before
+    ],
+)
+def test_default_week_on_the_edges(now: datetime, expected_start: date) -> None:
+    assert report(now=now).week_start == expected_start
+
+
+def test_any_day_picks_its_whole_week() -> None:
+    result = report(week=date(2026, 12, 16))  # a Wednesday
+    assert (result.week_start, result.week_end) == (date(2026, 12, 13), date(2026, 12, 19))
+
+
+def test_today_follows_the_users_time_zone() -> None:
+    # 21:30 UTC on Sunday Dec 13 is already 00:30 Monday Dec 14 in Riyadh...
+    late_sunday_utc = datetime(2026, 12, 13, 21, 30, tzinfo=UTC)
+    assert report(now=late_sunday_utc).today == TODAY
+    # ...but still Sunday in London.
+    entries.set_timezone("ali", "Europe/London")
+    assert report(now=late_sunday_utc).today == date(2026, 12, 13)
+
+
+# ---------------- which categories ----------------
+
+
+def test_new_user_with_no_categories() -> None:
+    result = reports.build_weekly_report("newbie", now=NOW)
+    assert result.categories == ()
+
+
+def test_active_categories_in_the_users_order() -> None:
+    categories.add_template("ali", "Gym")
+    categories.archive_category("ali", "Sleep")
+    assert [c.name for c in report().categories] == ["Study", "Gym"]
+
+
+def test_category_with_no_entries_is_still_shown() -> None:
+    summary = category("Sleep")
+    assert (summary.days_logged, summary.current_streak, summary.longest_streak) == (0, 0, 0)
+    assert all(f.value is None and f.previous is None for f in summary.fields)
+
+
+def test_text_fields_are_left_out() -> None:
+    assert [f.name for f in category("Study").fields] == ["duration", "focus", "goal_met"]
+
+
+# ---------------- the main number per field type ----------------
+
+
+def test_number_field_is_the_total_with_a_per_day_average() -> None:
+    log("Study", date(2026, 12, 7), duration="60")
+    log("Study", date(2026, 12, 7), duration="30")  # a 2nd session the same day
+    log("Study", date(2026, 12, 8), duration="30")
+    summary = field("Study", "duration")
+    assert (summary.value, summary.per_day, summary.unit) == (120, 60, "minutes")
+
+
+def test_scale_field_is_the_average() -> None:
+    for day, focus in [(7, "4"), (8, "5"), (9, "3")]:
+        log("Study", date(2026, 12, day), focus=focus)
+    summary = field("Study", "focus")
+    assert summary.value == 4.0
+    assert summary.per_day is None  # only number fields get a per-day value
+
+
+def test_yes_no_field_is_the_share_of_yes() -> None:
+    for day, met in [(7, "yes"), (8, "yes"), (9, "no"), (10, "yes")]:
+        log("Study", date(2026, 12, day), goal_met=met)
+    assert field("Study", "goal_met").value == 0.75
+
+
+def test_numbers_are_plain_python_floats() -> None:
+    log("Study", date(2026, 12, 7), duration="45")
+    assert type(field("Study", "duration").value) is float
+
+
+# ---------------- week boundaries ----------------
+
+
+def test_only_the_reports_week_counts() -> None:
+    log("Sleep", date(2026, 12, 5), hours="6")  # Saturday of the week before
+    log("Sleep", date(2026, 12, 6), hours="7")  # Sunday: first day of the week
+    log("Sleep", date(2026, 12, 12), hours="8")  # Saturday: last day of the week
+    log("Sleep", date(2026, 12, 13), hours="9")  # Sunday: next week
+    summary = field("Sleep", "hours")
+    assert (summary.value, summary.previous) == (15, 6)
+
+
+# ---------------- comparing with the week before ----------------
+
+
+def test_change_from_the_week_before() -> None:
+    log("Study", date(2026, 12, 1), duration="100", focus="4")
+    log("Study", date(2026, 12, 8), duration="150", focus="3")
+    assert field("Study", "duration").change_pct == 50
+    assert field("Study", "focus").change_pct == -25  # averages are compared for scales
+
+
+def test_no_data_the_week_before_gives_no_change() -> None:
+    log("Study", date(2026, 12, 8), duration="60")
+    summary = field("Study", "duration")
+    assert (summary.value, summary.previous, summary.change_pct) == (60, None, None)
+
+
+def test_no_data_this_week_is_none_not_zero() -> None:
+    log("Study", date(2026, 12, 1), duration="100")
+    summary = field("Study", "duration")
+    assert (summary.value, summary.previous, summary.change_pct) == (None, 100, None)
+    assert summary.per_day is None
+
+
+# ---------------- days logged and streaks ----------------
+
+
+def test_days_logged_counts_each_day_once() -> None:
+    log("Study", date(2026, 12, 7), duration="60")
+    log("Study", date(2026, 12, 7), duration="30")
+    log("Study", date(2026, 12, 9), subject="Math")  # a text-only entry still counts
+    assert category("Study").days_logged == 2
+
+
+def test_streaks_count_up_to_today_not_the_week_end() -> None:
+    # An older run of 4 days, then Dec 12, 13 and 14 (today).
+    for day in [1, 2, 3, 4, 12, 13, 14]:
+        log("Sleep", date(2026, 12, day), hours="7")
+    summary = category("Sleep")
+    assert (summary.current_streak, summary.longest_streak) == (3, 4)
+
+
+def test_categories_do_not_mix() -> None:
+    log("Study", date(2026, 12, 7), duration="60")
+    assert category("Sleep").days_logged == 0
+    assert category("Study").days_logged == 1
+
+
+# ---------------- isolation ----------------
+
+
+def test_another_users_entries_never_appear() -> None:
+    categories.add_template("sara", "Study")
+    log("Study", date(2026, 12, 7), user="sara", duration="500")
+    assert field("Study", "duration").value is None
+    sara = reports.build_weekly_report("sara", now=NOW)
+    assert sara.categories[0].fields[0].value == 500

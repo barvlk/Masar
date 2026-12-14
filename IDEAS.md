@@ -35,3 +35,8 @@ For each one: the idea, which phase it fits, and how complex it is.
 - **Why it waits:** In Phase 2 each resource has a single rating, so there is nothing to average.
 - **Phase:** 3 (with `entry_resources`).
 - **Complexity:** Low. Only `_sort_key` in `ranking.py` changes.
+
+## Let each number field choose "total" or "average" in reports
+- **Idea:** The weekly report shows a number field's total (right for study minutes) and its per-day value. For fields like sleep hours, the per-day value is the one that matters, but the field type alone can't tell us that. Add an optional `summary: "total" | "average"` to `Field`, set to "average" for Sleep's hours in the templates, and let custom fields pick.
+- **Phase:** 3 (a column in the `fields` table), or late Phase 2 if the report feels wrong in daily use.
+- **Complexity:** Low. `Field` gets one optional attribute, and `reports._main_number` reads it.

@@ -3,7 +3,7 @@
 هذي الخريطة توريك **وين كل ملف**، **وش وظيفته**، و**وش حالته**.
 تتحدّث بعد كل خطوة نخلصها.
 
-> 📊 **الإنجاز الحالي: 42.5%** · ✅ المرحلة 1 خلصت · 🚀 المرحلة 2: 5 من 8 · الجاي: `reports.py`
+> 📊 **الإنجاز الحالي: 45%** · ✅ المرحلة 1 خلصت · 🚀 المرحلة 2: 6 من 8 · الجاي: `charts.py`
 
 ---
 
@@ -70,8 +70,8 @@ personal-tracker/
 │   │   └── prediction.py ...... ⬜ توقع التقدم (المرحلة 4)
 │   │
 │   ├── analysis/ .............. 📊 التقارير والرسومات
-│   │   ├── reports.py ......... ⬜ تقرير أسبوعي (المرحلة 2)
-│   │   └── charts.py .......... ⬜ الرسومات (المرحلة 2)
+│   │   ├── reports.py ......... ✅ التقرير الأسبوعي: بيانات (WeeklyReport) مو نص، تخدم التيرمنال والويب و Claude
+│   │   └── charts.py .......... ⏳ الرسومات (الخطوة الجاية)
 │   │
 │   ├── ai/ .................... 🤖 الذكاء الاصطناعي
 │   │   └── weekly_summary.py .. ⬜ مراجعة أسبوعية من Claude (المرحلة 4)
@@ -95,6 +95,8 @@ personal-tracker/
 │   │   ├── test_stats.py ...... ✅ 🧪
 │   │   ├── test_correlation.py  ✅ 🧪
 │   │   └── test_ranking.py .... ✅ 🧪
+│   ├── analysis/
+│   │   └── test_reports.py .... ✅ 🧪
 │   ├── core/
 │   │   ├── test_templates.py .. ✅ 🧪
 │   │   ├── test_validation.py . ✅ 🧪
@@ -206,7 +208,8 @@ personal-tracker/
 | `storage/file_storage.py` | `tests/storage/test_file_storage.py` | 48 |
 | `ui/cli.py` + `main.py` | `tests/ui/test_cli.py` | 16 |
 | `algorithms/streaks.py` | `tests/algorithms/test_streaks.py` | 21 |
-| `algorithms/stats.py` | `tests/algorithms/test_stats.py` | 38 |
+| `algorithms/stats.py` | `tests/algorithms/test_stats.py` | 31 |
 | `algorithms/correlation.py` | `tests/algorithms/test_correlation.py` | 26 |
 | `algorithms/ranking.py` | `tests/algorithms/test_ranking.py` | 12 |
-| **المجموع** | | **510** |
+| `analysis/reports.py` | `tests/analysis/test_reports.py` | 22 |
+| **المجموع** | | **525** |

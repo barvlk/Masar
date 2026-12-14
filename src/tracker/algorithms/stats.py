@@ -26,8 +26,6 @@ Column = tuple[str, str]
 LONG_COLUMNS: list[str] = ["date", "category", "field", "value"]
 # Columns of the table returned by weekly_totals.
 WEEKLY_COLUMNS: list[str] = ["week", "category", "field", "total", "average", "entries"]
-# Columns of the table returned by compare_weeks.
-COMPARE_COLUMNS: list[str] = ["category", "field", "previous", "current", "change_pct"]
 
 DAYS_PER_WEEK = 7
 
@@ -103,39 +101,6 @@ def percent_change(old: float, new: float) -> float | None:
     return (new - old) / old * 100
 
 
-def compare_weeks(frame: pd.DataFrame, day: date) -> pd.DataFrame:
-    """Compare each field's total in the week of `day` with the week before.
-
-    A field missing in one of the two weeks counts as a total of 0 there.
-    `change_pct` is empty (NaN) when the previous week was 0 (see percent_change).
-    Which week to compare (a full week or the current one) is the caller's choice.
-    """
-    current_week = week_start(day)
-    previous_week = current_week - timedelta(days=DAYS_PER_WEEK)
-
-    totals = weekly_totals(frame)
-    # concat with a dict puts the two weeks side by side, matched by (category, field).
-    both = pd.concat(
-        {
-            "previous": _totals_of_week(totals, previous_week),
-            "current": _totals_of_week(totals, current_week),
-        },
-        axis="columns",
-    )
-    if both.empty:
-        return _empty(COMPARE_COLUMNS)
-
-    # A field that appears in only one week gets NaN in the other: its total there is 0.
-    both = both.fillna(0.0)
-    changes = [
-        percent_change(old, new) for old, new in zip(both["previous"], both["current"], strict=True)
-    ]
-    # dtype="float64" turns None into NaN every time. Without it, a column of only
-    # None would stay None while a mixed column becomes NaN: two types for one meaning.
-    both["change_pct"] = pd.Series(changes, index=both.index, dtype="float64")
-    return both.reset_index()
-
-
 # ---------------- helpers ----------------
 
 
@@ -154,12 +119,6 @@ def _pivot(frame: pd.DataFrame, aggfunc: str) -> pd.DataFrame:
     return frame.pivot_table(
         index="date", columns=["category", "field"], values="value", aggfunc=aggfunc
     )
-
-
-def _totals_of_week(totals: pd.DataFrame, week: date) -> pd.Series:
-    """Return the totals of one week, indexed by (category, field)."""
-    one_week = totals[totals["week"] == week]
-    return one_week.set_index(["category", "field"])["total"]
 
 
 def _empty(columns: list[str]) -> pd.DataFrame:
