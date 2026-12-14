@@ -2,8 +2,8 @@
 
 ## Current status
 - **Phase:** 1 (accounts, categories, entries: CLI). Started 2026-12-14.
-- **Next step:** Phase 1, Part B, step 4: `core/templates.py` (ready-made categories: Study, Gym, Sleep, Courses, Gaming, Outings). Explain first.
-- **Overall progress:** ~12% (see "How progress % is counted" below).
+- **Next step:** Phase 1, Part B, step 5: `core/validation.py` (check a value against its field type: number, text, yes/no, scale). Explain first.
+- **Overall progress:** ~13% (see "How progress % is counted" below).
 
 ## Phase 1: in progress
 | Step | Status |
@@ -12,8 +12,8 @@
 | A2. `auth/passwords.py` + `tests/auth/test_passwords.py` | ✅ 45/45 tests pass (whole suite), ruff clean |
 | A3a. `storage/file_storage.py` (JSON part only, pulled forward from step 7) + tests | ✅ 53/53 tests pass (whole suite), ruff clean |
 | A3. `auth/accounts.py` + `tests/auth/test_accounts.py` + `tests/conftest.py` | ✅ 71/71 tests pass in ~4 s, ruff clean |
-| B4. `core/templates.py` | ⏳ Next |
-| B5. `core/validation.py` | |
+| B4. `core/templates.py` + `tests/core/test_templates.py` | ✅ 98/98 tests pass, ruff clean |
+| B5. `core/validation.py` | ⏳ Next |
 | B6. `core/categories.py` | |
 | C7. `file_storage.py` CSV part | |
 | C8. `core/entries.py` | |
@@ -67,3 +67,6 @@ Report the % to the user after every finished step.
 - **`BCRYPT_ROUNDS` lives in `config.py` (12):** `tests/conftest.py` lowers it to 4 for every test with `monkeypatch`. This took the test suite from 35 s down to about 4 s. The real app always uses 12.
 - **The dummy hash is built on first use (`@cache`), not at import:** It uses the same `BCRYPT_ROUNDS` as real hashes, so the timing protection stays accurate. It is also not computed when nobody needs it.
 - **The 5th wrong password shows the "locked" message straight away:** The user doesn't have to try a 6th time to find out.
+- **Templates are frozen dataclasses (`Field`, `Category`) (2026-12-14):** Typos in attribute names show up straight away. `frozen=True` and tuples mean a shared template can't be changed by accident. `dataclasses.asdict` turns one into plain data for JSON. Note: `asdict` keeps tuples as tuples, and `json.dump` writes them as lists.
+- **Every activity uses the same `duration` field (number, minutes):** Phase 2 can then compare time across categories. Sleep uses `hours` instead.
+- **Field names are stable English snake_case keys:** They are saved in `entries.csv`, so renaming one would split old entries from new ones. Translated labels for the UI come later.

@@ -1,0 +1,104 @@
+"""Ready-made category templates (Study, Gym, Sleep, ...) that users can pick from.
+
+This module only holds fixed data; it saves nothing. Saving a user's chosen
+categories is the job of categories.py.
+
+Field names are stored in entries.csv, so they must never change once released:
+renaming "duration" would split old entries from new ones.
+"""
+
+from dataclasses import dataclass
+
+UNKNOWN_TEMPLATE_ERROR = "Unknown template: {name}"
+
+
+@dataclass(frozen=True)
+class Field:
+    """One thing a category tracks, such as "duration" in minutes.
+
+    frozen=True makes it read-only, so a shared template can't be changed by accident.
+    """
+
+    name: str  # English snake_case key saved in entries.csv, e.g. "goal_met"
+    type: str  # One of config.FIELD_TYPES: "number", "text", "yes/no", "scale"
+    unit: str | None = None  # Only for numbers, e.g. "minutes", shown next to the value
+
+
+@dataclass(frozen=True)
+class Category:
+    """A named group of fields, such as Study or Gym."""
+
+    name: str
+    fields: tuple[Field, ...]  # A tuple, not a list, so it can't be changed either
+
+
+# Every activity uses the same "duration" field in minutes, so Phase 2 can compare
+# time spent across categories. Sleep uses "hours" instead: it isn't time spent on an activity.
+_DURATION = Field("duration", "number", "minutes")
+
+_TEMPLATES: tuple[Category, ...] = (
+    Category(
+        "Study",
+        (
+            Field("subject", "text"),
+            _DURATION,
+            Field("focus", "scale"),
+            Field("goal_met", "yes/no"),
+        ),
+    ),
+    Category(
+        "Gym",
+        (
+            Field("workout", "text"),
+            _DURATION,
+            Field("intensity", "scale"),
+        ),
+    ),
+    Category(
+        "Sleep",
+        (
+            Field("hours", "number", "hours"),
+            Field("quality", "scale"),
+        ),
+    ),
+    Category(
+        "Courses",
+        (
+            Field("course", "text"),
+            Field("lessons", "number", "lessons"),
+            _DURATION,
+        ),
+    ),
+    Category(
+        "Gaming",
+        (
+            Field("game", "text"),
+            _DURATION,
+        ),
+    ),
+    Category(
+        "Outings",
+        (
+            Field("place", "text"),
+            _DURATION,
+            Field("enjoyment", "scale"),
+        ),
+    ),
+)
+
+
+def list_templates() -> list[str]:
+    """Return the names of all templates, in display order."""
+    return [template.name for template in _TEMPLATES]
+
+
+def get_template(name: str) -> Category:
+    """Return the template with this name, ignoring case and outer spaces.
+
+    Raises ValueError if there is no such template.
+    """
+    wanted = name.strip().lower()
+    for template in _TEMPLATES:
+        if template.name.lower() == wanted:
+            return template
+    raise ValueError(UNKNOWN_TEMPLATE_ERROR.format(name=name))
