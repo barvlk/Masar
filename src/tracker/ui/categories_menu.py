@@ -24,15 +24,24 @@ def manage_categories(console: Console, username: str) -> None:
 def add_templates(console: Console, username: str) -> None:
     """Let the user add ready-made categories, one after another, until Back."""
     while True:
-        taken = {c.name for c in categories.list_categories(username, include_archived=True)}
-        available = [name for name in templates.list_templates() if name not in taken]
+        # casefold, like core's own check: to core "study" and "Study" are the same name,
+        # so a template whose name is taken in any case must not be offered.
+        all_categories = categories.list_categories(username, include_archived=True)
+        taken = {c.name.casefold() for c in all_categories}
+        available = [name for name in templates.list_templates() if name.casefold() not in taken]
         if not available:
             console.show(texts.ALL_TEMPLATES_ADDED)
             return
         choice = choose(console, texts.WHICH_TEMPLATE, available)
         if choice is None:
             return
-        added = categories.add_template(username, available[choice])
+        try:
+            added = categories.add_template(username, available[choice])
+        except CategoryError as error:
+            # Safety net, like the other menus: core may refuse for a reason the list
+            # didn't foresee; show its message instead of crashing the whole program.
+            console.show(str(error))
+            continue
         console.show(texts.ADDED.format(name=added.name))
 
 
