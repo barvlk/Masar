@@ -68,6 +68,9 @@ CORRELATION_MIN_DAYS: Final[int] = 14
 FIELD_TYPES: Final[tuple[str, ...]] = ("number", "text", "yes/no", "scale")
 SCALE_MIN: Final[int] = 1
 SCALE_MAX: Final[int] = 5
+# Largest value a number field accepts. Far above any real daily value (minutes, pages,
+# steps), but small enough that adding up years of entries can never overflow to inf.
+NUMBER_MAX: Final[int] = 1_000_000
 # Longest value a text field accepts. Enough for a note, but stops someone pasting a whole book.
 TEXT_MAX_LENGTH: Final[int] = 200
 

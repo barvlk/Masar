@@ -30,6 +30,11 @@ def test_scale_range_is_one_to_five() -> None:
     assert (config.SCALE_MIN, config.SCALE_MAX) == (1, 5)
 
 
+def test_number_max_is_positive() -> None:
+    """Number fields need room for real values (minutes, pages, steps)."""
+    assert config.NUMBER_MAX >= 100_000
+
+
 def test_week_start_is_a_valid_weekday() -> None:
     """WEEK_START uses date.weekday() numbers, so it must be 0 (Monday) to 6 (Sunday)."""
     assert 0 <= config.WEEK_START <= 6

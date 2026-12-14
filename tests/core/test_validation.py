@@ -1,5 +1,6 @@
 """Tests for core/validation.py: checking and converting typed values by field type."""
 
+import math
 import re
 
 import pytest
@@ -52,7 +53,14 @@ def test_valid_numbers_become_floats(raw: str, expected: float) -> None:
     assert isinstance(result, float)
 
 
-@pytest.mark.parametrize("raw", ["abc", "4,5", "12abc", "nan", "NaN", "inf", "-inf", "infinity"])
+@pytest.mark.parametrize(
+    "raw",
+    [
+        *["abc", "4,5", "12abc", "nan", "NaN", "inf", "-inf", "infinity"],
+        # Python's float() reads these too, but nobody types them on purpose.
+        *["1e3", "1E3", "1e308", "1_000", "0x10", "+5", "5..5", ".", "٫"],
+    ],
+)
 def test_non_numbers_are_rejected(raw: str) -> None:
     """Letters, commas, and the special floats nan/inf are not real measurements."""
     with pytest.raises(ValidationError, match=re.escape(validation.NUMBER_ERROR)):
@@ -64,6 +72,26 @@ def test_negative_numbers_are_rejected(raw: str) -> None:
     """Durations, hours and counts can't be below zero."""
     with pytest.raises(ValidationError, match=re.escape(validation.NEGATIVE_ERROR)):
         parse_value("number", raw)
+
+
+@pytest.mark.parametrize("raw", ["1000000", "1000000.0", ".5", "5.", "١٠٠٠٠٠٠"])
+def test_edge_number_forms_are_accepted(raw: str) -> None:
+    """The maximum itself is allowed, and a missing digit before/after the point is fine."""
+    assert parse_value("number", raw) <= config.NUMBER_MAX
+
+
+@pytest.mark.parametrize("raw", ["1000000.5", "99999999", "9" * 400])
+def test_numbers_above_the_maximum_are_rejected(raw: str) -> None:
+    """Huge values are refused with a clear message (400 nines would even become inf)."""
+    with pytest.raises(ValidationError, match=re.escape(validation.NUMBER_TOO_BIG_ERROR)):
+        parse_value("number", raw)
+
+
+def test_two_maximum_values_still_add_up_to_a_real_number() -> None:
+    """The bug: two accepted values (1e308 each) summed to inf in the weekly report."""
+    biggest = parse_value("number", str(config.NUMBER_MAX))
+    assert isinstance(biggest, float)
+    assert math.isfinite(biggest + biggest)
 
 
 # ---------------- scale ----------------

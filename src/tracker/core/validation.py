@@ -7,7 +7,7 @@ Text is stored exactly as typed. Making it safe for a specific output
 (HTML, CSV opened in Excel) happens when it is shown or exported, not here.
 """
 
-import math
+import re
 from collections.abc import Callable
 
 from tracker import config
@@ -17,9 +17,17 @@ FieldValue = float | int | bool | str
 REQUIRED_ERROR = "A value is required."
 NUMBER_ERROR = "Enter a number, like 45 or 7.5."
 NEGATIVE_ERROR = "The number can't be negative."
+NUMBER_TOO_BIG_ERROR = f"The number can be at most {config.NUMBER_MAX:,}."
 SCALE_ERROR = f"Enter a whole number from {config.SCALE_MIN} to {config.SCALE_MAX}."
 YES_NO_ERROR = "Enter yes or no (y/n)."
 TEXT_TOO_LONG_ERROR = f"Text can be at most {config.TEXT_MAX_LENGTH} characters."
+
+# The only number forms we accept: digits with an optional decimal point ("." or the
+# Arabic "٫"), and an optional "-" so a negative gets its own clear message below.
+# This is an allowlist: float() also reads "1e308", "1_000", "+5", "nan" and "inf",
+# and we'd rather list what IS allowed than chase every odd form it isn't.
+# \d matches any Unicode digit, so Arabic digits like "٤٥" pass, and float() reads them too.
+_NUMBER_PATTERN = re.compile(r"-?(\d+([.٫]\d*)?|[.٫]\d+)")
 
 _YES = {"y", "yes", "true"}
 _NO = {"n", "no", "false"}
@@ -47,20 +55,20 @@ def parse_value(field_type: str, raw: str) -> FieldValue:
 
 
 def _parse_number(text: str) -> float:
-    """Return a finite, non-negative float. Accepts Arabic digits like "٧٫٥"."""
+    """Return a non-negative float up to NUMBER_MAX. Accepts Arabic digits like "٧٫٥"."""
+    if not _NUMBER_PATTERN.fullmatch(text):
+        raise ValidationError(NUMBER_ERROR)
+
     # Python already reads Arabic digits (float("٤٥") == 45.0), but not the
     # Arabic decimal separator "٫", so we swap it for a dot.
-    try:
-        number = float(text.replace("٫", "."))
-    except ValueError:
-        raise ValidationError(NUMBER_ERROR) from None
-
-    # float() happily accepts "nan" and "inf". One of them in the data would turn
-    # every average in the reports into nan, so we reject them here.
-    if not math.isfinite(number):
-        raise ValidationError(NUMBER_ERROR)
+    number = float(text.replace("٫", "."))
     if number < 0:
         raise ValidationError(NEGATIVE_ERROR)
+    # Without a maximum, two values like 1e308 add up to inf, and every total and
+    # average in the reports breaks. A very long run of digits also becomes inf
+    # inside float(), and this check catches that too (inf > NUMBER_MAX).
+    if number > config.NUMBER_MAX:
+        raise ValidationError(NUMBER_TOO_BIG_ERROR)
     return number
 
 
