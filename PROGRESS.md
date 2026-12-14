@@ -2,14 +2,14 @@
 
 ## Current status
 - **Phase:** 1 (accounts, categories, entries: CLI). Started 2026-12-14.
-- **Next step:** Phase 1, Part A, step 2: `auth/passwords.py` (bcrypt hash + verify). Explain hashing, encryption vs hashing, and salt first.
+- **Next step:** Phase 1, Part A, step 3: `auth/accounts.py` (create_account + login, generic error, lock after 5 wrong tries). Explain the design first.
 
 ## Phase 1: in progress
 | Step | Status |
 |---|---|
 | A1. `auth/rules.py` + `tests/auth/test_rules.py` | ✅ 33/33 tests pass (whole suite), ruff clean |
-| A2. `auth/passwords.py` | ⏳ Next |
-| A3. `auth/accounts.py` | |
+| A2. `auth/passwords.py` + `tests/auth/test_passwords.py` | ✅ 45/45 tests pass (whole suite), ruff clean |
+| A3. `auth/accounts.py` | ⏳ Next |
 | B4–B6. `templates.py`, `validation.py`, `categories.py` | |
 | C7–C8.5. `file_storage.py`, `entries.py`, archiving | |
 | C2. Account management | |
@@ -42,3 +42,6 @@
 - **`re.fullmatch` for usernames:** `$` in a regex also accepts a trailing `\n`, so `re.match` would let `"ali\n"` through.
 - **Extra 72-byte password check (`PASSWORD_MAX_BYTES`):** bcrypt reads only the first 72 bytes. An Arabic letter is 2 bytes, so 64 characters can be up to 128 bytes. We keep the 8-64 character rule and also reject anything over 72 bytes.
 - **User-facing messages are constants at the top of `rules.py`:** One place to find and translate them later. Tests compare against these constants, not copied text.
+- **`verify_password` returns False on a damaged hash:** bcrypt raises `ValueError` for a non-bcrypt hash. Catching it means a broken `users.json` fails the login instead of crashing the app.
+- **Hashes are stored as `str`:** bcrypt returns bytes, but JSON can only hold text, so `hash_password` decodes the hash to UTF-8.
+- **Test fixture with `scope="module"`:** bcrypt takes about 0.25 s per hash on purpose, so the test file hashes the shared password once instead of in every test.
