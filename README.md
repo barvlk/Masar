@@ -2,21 +2,24 @@
 
 A flexible personal tracker for daily life: study, gym, sleep, courses, gaming, outings, or any category you define yourself. You can see your progress in reports and charts.
 
-> 🚧 **Work in progress.** Phase 1 (accounts, categories and daily entries in the terminal) is done. See [PROGRESS.md](PROGRESS.md).
+> 🚧 **Work in progress.** Phases 1 and 2 (accounts, categories, daily entries, reports, charts and a resource library, all in the terminal) are done. See [PROGRESS.md](PROGRESS.md).
 
-## What works today (Phase 1)
+## What works today (Phases 1 and 2)
 - **Accounts:** sign up, log in, change your password, and delete your account with all its data. Passwords are bcrypt-hashed, and 5 wrong tries lock the account for 15 minutes.
 - **Recovery codes:** 8 one-time codes at sign-up, in case you forget your password (there is no email).
 - **Categories:** ready-made templates (Study, Gym, Sleep, Courses, Gaming, Outings), or your own with `number`, `text`, `yes/no` and `scale` (1–5) fields. Archive a category without losing its history.
 - **Daily entries:** log, list, edit and delete entries. "Today" follows your time zone.
-- **Export:** all your data in one ZIP, Excel-ready.
+- **Weekly report:** for each category, the days logged, current and best streak, and each field's total or average compared with the week before.
+- **Charts:** any number or 1–5 field over time, and how your time is split between categories, saved as PNG.
+- **Correlation:** are two fields linked (for example sleep and focus)? Shown with how many days it's based on, and whether it's clear enough not to be luck.
+- **Library:** save resources (videos, courses, books, people) per category, with a rating and a note, best rated first. Only `http://` and `https://` links are accepted.
+- **Export:** all your data (entries and library) in one ZIP, Excel-ready.
 
 ## Planned features
 - Accounts with a username and password (bcrypt-hashed). Each user sees only their own data.
 - Ready-made category templates, or custom categories with `number`, `text`, `yes/no` and `scale` (1–5) fields.
-- Daily entries, streaks, weekly stats and correlations between categories.
-- A resource library for each category (tutorials, exercises, people who explain things well), with ratings.
-- A command-line interface first, then a Streamlit web app with an Arabic RTL interface.
+- A Streamlit web app with an Arabic RTL interface and a database (Phase 3).
+- Linking entries to resources, weekly goals, and sharing a resource list.
 - AI weekly reviews and progress predictions.
 
 ## Getting started

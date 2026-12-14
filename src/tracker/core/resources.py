@@ -72,10 +72,10 @@ def add_resource(
     resource = Resource(
         resource_id=uuid4().hex,
         category=category.name,  # the saved spelling, e.g. "study" -> "Study"
-        title=_clean_title(title),
+        title=clean_title(title),
         url=validate_url(url),
-        rating=_parse_rating(rating),
-        note=_clean_note(note),
+        rating=parse_rating(rating),
+        note=clean_note(note),
     )
     rows = _read_rows(username)
     rows.append(_to_row(resource))
@@ -104,7 +104,7 @@ def list_resources(
 
 def rate_resource(username: str, resource_id: str, rating: str) -> Resource:
     """Set or change a resource's rating (e.g. after trying it). "" removes the rating."""
-    new_rating = _parse_rating(rating)
+    new_rating = parse_rating(rating)
     rows = _read_rows(username)
     for row in rows:
         if row["resource_id"] == resource_id:
@@ -160,7 +160,7 @@ def validate_url(raw: str) -> str:
     return url
 
 
-def _clean_title(raw: str) -> str:
+def clean_title(raw: str) -> str:
     """Return the title without outer spaces, or raise ResourceError if empty or too long."""
     title = raw.strip()
     if not 1 <= len(title) <= config.RESOURCE_TITLE_MAX_LENGTH:
@@ -168,7 +168,7 @@ def _clean_title(raw: str) -> str:
     return title
 
 
-def _clean_note(raw: str) -> str:
+def clean_note(raw: str) -> str:
     """Return the note without outer spaces ("" is fine), or raise if too long."""
     note = raw.strip()
     if len(note) > config.TEXT_MAX_LENGTH:
@@ -176,7 +176,7 @@ def _clean_note(raw: str) -> str:
     return note
 
 
-def _parse_rating(raw: str) -> int | None:
+def parse_rating(raw: str) -> int | None:
     """Return the rating 1-5, or None if left empty (not rated yet)."""
     if not raw.strip():
         return None

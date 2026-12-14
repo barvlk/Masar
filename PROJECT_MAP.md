@@ -3,7 +3,7 @@
 هذي الخريطة توريك **وين كل ملف**، **وش وظيفته**، و**وش حالته**.
 تتحدّث بعد كل خطوة نخلصها.
 
-> 📊 **الإنجاز الحالي: 47.5%** · ✅ المرحلة 1 خلصت · 🚀 المرحلة 2: 7 من 8 (8a ✅ 8b ✅) · الجاي: 8c قائمة المكتبة
+> 📊 **الإنجاز الحالي: 50%** · ✅ المرحلة 1 · ✅ المرحلة 2 (كل خطواتها) · الجاي: مراجعة نهاية المرحلة 2
 
 ---
 
@@ -83,7 +83,7 @@ personal-tracker/
 │       ├── categories_menu.py . ✅ شاشات إدارة الأقسام
 │       ├── account_menu.py .... ✅ شاشات الحساب
 │       ├── reports_menu.py .... ✅ التقرير الأسبوعي كنص، الرسومات PNG، الارتباط
-│       ├── library_menu.py .... ⏳ المكتبة (8c)
+│       ├── library_menu.py .... ✅ المكتبة: تصفح، إضافة، تقييم، حذف
 │       ├── texts.py ........... ✅ كل نصوص الواجهة في مكان واحد (للترجمة)
 │       ├── console.py ......... ✅ قناة الكلام مع المستخدم (ask / ask_secret / show)
 │       └── web/ ............... ⬜ واجهة Streamlit (المرحلة 3)
@@ -116,7 +116,8 @@ personal-tracker/
 │   ├── ui/
 │   │   ├── conftest.py ........ ✅ 🧪 fixture `ali` لاختبارات الواجهة
 │   │   ├── test_cli.py ........ ✅ 🧪 جلسات كاملة بأجوبة جاهزة
-│   │   └── test_reports_menu.py ✅ 🧪
+│   │   ├── test_reports_menu.py ✅ 🧪
+│   │   └── test_library_menu.py ✅ 🧪
 │   └── support/
 │       └── cli_session.py ..... ✅ 🧪 FakeConsole و run_session وأرقام القوائم (مشتركة)
 │
@@ -219,10 +220,11 @@ personal-tracker/
 | `storage/file_storage.py` | `tests/storage/test_file_storage.py` | 50 |
 | `ui/` (كل الشاشات) + `main.py` | `tests/ui/test_cli.py` | 16 |
 | `ui/reports_menu.py` | `tests/ui/test_reports_menu.py` | 19 |
+| `ui/library_menu.py` | `tests/ui/test_library_menu.py` | 15 |
 | `algorithms/streaks.py` | `tests/algorithms/test_streaks.py` | 21 |
 | `algorithms/stats.py` | `tests/algorithms/test_stats.py` | 31 |
 | `algorithms/correlation.py` | `tests/algorithms/test_correlation.py` | 26 |
 | `algorithms/ranking.py` | `tests/algorithms/test_ranking.py` | 12 |
 | `analysis/reports.py` | `tests/analysis/test_reports.py` | 26 |
 | `analysis/charts.py` | `tests/analysis/test_charts.py` | 32 |
-| **المجموع** | | **582** |
+| **المجموع** | | **597** |

@@ -13,8 +13,9 @@ PASSWORD = "MySecret123"
 MENU_LOG = "1"
 MENU_RECENT = "2"
 MENU_REPORTS = "3"
-MENU_CATEGORIES = "4"
-MENU_ACCOUNT = "5"
+MENU_LIBRARY = "4"
+MENU_CATEGORIES = "5"
+MENU_ACCOUNT = "6"
 
 LOGIN = ["2", "ali", PASSWORD]  # start menu -> Log in -> username -> password
 LOGOUT_QUIT = ["0", "0"]  # main menu -> Log out, start menu -> Quit
