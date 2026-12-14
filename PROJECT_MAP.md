@@ -3,7 +3,7 @@
 هذي الخريطة توريك **وين كل ملف**، **وش وظيفته**، و**وش حالته**.
 تتحدّث بعد كل خطوة نخلصها.
 
-> 📊 **الإنجاز الحالي: 50%** · ✅ المرحلة 1 · ✅ المرحلة 2 (كل خطواتها) · الجاي: مراجعة نهاية المرحلة 2
+> 📊 **الإنجاز الحالي: 50%** · ✅ المرحلة 1 · ✅ المرحلة 2 (مع المراجعة) · الجاي: المرحلة 3 (بعد ما تقول "انتقل للمرحلة 3")
 
 ---
 
@@ -226,5 +226,5 @@ personal-tracker/
 | `algorithms/correlation.py` | `tests/algorithms/test_correlation.py` | 26 |
 | `algorithms/ranking.py` | `tests/algorithms/test_ranking.py` | 12 |
 | `analysis/reports.py` | `tests/analysis/test_reports.py` | 26 |
-| `analysis/charts.py` | `tests/analysis/test_charts.py` | 32 |
-| **المجموع** | | **597** |
+| `analysis/charts.py` | `tests/analysis/test_charts.py` | 35 |
+| **المجموع** | | **600** |

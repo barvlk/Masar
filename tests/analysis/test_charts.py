@@ -212,6 +212,25 @@ def test_another_users_time_never_appears() -> None:
     assert charts.time_split_chart("ali", now=NOW) is None
 
 
+# ---------------- user text is never read as math ----------------
+
+
+@pytest.mark.parametrize("name", ["$x^$", "a$\\frac$b", "Cost $5 and $10"])
+def test_dollar_signs_in_names_do_not_crash(name: str) -> None:
+    # matplotlib reads text between two "$" as a formula; a broken one used to crash.
+    fields = [Field("time", "number", "minutes"), Field("cost", "number", "$x^$")]
+    categories.add_custom_category("ali", name, fields)
+    log(name, TODAY, time="30", cost="5")
+
+    line = charts.field_chart("ali", name, "cost", now=NOW)  # user text in title and unit
+    assert only_axes(line).get_title(loc="left") == f"{name}: cost"  # shown as typed
+    assert only_axes(line).get_ylabel() == "$x^$"
+    split = charts.time_split_chart("ali", now=NOW)  # user text in the bar labels
+    assert [label.get_text() for label in only_axes(split).get_yticklabels()] == [name]
+    for figure in (line, split):
+        assert charts.to_png(figure).startswith(b"\x89PNG")  # drawing really happens here
+
+
 # ---------------- format_minutes and to_png ----------------
 
 

@@ -11,6 +11,10 @@ a hidden "current figure" for the whole program, which piles up in memory if not
 closed, and may try to open a window. A Figure is a normal object that is freed
 when we are done with it, and needs no screen.
 
+User text (category names, units) is always drawn with parse_math=False:
+matplotlib reads text between two "$" signs as a math formula, and a name like
+"$x^$" would make drawing crash.
+
 Known limit: matplotlib can't join Arabic letters or write right-to-left, so an
 Arabic category name shows broken. See IDEAS.md (Phase 3).
 """
@@ -27,6 +31,10 @@ from tracker import config
 from tracker.algorithms import stats
 from tracker.core import categories, entries
 from tracker.core.templates import Category, Field
+
+# The type every chart function returns. The UI uses this name, so it never
+# imports matplotlib itself (only analysis/ knows how charts are drawn).
+Chart = Figure
 
 DEFAULT_DAYS = 30
 # A field with this unit counts as "time spent" (every activity template has
@@ -97,8 +105,9 @@ def field_chart(
     )
     _style_line_axes(axes, start, today)
     _set_y_range(axes, field, series)
-    axes.set_title(f"{category.name}: {field.name}", loc="left", color=TEXT_COLOR)
-    axes.set_ylabel(field.unit or "", color=SECONDARY_TEXT_COLOR)
+    # parse_math=False: names and units are user text, never math formulas (see top).
+    axes.set_title(f"{category.name}: {field.name}", loc="left", color=TEXT_COLOR, parse_math=False)
+    axes.set_ylabel(field.unit or "", color=SECONDARY_TEXT_COLOR, parse_math=False)
     return figure
 
 
@@ -128,7 +137,7 @@ def time_split_chart(
     axes = figure.add_subplot()
     positions = range(len(ranked))
     bars = axes.barh(positions, values, height=0.6, color=SERIES_COLOR)
-    axes.set_yticks(positions, names)
+    axes.set_yticks(positions, names, parse_math=False)  # names are user text
     axes.invert_yaxis()  # barh draws the first bar at the bottom; we want it on top
 
     # The time is written at the end of each bar, so no x axis is needed.

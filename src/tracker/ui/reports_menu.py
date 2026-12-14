@@ -7,8 +7,6 @@ questions and turns the results into English text, using texts.py.
 from datetime import datetime
 from uuid import uuid4
 
-from matplotlib.figure import Figure
-
 from tracker import config
 from tracker.algorithms.correlation import Correlation
 from tracker.analysis import charts, reports
@@ -166,7 +164,7 @@ def _ask_days(console: Console) -> int:
         console.show(texts.BAD_DAYS.format(most=_MAX_CHART_DAYS))
 
 
-def _save_chart(console: Console, figure: Figure | None) -> None:
+def _save_chart(console: Console, figure: charts.Chart | None) -> None:
     """Save the chart as a PNG in a folder the user picks, and show where."""
     if figure is None:
         console.show(texts.NO_CHART_DATA)
@@ -257,7 +255,7 @@ def _choose_field(console: Console, title: str, choices: list[_FieldChoice]) -> 
 def _label(choice: _FieldChoice) -> str:
     """ "Study: focus" """
     category, field = choice
-    return f"{category.name}: {field.name}"
+    return texts.FIELD_LABEL.format(category=category.name, field=field.name)
 
 
 def _column(choice: _FieldChoice) -> tuple[str, str]:

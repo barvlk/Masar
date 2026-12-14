@@ -1,11 +1,11 @@
 # Progress
 
 ## Current status
-- **Phase:** 2 (analysis, algorithms, library). Started 2026-12-14 after "انتقل للمرحلة 2". Phase 1 finished and pushed (89b4ca6).
-- **Next step:** the end-of-Phase-2 review (all tests, code review, security review, summary, 3 questions). Then ⛔ wait for "انتقل للمرحلة 3".
-- **Overall progress:** 50% (Phase 0 + Phase 1 + all Phase 2 steps complete; end-of-phase review next) (see "How progress % is counted" below).
+- **Phase:** 2 (analysis, algorithms, library). Started and **finished 2026-12-14**. ⛔ **Waiting for the explicit "انتقل للمرحلة 3".**
+- **Next step:** Phase 3, Part A, step 1: explain the database table design (users, recovery_codes, login_attempts, user_settings, categories, fields, entries, entry_values, resources, entry_resources, goals, shared_lists) and wait for approval before any code. Only after "انتقل للمرحلة 3".
+- **Overall progress:** 50% (Phase 0 + Phase 1 + Phase 2 complete) (see "How progress % is counted" below).
 
-## Phase 2: in progress
+## Phase 2: done
 | Step | Status |
 |---|---|
 | A1. `algorithms/streaks.py` + `tests/algorithms/test_streaks.py`, pandas + matplotlib added | ✅ 369/369 tests pass, ruff clean |
@@ -18,7 +18,35 @@
 | C8a. Split `ui/cli.py` into `prompts.py`, `entries_menu.py`, `categories_menu.py`, `account_menu.py` (no behavior change) | ✅ the 16 CLI tests pass with `tests/` untouched (`git diff tests/` empty), 557/557 |
 | C8b. Reports menu (`ui/reports_menu.py`), `file_storage.write_bytes`, `reports.field_correlation`, shared test helpers in `tests/support/` | ✅ 582/582 tests pass, ruff clean |
 | C8c. Library menu (`ui/library_menu.py`), resource checks made public | ✅ 597/597 tests pass, ruff clean |
-| End-of-phase review | ⏳ next |
+| End-of-phase review (tests, code review, security review) | ✅ See "Phase 2 review" below |
+
+## Phase 2 review (2026-12-14)
+- **Tests:** 600 pass in about 20 s, also with `-W error` (no pandas or matplotlib warnings). ruff check and format are clean.
+- **Boundaries hold** (checked with grep):
+  - No `print`/`input` outside `ui/` and `main.py`.
+  - No file writes outside `storage/` (the only other hit is a read-only `is_dir()` for the Downloads folder).
+  - No `random` module.
+  - `algorithms/` imports nothing from core, analysis, ui or storage.
+  - `core/`, `auth/` and `storage/` never import `ui/` or `analysis/`.
+  - `analysis/` never imports `ui/`.
+  - pandas and matplotlib only appear in `algorithms/` and `analysis/` (after the fix below).
+- **No unused functions** (every `def` is referenced outside its definition).
+- **Security rules for Phase 2:**
+  - Library links are http(s) only (an allowlist), with hidden tabs, control characters and broken URLs refused, and re-checked in core even after the UI checks.
+  - Chart file names never contain user text (tested with a category named `../../evil`).
+  - Data isolation holds for resources, reports, charts and correlation (all take the username and go through `file_storage.user_file`).
+  - The export now includes `resources.csv`, neutralized against CSV injection.
+  - Account deletion removes the library too.
+- **Found and fixed in this review:**
+  1. **Bug (crash):** matplotlib reads text between two `$` signs as a math formula, so a category named `$x^$` crashed chart drawing (confirmed with a script). Now all user text in charts (title, unit, bar names) uses `parse_math=False`. Three tests added, and they were proved to fail on a copy of the code without the fix.
+  2. The UI imported matplotlib just for a type hint. `charts.Chart` is now the name the UI uses, so only `analysis/` knows about matplotlib.
+  3. Two display strings were built outside `texts.py` (`FIELD_LABEL`, `RESOURCE_OPTION`). They were moved there.
+- **Known limitations (accepted for now):**
+  1. Chart titles ("Time per category, last N days") are English text inside `analysis/charts.py`, not `ui/texts.py`. To revisit with the Arabic web charts in Phase 3 (IDEAS.md: Arabic text in charts).
+  2. `time_split_chart` calls `list_entries` once per category, re-reading the CSV each time. This is fine for one person's data, and a single database query replaces it in Phase 3.
+  3. User text (titles, notes, category names) is still printed raw in the terminal. It is only the user's own data, and the web app uses `html.escape` in Phase 3.
+  4. Phase 1 limitations still apply (lockout DoS, users.json race, no encryption at rest, login_attempts growth).
+- **Process note:** a `git stash` command (to test without the fix) was blocked. Correctly so, because CLAUDE.md forbids any git command that changes something. The same check was done on a scratchpad copy of `src/` instead.
 
 ## Phase 1: done
 | Step | Status |

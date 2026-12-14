@@ -105,7 +105,12 @@ def _choose_resource(console: Console, username: str) -> Resource | None:
     if not found:
         console.show(texts.NO_RESOURCES)
         return None
-    options = [f"[{_rating_text(r.rating)}] {r.title} ({r.category})" for r in found]
+    options = [
+        texts.RESOURCE_OPTION.format(
+            rating=_rating_text(r.rating), title=r.title, category=r.category
+        )
+        for r in found
+    ]
     choice = choose(console, texts.WHICH_RESOURCE, options)
     return None if choice is None else found[choice]
 
