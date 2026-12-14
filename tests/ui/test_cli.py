@@ -25,6 +25,7 @@ from support.cli_session import (
 from tracker import main as main_module
 from tracker.auth import accounts
 from tracker.core import categories, entries
+from tracker.storage import file_storage
 from tracker.ui import cli, texts
 from tracker.ui.console import Console
 
@@ -160,6 +161,27 @@ def test_export_writes_a_zip_in_the_chosen_folder(ali: str, tmp_path: Path) -> N
     console = run_session([*LOGIN, MENU_ACCOUNT, "3", str(folder), *LOGOUT_QUIT])
     [zip_file] = list(folder.glob("masar-export-ali-*.zip"))
     assert str(zip_file) in console.screen
+
+
+def test_export_to_a_folder_we_cannot_write_shows_a_message(
+    ali: str, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """A refused save (no permission, disk full...) is reported, not a crash."""
+
+    def refuse(*_args: object, **_kwargs: object) -> None:
+        raise PermissionError(13, "Permission denied")
+
+    monkeypatch.setattr(file_storage, "write_zip", refuse)
+    console = run_session([*LOGIN, MENU_ACCOUNT, "3", str(tmp_path), *LOGOUT_QUIT])
+    assert texts.SAVE_FAILED.format(reason="Permission denied") in console.screen
+
+
+def test_export_to_a_path_that_is_a_file_shows_a_message(ali: str, tmp_path: Path) -> None:
+    """A real OSError, no fakes: the "folder" the user typed is actually a file."""
+    not_a_folder = tmp_path / "notes.txt"
+    not_a_folder.write_text("hi", encoding="utf-8")
+    console = run_session([*LOGIN, MENU_ACCOUNT, "3", str(not_a_folder), *LOGOUT_QUIT])
+    assert "Couldn't save there" in console.screen
 
 
 def test_change_password_from_the_account_menu(ali: str) -> None:

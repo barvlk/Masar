@@ -59,7 +59,14 @@ def new_recovery_codes(console: Console, username: str) -> None:
 def export_data(console: Console, username: str) -> None:
     """Ask where to save, then write the user's data export there."""
     folder = ask_folder(console, texts.EXPORT_FOLDER)
-    path = export.export_user_data(username, folder)
+    try:
+        path = export.export_user_data(username, folder)
+    except OSError as error:
+        # The folder is typed by the user, so it may be read-only, a file, or on a full
+        # disk. That is a normal situation, not a bug: explain it and go back to the menu.
+        # strerror is the short reason ("Permission denied"); some OSErrors don't have one.
+        console.show(texts.SAVE_FAILED.format(reason=error.strerror or error))
+        return
     console.show(texts.EXPORTED.format(path=path))
 
 
