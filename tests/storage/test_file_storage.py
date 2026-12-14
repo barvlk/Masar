@@ -9,6 +9,7 @@ from pathlib import Path
 
 import pytest
 
+from tracker import config
 from tracker.storage import file_storage
 
 
@@ -73,3 +74,28 @@ def test_damaged_file_raises_instead_of_returning_empty(tmp_path: Path) -> None:
     path.write_text("{ this is not json", encoding="utf-8")
     with pytest.raises(json.JSONDecodeError):
         file_storage.read_json(path)
+
+
+# ---------------- user_file (path-traversal guard) ----------------
+
+
+def test_user_file_points_inside_the_users_folder() -> None:
+    """A normal username and filename give data/users/<username>/<filename>."""
+    path = file_storage.user_file("ali", "config.json")
+    assert path == (config.USERS_DIR / "ali" / "config.json").resolve()
+
+
+@pytest.mark.parametrize(
+    "username", ["../ali", "ali/../sara", "..", "", "Ali", "ali\\sara", "/etc", "ali\n"]
+)
+def test_user_file_rejects_bad_usernames(username: str) -> None:
+    """Layer 1: anything that isn't a plain username is refused before building a path."""
+    with pytest.raises(ValueError, match="Invalid username"):
+        file_storage.user_file(username, "config.json")
+
+
+@pytest.mark.parametrize("filename", ["../sara/config.json", "../../users.json", "", "."])
+def test_user_file_rejects_filenames_that_escape(filename: str) -> None:
+    """Layer 2: even with a valid username, the final path must stay in that user's folder."""
+    with pytest.raises(ValueError, match="escapes the user folder"):
+        file_storage.user_file("ali", filename)

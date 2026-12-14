@@ -12,3 +12,9 @@ For each one: the idea, which phase it fits, and how complex it is.
 - **Idea:** Let a custom number field set its own range, e.g. "weight change" from -10 to 10, or "sleep hours" from 0 to 24. Right now every number must be 0 or more, with no upper limit.
 - **Phase:** Late Phase 1 (custom categories) or Phase 3 (the `fields` table can hold `min_value` and `max_value` columns).
 - **Complexity:** Low to medium. Add optional `min`/`max` to `Field`, and `_parse_number` checks them.
+
+## Rename a category (and edit its fields)
+- **Idea:** Let the user rename a category or add a field to it later.
+- **Why it waits:** In Phase 1, `entries.csv` stores the category **name**, so a rename would split old entries from new ones. Adding a field is safe. Removing one should archive it, not delete it.
+- **Phase:** 3. The `categories` table gives each category a stable `category_id`, and entries point to that, so a rename becomes a one-row update.
+- **Complexity:** Low in Phase 3. Medium if done in Phase 1, because every row in `entries.csv` would need rewriting.

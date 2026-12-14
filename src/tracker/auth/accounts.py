@@ -37,12 +37,15 @@ class LoginError(Exception):
     """Raised when login fails. The message is always safe to show to the user."""
 
 
-def create_account(username: str, password: str, users_file: Path = config.USERS_FILE) -> str:
+def create_account(username: str, password: str, users_file: Path | None = None) -> str:
     """Create a new account and return its normalized username.
 
     Raises AccountError if the username or password breaks the rules,
     or if the username is already taken (case-insensitive).
     """
+    # Read config at call time, not as a default argument: defaults are computed only
+    # once, when the module loads, so later changes (like in tests) would be ignored.
+    users_file = users_file or config.USERS_FILE
     name = rules.normalize_username(username)
     errors = rules.validate_username(name) + rules.validate_password(password)
     if errors:
@@ -65,7 +68,7 @@ def create_account(username: str, password: str, users_file: Path = config.USERS
 def login(
     username: str,
     password: str,
-    users_file: Path = config.USERS_FILE,
+    users_file: Path | None = None,
     now: datetime | None = None,
 ) -> str:
     """Check the username and password. Return the normalized username on success.
@@ -74,6 +77,7 @@ def login(
     for a while after too many wrong passwords in a row.
     `now` is only passed by tests, to pretend time has passed.
     """
+    users_file = users_file or config.USERS_FILE
     now = now or datetime.now(UTC)
     name = rules.normalize_username(username)
 

@@ -1,0 +1,175 @@
+"""Tests for core/categories.py: each user's own categories.
+
+conftest.py points config.USERS_DIR at a temporary folder for every test,
+so these tests never touch the real data/ folder.
+"""
+
+import re
+
+import pytest
+
+from tracker import config
+from tracker.core import categories
+from tracker.core.categories import CategoryError
+from tracker.core.templates import Field
+from tracker.storage import file_storage
+
+PAGES = Field("pages", "number", "pages")
+
+
+def error_text(template: str, **values: str) -> str:
+    """Build the exact message regex for pytest.raises(match=...)."""
+    return re.escape(template.format(**values))
+
+
+# ---------------- data isolation ----------------
+
+
+def test_new_user_has_no_categories() -> None:
+    """Before adding anything, the list is empty (and no file is needed)."""
+    assert categories.list_categories("ali") == []
+
+
+def test_users_cannot_see_each_others_categories() -> None:
+    """ali's categories live only in ali's file; sara sees nothing of them."""
+    categories.add_template("ali", "Study")
+    assert [c.name for c in categories.list_categories("ali")] == ["Study"]
+    assert categories.list_categories("sara") == []
+
+
+def test_categories_are_saved_in_the_users_own_folder() -> None:
+    """The file is data/users/<username>/config.json, inside the users folder."""
+    categories.add_template("ali", "Gym")
+    expected = config.USERS_DIR / "ali" / categories.CONFIG_FILENAME
+    assert expected.is_file()
+
+
+@pytest.mark.parametrize("username", ["../ali", "ali/../sara", "..", "Ali"])
+def test_path_traversal_usernames_are_refused(username: str) -> None:
+    """A crafted username can't reach another folder, for reading or writing."""
+    with pytest.raises(ValueError, match="Invalid username"):
+        categories.list_categories(username)
+    with pytest.raises(ValueError, match="Invalid username"):
+        categories.add_template(username, "Study")
+
+
+# ---------------- templates ----------------
+
+
+def test_added_template_survives_reloading() -> None:
+    """After saving, reading the file again gives back the same Category object."""
+    added = categories.add_template("ali", "sleep")
+    assert added.name == "Sleep"
+    assert categories.list_categories("ali") == [added]
+
+
+@pytest.mark.parametrize("again", ["Study", "study", " STUDY "])
+def test_same_template_twice_is_refused(again: str) -> None:
+    """Two categories with the same name would mix their entries together."""
+    categories.add_template("ali", "Study")
+    with pytest.raises(CategoryError, match="already have a category"):
+        categories.add_template("ali", again)
+
+
+def test_unknown_template_is_refused() -> None:
+    """The template error reaches the UI as a CategoryError."""
+    with pytest.raises(CategoryError, match="Unknown template"):
+        categories.add_template("ali", "Cooking")
+
+
+def test_get_category_ignores_case() -> None:
+    """Users can type the name in any case."""
+    categories.add_template("ali", "Gym")
+    assert categories.get_category("ali", " gym ").name == "Gym"
+
+
+def test_get_missing_category_raises() -> None:
+    """Asking for a category the user doesn't have names it in the error."""
+    with pytest.raises(
+        CategoryError, match=error_text(categories.CATEGORY_NOT_FOUND_ERROR, name="Gym")
+    ):
+        categories.get_category("ali", "Gym")
+
+
+# ---------------- custom categories ----------------
+
+
+def test_custom_category_is_saved_with_arabic_name() -> None:
+    """Category names can be Arabic: they live inside the file, never in a path."""
+    reading = categories.add_custom_category("ali", "  قراءة ", [PAGES])
+    assert reading.name == "قراءة"
+    assert categories.get_category("ali", "قراءة") == reading
+
+
+def test_field_names_are_normalized() -> None:
+    """ "Pages Read" and "Mood - Morning" become clean snake_case keys."""
+    category = categories.add_custom_category(
+        "ali",
+        "Reading",
+        [Field("Pages Read", "number", " pages "), Field("Mood - Morning", "scale")],
+    )
+    assert [f.name for f in category.fields] == ["pages_read", "mood_morning"]
+    assert category.fields[0].unit == "pages"
+
+
+def test_blank_unit_becomes_none() -> None:
+    """A unit of only spaces means "no unit"."""
+    category = categories.add_custom_category("ali", "Reading", [Field("pages", "number", "  ")])
+    assert category.fields[0].unit is None
+
+
+@pytest.mark.parametrize("name", ["", "   ", "x" * (config.CATEGORY_NAME_MAX_LENGTH + 1)])
+def test_bad_category_name_is_refused(name: str) -> None:
+    """Empty names and names over the limit are refused."""
+    with pytest.raises(CategoryError, match=re.escape(categories.CATEGORY_NAME_ERROR)):
+        categories.add_custom_category("ali", name, [PAGES])
+
+
+def test_custom_name_clashing_with_existing_category_is_refused() -> None:
+    """A custom "study" can't sit next to the Study template."""
+    categories.add_template("ali", "Study")
+    with pytest.raises(CategoryError, match="already have a category"):
+        categories.add_custom_category("ali", "study", [PAGES])
+
+
+@pytest.mark.parametrize("count", [0, config.MAX_FIELDS_PER_CATEGORY + 1])
+def test_wrong_number_of_fields_is_refused(count: int) -> None:
+    """A category needs at least 1 field and at most MAX_FIELDS_PER_CATEGORY."""
+    fields = [Field(f"field_{i}", "number") for i in range(count)]
+    with pytest.raises(CategoryError, match=re.escape(categories.FIELD_COUNT_ERROR)):
+        categories.add_custom_category("ali", "Too", fields)
+
+
+@pytest.mark.parametrize("bad_name", ["عدد", "1pages", "pages!", "_x", "x" * 31, ""])
+def test_bad_field_names_are_refused(bad_name: str) -> None:
+    """Field keys must be English snake_case starting with a letter."""
+    with pytest.raises(CategoryError, match="must start with an English letter"):
+        categories.add_custom_category("ali", "Reading", [Field(bad_name, "number")])
+
+
+def test_duplicate_field_names_are_refused() -> None:
+    """ "Pages" and "pages" become the same key, so they clash."""
+    fields = [Field("Pages", "number"), Field("pages", "text")]
+    with pytest.raises(CategoryError, match="can't share the name"):
+        categories.add_custom_category("ali", "Reading", fields)
+
+
+def test_unknown_field_type_is_refused() -> None:
+    """Only the four types in config.FIELD_TYPES are allowed."""
+    with pytest.raises(CategoryError, match=re.escape(categories.FIELD_TYPE_ERROR)):
+        categories.add_custom_category("ali", "Reading", [Field("pages", "numbr")])
+
+
+def test_unit_on_a_text_field_is_refused() -> None:
+    """Units only make sense for numbers."""
+    with pytest.raises(CategoryError, match=re.escape(categories.FIELD_UNIT_ERROR)):
+        categories.add_custom_category("ali", "Reading", [Field("book", "text", "pages")])
+
+
+def test_refused_category_is_not_saved() -> None:
+    """A failed add leaves the user's file unchanged."""
+    categories.add_template("ali", "Gym")
+    with pytest.raises(CategoryError):
+        categories.add_custom_category("ali", "Bad", [])
+    saved = file_storage.read_json(file_storage.user_file("ali", categories.CONFIG_FILENAME))
+    assert [c["name"] for c in saved["categories"]] == ["Gym"]

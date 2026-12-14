@@ -57,5 +57,10 @@ SCALE_MAX: Final[int] = 5
 # Longest value a text field accepts. Enough for a note, but stops someone pasting a whole book.
 TEXT_MAX_LENGTH: Final[int] = 200
 
+# Category limits. Names live inside JSON/CSV (never in a file path), so Arabic is fine.
+CATEGORY_NAME_MAX_LENGTH: Final[int] = 30
+FIELD_NAME_MAX_LENGTH: Final[int] = 30
+MAX_FIELDS_PER_CATEGORY: Final[int] = 10
+
 # Long-format columns: one row per (entry, field), so any category fits the same file.
 ENTRY_COLUMNS: Final[tuple[str, ...]] = ("entry_id", "date", "category", "field", "value")
