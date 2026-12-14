@@ -1,11 +1,11 @@
 # Progress
 
 ## Current status
-- **Phase:** 1 (accounts, categories, entries: CLI). Started 2026-12-14.
-- **Next step:** Phase 1, Part D, step 9: `ui/cli.py` + `main.py` (start menu: sign up / log in / recover; main menu: daily entry / manage categories / recent entries / account / quit). Explain first. This is the LAST step of Phase 1. After it comes the end-of-phase review (tests, code review, security review, summary + 3 questions).
-- **Overall progress:** ~28% (see "How progress % is counted" below).
+- **Phase:** 1 (accounts, categories, entries: CLI). Started and **finished 2026-12-14**. ⛔ **Waiting for the explicit "انتقل للمرحلة 2".**
+- **Next step:** Phase 2, Part A, step 1: `algorithms/streaks.py`. ⚠️ The USER writes it: explain the idea step by step, then review his code. Only after "انتقل للمرحلة 2".
+- **Overall progress:** 30% (Phase 0 + Phase 1 complete) (see "How progress % is counted" below).
 
-## Phase 1: in progress
+## Phase 1: done
 | Step | Status |
 |---|---|
 | A1. `auth/rules.py` + `tests/auth/test_rules.py` | ✅ 33/33 tests pass (whole suite), ruff clean |
@@ -22,7 +22,24 @@
 | C2b. Recovery codes (`auth/recovery.py` + `accounts.recover_account` / `regenerate_recovery_codes`) + tests | ✅ 287/287 tests pass, ruff clean |
 | C2c. Export data (`core/export.py` + `file_storage.write_zip` + `accounts.account_summary`) + tests | ✅ 313/313 tests pass, ruff clean |
 | C2d. Delete account (`accounts.delete_account` + `file_storage.delete_user_folder`) + tests | ✅ 332/332 tests pass, ruff clean |
-| D9. `cli.py` + `main.py` | ⏳ Next |
+| D9. `ui/cli.py` + `ui/texts.py` + `ui/console.py` + `main.py` + `tests/ui/test_cli.py`, `masar` command | ✅ 348/348 tests pass, ruff clean |
+| End-of-phase review (tests, code review, security review) | ✅ See "Phase 1 review" below |
+
+## Phase 1 review (2026-12-14)
+- **Tests:** 348 pass in ~9 s. ruff check and format are clean.
+- **Boundaries hold** (checked with grep): no `print`/`input` outside `ui/` and `main.py`, no file access outside `storage/file_storage.py`, no `random` module anywhere (only `secrets`).
+- **Security rules from CLAUDE.md that apply to Phase 1:** all are met. bcrypt only, `checkpw` via `verify_password`, generic login message, password 8-64 characters + letter + digit + ≤72 bytes, username rules + lowercase, lockout after 5 (shared by login, recovery, change password, new codes, delete), data isolation + two-layer path guard, `.env` and `data/` git-ignored, change password needs the old one, export + delete, recovery codes shown once and hashed, `getpass`. (SQL, html.escape, URLs, web sessions and uploads belong to later phases.)
+- **Known limitations, accepted for a local CLI:**
+  1. Anyone can lock any account by failing 5 times (lockout denial of service). In Phase 3 (web), add limits per IP or device.
+  2. `users.json` is read-modify-write. Two app windows writing at the same moment could lose one change. A database transaction fixes this in Phase 3.
+  3. Data on disk is not encrypted. Anyone with access to this computer account can read `data/` (password hashes are still safe).
+  4. User text is printed raw in the terminal. Only your own data is shown in Phase 1, and the web uses `html.escape` in Phase 3.
+  5. `login_attempts` only grows (see IDEAS.md).
+- **Code review notes for later:**
+  1. `ui/cli.py` is the biggest file (~490 lines). Split it per menu when Phase 2 adds reports and the library.
+  2. `categories.py` and `entries.py` both read the user's `config.json` (categories and time zone). A small `core/settings.py` could own that file.
+  3. Messages live in two places: `ui/texts.py` (CLI) and constants next to the rules (auth/core errors). Both need translating later.
+- **Fixed during review:** A CLI test used `... or True` (always passing). It now checks the real prompt.
 
 ## How progress % is counted
 Each phase gets a weight based on its size: Phase 0 = 5%, 1 = 25%, 2 = 20%, 3 = 35%, 4 = 10%, 5 = 5%.
@@ -108,3 +125,6 @@ Report the % to the user after every finished step.
 - **`delete_account(username, password, confirmation)` (2026-12-14):** Two confirmations. Typing the username stops accidents, and is checked first (no bcrypt, no attempt counted). The password goes through `_confirm_password` with the lockout, which stops someone else at an unlocked computer.
 - **Deletion order: data folder FIRST, then the account entry:** A failure in between leaves an account with no data, which is safe and can be retried. The reverse order could leave an orphan folder that a future sign-up with the same name would inherit (a privacy leak). This is tested by breaking `shutil.rmtree`.
 - **`file_storage.delete_user_folder` and the shared `_user_dir` guard:** The resolved folder must sit directly inside `USERS_DIR` (never `USERS_DIR` itself, never elsewhere, links followed). `user_file` uses the same guard. Exports saved outside `data/` are the user's own copies and are not touched.
+- **CLI split into 3 files (2026-12-14):** `ui/texts.py` (all CLI text, for easy translation, as CLAUDE.md asks), `ui/console.py` (`Console` with `ask` / `ask_secret` / `show`, so tests inject a `FakeConsole` with scripted answers), `ui/cli.py` (menus only, no app rules). Values are checked field by field as they are typed (re-ask on error), and the core functions re-check them anyway. New passwords are typed twice. Recovery codes stay on screen until Enter is pressed.
+- **`entries.value_to_text` is public:** It is used by both the CSV and the CLI display (DRY).
+- **Installable package:** `pyproject.toml` has `[build-system]` (setuptools, `src/` layout), `dependencies`, and `[project.scripts] masar = "tracker.main:main"`. `pip install -e .` gives the `masar` command, and code edits show without reinstalling.

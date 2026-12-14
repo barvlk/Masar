@@ -194,8 +194,11 @@ def _parse_values(category: Category, raw_values: dict[str, str]) -> dict[str, F
     return values
 
 
-def _value_to_text(value: FieldValue) -> str:
-    """Turn a value into the text saved in the CSV: True -> "yes", 45.0 -> "45"."""
+def value_to_text(value: FieldValue) -> str:
+    """Turn a value into text: True -> "yes", 45.0 -> "45".
+
+    Used for the CSV and for showing values on screen, so both always match.
+    """
     # bool must be checked first: in Python, True is also an int (True == 1).
     if isinstance(value, bool):
         return "yes" if value else "no"
@@ -230,7 +233,7 @@ def _entry_to_rows(entry: Entry) -> list[dict[str, str]]:
             "date": entry.date.isoformat(),
             "category": entry.category,
             "field": field_name,
-            "value": _value_to_text(value),
+            "value": value_to_text(value),
         }
         for field_name, value in entry.values.items()
     ]

@@ -3,7 +3,7 @@
 هذي الخريطة توريك **وين كل ملف**، **وش وظيفته**، و**وش حالته**.
 تتحدّث بعد كل خطوة نخلصها.
 
-> 📊 **الإنجاز الحالي: 28%** · المرحلة 1 · الخطوة الجاية: 9 (واجهة التيرمنال) — آخر خطوة في المرحلة 1
+> 📊 **الإنجاز الحالي: 30%** · ✅ المرحلة 1 خلصت · الجاي: المرحلة 2 (بعد ما تقول "انتقل للمرحلة 2")
 
 ---
 
@@ -32,7 +32,7 @@ personal-tracker/
 ├── 📝 README.md ............... ✅ تعريف المشروع لزوار GitHub
 ├── 📝 IDEAS.md ................ ✅ أفكار مؤجلة (عشان ما تشتتنا)
 ├── requirements.txt ........... ✅ المكتبات: bcrypt, pytest, ruff, tzdata
-├── pyproject.toml ............. ✅ إعدادات pytest و ruff
+├── pyproject.toml ............. ✅ إعدادات pytest و ruff + تثبيت الحزمة وأمر masar
 ├── .gitignore ................. ✅ قائمة الأشياء اللي ما ترتفع
 ├── .env.example ............... ✅ مثال لملف الأسرار (بدون أسرار حقيقية)
 ├── 🚫 .env .................... ⬜ الأسرار الحقيقية (المرحلة 4: مفتاح Claude API)
@@ -41,7 +41,7 @@ personal-tracker/
 ├── src/tracker/ ............... 📦 كود التطبيق كله هنا
 │   ├── __init__.py ............ ✅ يخلي المجلد "حزمة" بايثون تقدر تستورد منها
 │   ├── config.py .............. ✅ لوحة الإعدادات: المسارات وكل الأرقام الثابتة
-│   ├── main.py ................ ⏳ نقطة تشغيل البرنامج (الخطوة 9)
+│   ├── main.py ................ ✅ نقطة تشغيل البرنامج (أمر `masar`)
 │   │
 │   ├── auth/ .................. 🔐 الأمان والحسابات
 │   │   ├── rules.py ........... ✅ 🔐 حارس البوابة: شروط اسم المستخدم وكلمة المرور
@@ -77,7 +77,9 @@ personal-tracker/
 │   │   └── weekly_summary.py .. ⬜ مراجعة أسبوعية من Claude (المرحلة 4)
 │   │
 │   └── ui/ .................... 🖥️ الواجهات
-│       ├── cli.py ............. ⏳ واجهة التيرمنال (الخطوة 9)
+│       ├── cli.py ............. ✅ واجهة التيرمنال: القوائم بس، بدون منطق
+│       ├── texts.py ........... ✅ كل نصوص الواجهة في مكان واحد (للترجمة)
+│       ├── console.py ......... ✅ قناة الكلام مع المستخدم (ask / ask_secret / show)
 │       └── web/ ............... ⬜ واجهة Streamlit (المرحلة 3)
 │
 ├── tests/ ..................... 🧪 الاختبارات (نفس تقسيم src)
@@ -94,8 +96,10 @@ personal-tracker/
 │   │   ├── test_categories.py . ✅ 🧪
 │   │   ├── test_entries.py .... ✅ 🧪
 │   │   └── test_export.py ..... ✅ 🧪
-│   └── storage/
-│       └── test_file_storage.py ✅ 🧪
+│   ├── storage/
+│   │   └── test_file_storage.py ✅ 🧪
+│   └── ui/
+│       └── test_cli.py ........ ✅ 🧪 جلسات كاملة بأجوبة جاهزة (FakeConsole)
 │
 └── 🚫 data/ ................... بيانات المستخدمين (تنسوى لما تشغّل البرنامج)
     ├── users.json ............. 🔐 الحسابات: اسم + بصمة كلمة المرور + بصمات رموز الاسترداد + عداد المحاولات
@@ -142,7 +146,7 @@ personal-tracker/
 
 | # | الملف | وش يصير |
 |---|---|---|
-| 1 | `ui/cli.py` ⬜ | يسألك: `duration (minutes):`، وأنت تكتب `45` |
+| 1 | `ui/cli.py` ✅ | يسألك: `duration (minutes):`، وأنت تكتب `45` |
 | 2 | `core/entries.py` ✅ | `add_entry("ali", "Study", {"duration": "45"})` |
 | 3 | `core/categories.py` ✅ | "عند ali قسم Study؟ إيه، وفيه حقل duration نوعه number" |
 | 4 | `core/validation.py` ✅ | `"45"` رقم صحيح وموجب ← `45.0` |
@@ -169,6 +173,9 @@ personal-tracker/
 | تفهم ليش نحذف المجلد قبل الحساب | [accounts.py](src/tracker/auth/accounts.py) (دالة `delete_account`) |
 | تفهم الحفظ الآمن (ملف مؤقت ثم `os.replace`) | [file_storage.py](src/tracker/storage/file_storage.py) (دالة `_atomic_write`) |
 | تعرف ليش اتخذنا قرار معيّن | [PROGRESS.md](PROGRESS.md) (قسم Design decisions) |
+| تشغّل البرنامج | `masar` في التيرمنال، بعد ما تفعّل الـ venv |
+| تغيّر أي نص يظهر في التيرمنال | [texts.py](src/tracker/ui/texts.py) |
+| تفهم كيف نختبر الواجهة بدون ما أحد يكتب | [console.py](src/tracker/ui/console.py) و [test_cli.py](tests/ui/test_cli.py) |
 | تشغّل الاختبارات | `python -m pytest` في التيرمنال، بعد ما تفعّل الـ venv |
 | تفحص ترتيب الكود | `ruff check .` و `ruff format .` |
 
@@ -189,4 +196,5 @@ personal-tracker/
 | `core/entries.py` | `tests/core/test_entries.py` | 29 |
 | `core/export.py` | `tests/core/test_export.py` | 22 |
 | `storage/file_storage.py` | `tests/storage/test_file_storage.py` | 48 |
-| **المجموع** | | **332** |
+| `ui/cli.py` + `main.py` | `tests/ui/test_cli.py` | 16 |
+| **المجموع** | | **348** |

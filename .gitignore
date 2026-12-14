@@ -13,6 +13,9 @@ venv/
 # Compiled bytecode Python creates to start faster; regenerated automatically.
 __pycache__/
 *.py[cod]
+# Created by `pip install -e .`; rebuilt on every install.
+*.egg-info/
+build/
 
 # ---- Tool caches ----
 # Temporary files from pytest and ruff; safe to delete anytime.
