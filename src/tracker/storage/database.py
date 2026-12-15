@@ -13,11 +13,12 @@ for a user who doesn't exist, or two values in one cell are refused by the datab
 itself. And deleting a user deletes everything that belongs to them (ON DELETE
 CASCADE), which is how "delete my account and all my data" stays true.
 
-This step (C4a) only defines the tables and the connection; core/ and auth/ move
-onto it one module at a time in the next steps.
+core/ and auth/ move onto these tables one module at a time; auth/accounts.py is first.
 """
 
 import os
+import threading
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -44,6 +45,10 @@ from sqlalchemy import (
 from tracker import config
 
 metadata = MetaData()
+
+# One engine per database URL, shared by the whole app (see get_engine).
+_engines: dict[str, Engine] = {}
+_engines_lock = threading.Lock()
 
 # Shorthand for "this row belongs to a user, and goes away with them".
 CASCADE = "CASCADE"
@@ -245,6 +250,40 @@ def database_url() -> str:
     """Where the database is: MASAR_DATABASE_URL if set (Postgres on the server),
     otherwise the SQLite file in data/ (development)."""
     return os.environ.get("MASAR_DATABASE_URL") or f"sqlite:///{config.DATABASE_FILE}"
+
+
+def get_engine() -> Engine:
+    """Return the app's engine for the current database_url(), creating it on first use.
+
+    An engine keeps a pool of open connections, so we make ONE per database and reuse
+    it everywhere. The lock stops two web requests that arrive together at startup
+    from both creating the tables at the same moment.
+    """
+    url = database_url()
+    with _engines_lock:
+        if url not in _engines:
+            _engines[url] = make_engine(url)
+        return _engines[url]
+
+
+def dispose_engines() -> None:
+    """Close every open engine and forget them (tests do this after each test)."""
+    with _engines_lock:
+        for engine in _engines.values():
+            engine.dispose()
+        _engines.clear()
+
+
+def as_utc(value: datetime | None) -> datetime | None:
+    """Return a time read from the database as a UTC-aware datetime.
+
+    SQLite has no time-zone type, so it gives back "naive" times (no zone). We always
+    save UTC, so a naive time IS UTC. Postgres already returns aware times; those pass
+    through unchanged. Without this, comparing with datetime.now(UTC) raises TypeError.
+    """
+    if value is None or value.tzinfo is not None:
+        return value
+    return value.replace(tzinfo=UTC)
 
 
 def make_engine(url: str | None = None) -> Engine:

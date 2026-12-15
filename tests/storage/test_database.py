@@ -7,6 +7,7 @@ import pytest
 from sqlalchemy import Engine, func, insert, inspect, select
 from sqlalchemy.exc import IntegrityError
 
+from tracker import config
 from tracker.storage import database as db
 
 NOW = datetime(2026, 12, 15, 12, 0, tzinfo=UTC)
@@ -177,3 +178,23 @@ def test_user_text_is_stored_as_text_never_run(engine: Engine) -> None:
     with engine.connect() as conn:
         assert conn.execute(select(db.categories.c.name)).scalar_one() == attack
     assert "users" in inspect(engine).get_table_names()
+
+
+def test_get_engine_is_made_once_and_reused() -> None:
+    """The whole app shares one engine (one pool of connections) per database."""
+    assert db.get_engine() is db.get_engine()
+
+
+def test_get_engine_follows_the_configured_file() -> None:
+    """Tests point DATABASE_FILE at a temp folder (conftest), and get_engine uses it."""
+    db.get_engine()
+    assert config.DATABASE_FILE.exists()
+
+
+def test_as_utc_marks_naive_times_as_utc() -> None:
+    """SQLite gives back times without a zone; we always saved UTC, so they ARE UTC."""
+    naive = datetime(2026, 12, 15, 9, 30)
+    assert db.as_utc(naive) == datetime(2026, 12, 15, 9, 30, tzinfo=UTC)
+    aware = datetime(2026, 12, 15, 9, 30, tzinfo=UTC)
+    assert db.as_utc(aware) is aware
+    assert db.as_utc(None) is None

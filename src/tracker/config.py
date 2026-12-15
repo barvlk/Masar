@@ -17,7 +17,7 @@ PROJECT_ROOT: Final[Path] = Path(__file__).resolve().parents[2]
 # All user data lives here. This folder is in .gitignore and never uploaded.
 DATA_DIR: Final[Path] = PROJECT_ROOT / "data"
 
-# Accounts file: usernames + password hashes only (never plain passwords).
+# The OLD accounts file (before the database). Only the migration script (C5) reads it now.
 USERS_FILE: Final[Path] = DATA_DIR / "users.json"
 
 # Each user gets their own folder inside this one: data/users/<username>/
@@ -55,6 +55,9 @@ LOCKOUT_MINUTES: Final[int] = 15
 # Long on purpose: the user asked not to log in every time. Logging out ends it at once,
 # and every page shows whose account is open (so a shared device is noticed).
 SESSION_IDLE_DAYS: Final[int] = 30
+# ...and after this many days in total, even if used every day, so a stolen
+# session can't live forever. Then the user logs in once more.
+SESSION_MAX_DAYS: Final[int] = 90
 # Rate limits per IP address: (max requests, window in seconds). These sit ON TOP of the
 # per-account lockout: the lockout protects one account, these slow down one attacker
 # who tries many accounts (or locks other people out on purpose).
