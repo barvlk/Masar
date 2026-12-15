@@ -21,12 +21,17 @@
   {% if card.goal %}
   <div class="goal{% if card.goal.reached %} goal--reached{% endif %}">
     <progress class="goal__bar" value="{{ card.goal.done }}" max="{{ card.goal.goal }}">{{ card.goal.text }}</progress>
-    <p class="goal__text">
+    {# Pressing the goal line opens the goal window, to change or remove it. #}
+    <button class="goal__text" type="button" aria-label="{{ t("goal.edit") }}"
+            hx-get="/today/goal?category={{ card.name | urlencode }}" hx-target="#log-dialog-body" hx-swap="innerHTML">
       {% if card.goal.reached %}{{ icon("check") }}{{ t("goal.reached") }} · {% else %}{{ icon("target") }}{% endif %}{{ card.goal.text }}
-    </p>
+    </button>
   </div>
   {% elif card.can_have_goal %}
-  <a class="goal__set" href="/categories">{{ icon("target") }}{{ t("goal.set_hint") }}</a>
+  <button class="goal__set" type="button"
+          hx-get="/today/goal?category={{ card.name | urlencode }}" hx-target="#log-dialog-body" hx-swap="innerHTML">
+    {{ icon("target") }}{{ t("goal.set_hint") }}
+  </button>
   {% endif %}
   {% if card.streak %}
   <p class="streak">{{ icon("flame") }}{{ t("today.streak", days=card.streak_text) }}</p>

@@ -382,3 +382,123 @@ def test_old_goal_question_disappears_once_there_is_a_goal(anon: TestClient) -> 
 
 def test_new_study_has_no_goal_question(client: TestClient) -> None:
     assert 'name="goal_met"' not in client.get("/today/log?category=Study").text
+
+
+# ---------------- improvement 2: undo in the "saved" toast ----------------
+
+
+def test_saved_toast_offers_undo_for_the_new_entry(client: TestClient) -> None:
+    html = log(client, duration="45").text
+    [saved] = entries.list_entries("ali")
+    assert f'hx-post="/today/entries/{saved.entry_id}/undo"' in html
+    assert f'hx-target="#{card_id("Study")}"' in html
+    assert "toast--action" in html  # stays longer, so there is time to press it
+
+
+def test_undo_deletes_the_entry_and_redraws(client: TestClient) -> None:
+    log(client, duration="45")
+    [saved] = entries.list_entries("ali")
+    response = client.post(f"/today/entries/{saved.entry_id}/undo")
+    assert entries.list_entries("ali") == []
+    assert "ما سجّلت اليوم" in response.text  # the card
+    assert "0 من 7 أيام" in response.text  # the week, out of band
+    assert "اتلغى التسجيل" in response.text  # the new toast
+    assert "/undo" not in response.text  # no "undo the undo"
+
+
+def test_undo_only_touches_my_own_entries(client: TestClient) -> None:
+    accounts.create_account("sara", PASSWORD)
+    categories.add_template("sara", "Study")
+    theirs = entries.add_entry("sara", "Study", {"duration": "45"})
+    assert client.post(f"/today/entries/{theirs.entry_id}/undo").status_code == 404
+    assert entries.get_entry("sara", theirs.entry_id)
+
+
+def test_undo_needs_the_csrf_token(client: TestClient) -> None:
+    log(client, duration="45")
+    [saved] = entries.list_entries("ali")
+    del client.headers["X-CSRF-Token"]
+    assert client.post(f"/today/entries/{saved.entry_id}/undo").status_code == 403
+    assert entries.list_entries("ali") == [saved]
+
+
+def test_other_toasts_have_no_undo(client: TestClient) -> None:
+    """Only a fresh quick log can be undone; settings and edits just say "saved"."""
+    html = client.post("/settings/appearance", data={"theme": "light"}).text
+    assert "toast__undo" not in html
+
+
+# ---------------- improvement 3: preset buttons from my own entries ----------------
+
+
+def test_buttons_learn_my_usual_durations(client: TestClient) -> None:
+    for _ in range(5):
+        add("40")
+    html = client.get("/today/log", params={"category": "Study"}).text
+    assert 'value="40"' in html  # my usual 40 minutes is a button now
+    assert "40 دقيقة" in html
+
+
+def test_new_users_get_the_usual_buttons(client: TestClient) -> None:
+    html = client.get("/today/log", params={"category": "Study"}).text
+    assert 'value="40"' not in html
+    assert 'value="45"' in html
+
+
+def test_editing_my_usual_value_shows_its_button(client: TestClient) -> None:
+    """40 is a personal button now, so editing a 40 shows that button, not "other"."""
+    for _ in range(5):
+        add("40")
+    entry = entries.list_entries("ali")[0]
+    html = client.get(f"/today/entries/{entry.entry_id}/edit").text
+    assert re.search(r'value="40"\s+checked', html)
+    assert not re.search(r'value="other"\s+checked', html)
+
+
+# ---------------- a daily goal, set from the Today page ----------------
+
+
+def test_set_a_goal_opens_a_window_from_the_card(client: TestClient) -> None:
+    html = client.get("/today").text
+    assert "/today/goal?category=Study" in html
+    window = client.get("/today/goal", params={"category": "Study"}).text
+    assert "الهدف اليومي: مذاكرة" in window
+    assert 'name="goal"' in window and 'dir="ltr"' in window
+
+
+def test_saving_a_goal_redraws_the_card(client: TestClient) -> None:
+    add("45")
+    response = client.post("/today/goal", data={"_category": "Study", "goal": "120"})
+    assert response.headers["HX-Trigger"] == "close-dialog"
+    assert "45 من 120 دقيقة" in response.text
+    assert "انحفظ الهدف" in response.text
+    assert categories.get_category("ali", "Study").daily_goal == 120.0
+
+
+def test_goal_window_shows_the_current_goal_and_can_remove_it(client: TestClient) -> None:
+    categories.set_daily_goal("ali", "Study", "90")
+    window = client.get("/today/goal", params={"category": "Study"}).text
+    assert 'value="90"' in window
+    assert "شيل الهدف" in window
+    client.post("/today/goal", data={"_category": "Study", "goal": ""})
+    assert categories.get_category("ali", "Study").daily_goal is None
+
+
+def test_bad_goal_comes_back_into_the_window(client: TestClient) -> None:
+    response = client.post("/today/goal", data={"_category": "Study", "goal": "-3"})
+    assert response.headers["HX-Retarget"] == "#log-dialog-body"
+    assert "الهدف رقم أكبر من 0" in response.text
+    assert 'value="-3"' in response.text  # what was typed is kept
+
+
+def test_goal_of_someone_elses_path_is_404(client: TestClient) -> None:
+    accounts.create_account("sara", PASSWORD)
+    categories.add_template("sara", "Water")
+    assert client.post("/today/goal", data={"_category": "Water", "goal": "8"}).status_code == 404
+    assert categories.get_category("sara", "Water").daily_goal is None
+
+
+def test_goal_from_today_needs_the_csrf_token(client: TestClient) -> None:
+    del client.headers["X-CSRF-Token"]
+    response = client.post("/today/goal", data={"_category": "Study", "goal": "60"})
+    assert response.status_code == 403

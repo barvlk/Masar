@@ -82,7 +82,7 @@ async def log_save(request: Request, username: str = CurrentUser) -> HTMLRespons
     path = _users_path(username, raw.pop(CATEGORY_FIELD, ""))
     try:
         values = _read_values(path, raw, lang)
-        entries.add_entry(username, path.name, values)
+        saved = entries.add_entry(username, path.name, values)
     except (ValidationError, EntryError) as error:
         response = _form(request, username, path, raw, error=str(error))
         response.headers["HX-Retarget"] = "#log-dialog-body"
@@ -96,12 +96,98 @@ async def log_save(request: Request, username: str = CurrentUser) -> HTMLRespons
         "card": _card(path, all_entries, day, lang),
         "message": labels.t("saved", lang),
         "with_toast": True,
+        # The toast offers "undo" for a few seconds: it deletes the entry just saved.
+        "undo_url": f"/today/entries/{saved.entry_id}/undo",
+        "undo_target": f"#{card_id(path.name)}",
         "week_oob": True,  # the week drawing is redrawn too: today may now be "done"
         **week_view.build_week(_logged_days(all_entries, paths), day, lang),
     }
     response = templates.TemplateResponse(request, "partials/today_card.html", context)
     response.headers["HX-Trigger"] = "log-saved"
     return response
+
+
+@router.post("/entries/{entry_id}/undo", response_class=HTMLResponse)
+def undo(request: Request, entry_id: str, username: str = CurrentUser) -> HTMLResponse:
+    """The toast's "undo": delete the entry that was just saved, redraw card + week.
+
+    Same safety as delete: only this user's own entry, in an active path, with CSRF.
+    Unlike delete (which answers into the entries window), this answers onto the card.
+    """
+    entry, path = _users_entry(username, entry_id)
+    entries.delete_entry(username, entry.entry_id)
+    lang = lang_for(request)
+    day = entries.today(username)
+    all_entries = entries.list_entries(username)
+    paths = categories.list_categories(username)
+    context = {
+        "card": _card(path, all_entries, day, lang),
+        "message": labels.t("entries.undone", lang),
+        "with_toast": True,
+        "week_oob": True,
+        **week_view.build_week(_logged_days(all_entries, paths), day, lang),
+    }
+    return templates.TemplateResponse(request, "partials/today_card.html", context)
+
+
+# ---------------- daily goal, set from the card ----------------
+
+
+@router.get("/goal", response_class=HTMLResponse)
+def goal_form(request: Request, category: str = "", username: str = CurrentUser) -> HTMLResponse:
+    """A small window to set, change or remove a path's daily goal, from its card."""
+    return _goal_form(request, _users_path(username, category))
+
+
+@router.post("/goal", response_class=HTMLResponse)
+async def goal_save(request: Request, username: str = CurrentUser) -> HTMLResponse:
+    """Save the goal (empty = remove), then redraw the card with its new goal bar.
+
+    The rules (a number above 0, only for a number main field, only the user's own
+    active path) live in categories.set_daily_goal; a mistake comes back into the window.
+    """
+    lang = lang_for(request)
+    form = await request.form()
+    path = _users_path(username, str(form.get(CATEGORY_FIELD, "")))
+    typed = str(form.get("goal", ""))
+    try:
+        path = categories.set_daily_goal(username, path.name, typed)
+    except CategoryError as error:
+        response = _goal_form(request, path, typed, labels.category_message(str(error), lang))
+        response.headers["HX-Retarget"] = "#log-dialog-body"
+        response.headers["HX-Reswap"] = "innerHTML"
+        return response
+    day = entries.today(username)
+    key = "goal.saved" if path.daily_goal is not None else "goal.removed"
+    context = {
+        "card": _card(path, entries.list_entries(username), day, lang),
+        "message": labels.t(key, lang),
+        "with_toast": True,
+    }
+    response = templates.TemplateResponse(request, "partials/today_card.html", context)
+    response.headers["HX-Trigger"] = "close-dialog"
+    return response
+
+
+def _goal_form(
+    request: Request, path: Category, typed: str | None = None, error: str | None = None
+) -> HTMLResponse:
+    """The goal window: the current goal (or what was just typed), and its unit."""
+    lang = lang_for(request)
+    main = quick_log.main_field(path)
+    current = format_number(path.daily_goal) if path.daily_goal is not None else ""
+    context = {
+        "category_name": path.name,
+        "card_id": card_id(path.name),
+        "title": labels.category_name(path.name, lang),
+        "icon_name": labels.CATEGORY_ICONS.get(path.name, labels.DEFAULT_CATEGORY_ICON),
+        "field_label": labels.field_title(main, lang),
+        "unit": labels.unit_label(main.unit, lang),
+        "value": current if typed is None else typed,
+        "has_goal": path.daily_goal is not None,
+        "error": error,
+    }
+    return templates.TemplateResponse(request, "partials/goal_form.html", context)
 
 
 # ---------------- today's entries: list, edit, delete ----------------
@@ -117,7 +203,9 @@ def day_entries(request: Request, category: str = "", username: str = CurrentUse
 def edit_form(request: Request, entry_id: str, username: str = CurrentUser) -> HTMLResponse:
     """The quick-log window, filled with one entry's current values."""
     entry, path = _users_entry(username, entry_id)
-    return _form(request, username, path, _raw_from_entry(path, entry), entry_id=entry.entry_id)
+    history = entries.list_entries(username, path.name)
+    raw = _raw_from_entry(path, entry, history)
+    return _form(request, username, path, raw, entry_id=entry.entry_id)
 
 
 @router.post("/entries/{entry_id}/edit", response_class=HTMLResponse)
@@ -204,14 +292,16 @@ def _entry_summary(path: Category, entry: Entry, lang: str) -> str:
     return " · ".join(parts)
 
 
-def _raw_from_entry(path: Category, entry: Entry) -> dict[str, str]:
+def _raw_from_entry(path: Category, entry: Entry, history: list[Entry]) -> dict[str, str]:
     """An entry's values the way the form sends them, so the edit window starts filled.
 
     The main number shows as its preset button when it is one (45), else as "other"
     with the number typed in (37).
     """
     main = quick_log.main_field(path)
-    presets = {_form_value(value) for value in quick_log.preset_values(main)}
+    # The same buttons the window will show (from the user's history), so a value
+    # that has a button shows as that button, not as "other".
+    presets = {_form_value(value) for value in quick_log.personal_presets(main, history)}
     raw: dict[str, str] = {}
     for name, value in entry.values.items():
         text = entries.value_to_text(value)
@@ -274,11 +364,8 @@ def _form(
     lang = lang_for(request)
     main = quick_log.main_field(path)
     editing = entry_id is not None
-    remembered = (
-        {}
-        if editing
-        else quick_log.last_text_values(entries.list_entries(username, path.name), path)
-    )
+    history = entries.list_entries(username, path.name)
+    remembered = {} if editing else quick_log.last_text_values(history, path)
     chosen = raw.get(main.name, "")
     context = {
         "editing": editing,
@@ -292,7 +379,8 @@ def _form(
         "main": _field_context(main, chosen, remembered, lang),
         "presets": [
             {"value": _form_value(value), "label": _after_label(value, main, lang)}
-            for value in quick_log.preset_values(main)
+            # The buttons the user logs most often (once there is enough history).
+            for value in quick_log.personal_presets(main, history)
         ],
         "allow_other": main.type == "number",
         "other_chosen": chosen == OTHER,

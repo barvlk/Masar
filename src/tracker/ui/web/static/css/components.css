@@ -520,9 +520,35 @@ p {
   height: 1rem;
 }
 
+/* The goal line and "set a goal" are buttons (they open the goal window) that look like text. */
+.goal__text,
+.goal__set {
+  padding: 0;
+  border: none;
+  background: none;
+  font: inherit;
+  font-size: var(--text-sm);
+  text-align: start;
+  cursor: pointer;
+}
+
+.goal__text:hover {
+  color: var(--accent-text);
+}
+
 .goal__set {
   margin-top: var(--space-2);
   text-decoration: none;
+}
+
+.goal-form__row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.goal-form__input {
+  width: 7rem;
 }
 
 .goal__set:hover {
@@ -549,9 +575,20 @@ p {
   height: 1rem;
 }
 
+/* "Set a goal" looks like a small button, so it is easy to find on the tile. */
 .goal-editor__action {
   margin-inline-start: auto;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--surface-2);
   color: var(--accent-text);
+  font-weight: 500;
+  transition: border-color var(--motion-fast) var(--ease);
+}
+
+.goal-editor__summary:hover .goal-editor__action {
+  border-color: var(--accent-text);
 }
 
 .goal-editor__form {
@@ -1687,6 +1724,37 @@ ul.form-error {
 
 .toast .icon {
   color: var(--success);
+}
+
+/* A toast with an "undo" button: clickable (the toast area itself lets clicks
+   through), and it stays 6 seconds instead of 2.5, so there is time to press it. */
+.toast--action {
+  pointer-events: auto;
+  animation:
+    toast-in var(--motion-normal) var(--ease),
+    toast-out var(--motion-normal) var(--ease) 6s forwards;
+}
+
+.toast__undo {
+  margin-inline-start: var(--space-2);
+  padding: var(--space-1) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--surface-2);
+  color: var(--accent-text);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  transition: transform var(--motion-fast) var(--ease);
+}
+
+.toast__undo:active {
+  transform: scale(var(--press-scale));
+}
+
+/* Once "undo" is pressed, the toast goes away at once (the answer brings a new one). */
+.toast--gone {
+  display: none;
 }
 
 @keyframes toast-in {

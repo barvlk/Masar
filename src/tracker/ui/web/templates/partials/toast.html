@@ -1,2 +1,11 @@
-{# One short message. HTMX appends it to #toasts; app.js removes it when its fade-out ends. #}
-<div class="toast" role="status">{{ icon("check") }}<span>{{ message }}</span></div>
+{# One short message. HTMX appends it to #toasts; app.js removes it when its fade-out ends.
+   With undo_url (after a quick log), it carries an "undo" button and stays longer
+   (toast--action), so there is time to press it. #}
+{% set has_undo = undo_url | default(none) %}
+<div class="toast{% if has_undo %} toast--action{% endif %}" role="status">
+  {{ icon("check") }}<span>{{ message }}</span>
+  {% if has_undo %}
+  <button class="toast__undo" type="button" data-toast-undo
+          hx-post="{{ undo_url }}" hx-target="{{ undo_target }}" hx-swap="outerHTML">{{ t("undo") }}</button>
+  {% endif %}
+</div>

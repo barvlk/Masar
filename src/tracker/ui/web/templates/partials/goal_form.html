@@ -1,0 +1,32 @@
+{# The daily goal of one path, opened from its card on the Today page (the same goal
+   as on "My paths"). Save with a number to set it, "remove" to clear it. The answer
+   redraws the card (its goal bar) and closes the window. #}
+<form class="quick-log" hx-post="/today/goal" hx-target="#{{ card_id }}" hx-swap="outerHTML">
+  <input type="hidden" name="_category" value="{{ category_name }}">
+  <header class="quick-log__header">
+    <h2 class="card__title">{{ icon("target") }}{{ t("goal.form_title", name=title) }}</h2>
+    <button class="btn btn--ghost btn--icon" type="button" data-close-dialog aria-label="{{ t("close") }}">{{ icon("x") }}</button>
+  </header>
+
+  <p class="muted">{{ t("goal.explain", field=field_label) }}</p>
+
+  <label class="field">
+    <span class="field__label">{{ t("goal.daily") }}</span>
+    <span class="goal-form__row">
+      <input class="input goal-form__input" name="goal" value="{{ value }}" dir="ltr" inputmode="decimal"
+             placeholder="120" autofocus
+             {%- if error %} aria-invalid="true" aria-describedby="goal-error"{% endif %}>
+      <span class="muted">{{ unit }} {{ t("goal.per_day") }}</span>
+    </span>
+    {% if error %}<span class="form-error field-error" id="goal-error" role="alert">{{ error }}</span>{% endif %}
+  </label>
+
+  <div class="row">
+    <button class="btn btn--primary" type="submit">{{ icon("check") }}{{ t("save") }}</button>
+    {% if has_goal %}
+    <button class="btn btn--ghost" type="button"
+            hx-post="/today/goal" hx-vals='{{ {"_category": category_name, "goal": ""} | tojson }}'
+            hx-target="#{{ card_id }}" hx-swap="outerHTML">{{ t("goal.remove") }}</button>
+    {% endif %}
+  </div>
+</form>

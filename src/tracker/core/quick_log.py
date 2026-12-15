@@ -8,6 +8,7 @@ Three questions, answered the same way for template and custom categories:
 No web code here: the web page asks these functions and only draws the answers.
 """
 
+from collections import Counter
 from collections.abc import Iterable, Mapping
 
 from tracker.core.entries import Entry
@@ -62,6 +63,35 @@ def preset_values(field: Field) -> tuple[FieldValue, ...]:
     if field.type == "yes/no":
         return (True, False)
     return ()
+
+
+# Personal presets: how many past values we need before trusting them, and how many
+# buttons to show. Fewer than MIN_HISTORY entries says little about habits.
+MIN_HISTORY = 5
+PRESET_COUNT = 5
+
+
+def personal_presets(field: Field, history: Iterable[Entry]) -> tuple[FieldValue, ...]:
+    """The preset buttons for `field`, learned from the user's own entries.
+
+    For a number field with at least MIN_HISTORY past values, the buttons are the
+    values the user logs MOST often (studies 40 minutes? then 40 is a button). If
+    there are fewer than PRESET_COUNT different values, the usual presets fill the
+    rest. Buttons are shown smallest first, like a ruler. Other field types (and a
+    short history) keep the usual presets: preset_values(field).
+    """
+    defaults = preset_values(field)
+    if field.type != "number":
+        return defaults
+    past = [entry.values[field.name] for entry in history if field.name in entry.values]
+    if len(past) < MIN_HISTORY:
+        return defaults
+    # Counter.most_common: the values sorted by how often they appear (ties: first seen).
+    favourites = [value for value, _count in Counter(past).most_common(PRESET_COUNT)]
+    fillers = [value for value in defaults if value not in favourites]
+    chosen = favourites + fillers[: PRESET_COUNT - len(favourites)]
+    # int() where whole, so 40.0 shows and sends as "40", like the usual presets.
+    return tuple(sorted(int(value) if float(value).is_integer() else value for value in chosen))
 
 
 def last_text_values(entries: Iterable[Entry], category: Category) -> dict[str, str]:

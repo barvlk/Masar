@@ -255,6 +255,14 @@ document.addEventListener("input", function (event) {
   box.removeAttribute("aria-describedby");
 });
 
+// ---------- "Undo" in a toast ----------
+// HTMX sends the undo request on click; this only hides the toast so it can't be
+// pressed twice. (Hidden, not removed: HTMX still needs the button for its request.)
+document.addEventListener("click", function (event) {
+  var undo = event.target.closest("[data-toast-undo]");
+  if (undo) undo.closest(".toast").classList.add("toast--gone");
+});
+
 // ---------- Toasts remove themselves after fading out ----------
 document.addEventListener("animationend", function (event) {
   // Toasts and the welcome message remove themselves once they have faded out.
