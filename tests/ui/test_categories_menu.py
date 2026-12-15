@@ -2,11 +2,18 @@
 
 import pytest
 from support.cli_session import FakeConsole
+from support.users import make_accounts
 
 from tracker.core import categories
 from tracker.core.categories import CategoryError
 from tracker.core.templates import Field
 from tracker.ui import categories_menu, texts
+
+
+@pytest.fixture(autouse=True)
+def ali_account() -> None:
+    """Paths belong to an account, so 'ali' exists in every test."""
+    make_accounts("ali")
 
 
 def template_options(console: FakeConsole) -> list[str]:

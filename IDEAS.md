@@ -34,6 +34,7 @@ For each one: the idea, which phase it fits, and how complex it is.
 - **Idea:** Keep a `sessions` table (random id, user, created, last seen). The cookie then holds only the id. Logout deletes the row, so a copied cookie dies at once. "Log out everywhere" becomes possible, and an absolute lifetime (e.g. 7 days) on top of the 30-minute idle timeout.
 - **Phase:** 3, with the database (C3/C4).
 - **Complexity:** Low to medium.
+- **Status:** ✅ Done in C4b-2 (2026-12-15): `auth/sessions.py`, idle 30 days + total 90 days, and a password change logs out everywhere. Still open: a "log out everywhere" button and a list of open sessions in Settings.
 
 ## Hide the /design demo page in production
 - **Idea:** `/design` is a workbench with no login. Mount it only when a `DEBUG` setting is on, or delete it once all pages exist.

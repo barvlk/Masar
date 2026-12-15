@@ -1,21 +1,36 @@
-"""Tests for core/categories.py: each user's own categories.
+"""Tests for core/categories.py: each user's own categories (paths).
 
-conftest.py points config.USERS_DIR at a temporary folder for every test,
+conftest.py gives every test its own empty database in a temporary folder,
 so these tests never touch the real data/ folder.
 """
 
 import re
-from dataclasses import asdict
 
 import pytest
+from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
+from support.users import PASSWORD, make_accounts
 
 from tracker import config
+from tracker.auth import accounts
 from tracker.core import categories
 from tracker.core.categories import CategoryError
 from tracker.core.templates import Field
-from tracker.storage import file_storage
+from tracker.storage import database as db
 
 PAGES = Field("pages", "number", "pages")
+
+
+@pytest.fixture(autouse=True)
+def two_accounts() -> None:
+    """Paths belong to accounts, so 'ali' and 'sara' exist in every test."""
+    make_accounts("ali", "sara")
+
+
+def rows(table: db.Table) -> int:
+    """How many rows `table` has, for every user together."""
+    with db.get_engine().connect() as conn:
+        return conn.execute(select(func.count()).select_from(table)).scalar_one()
 
 
 def error_text(template: str, **values: str) -> str:
@@ -27,27 +42,36 @@ def error_text(template: str, **values: str) -> str:
 
 
 def test_new_user_has_no_categories() -> None:
-    """Before adding anything, the list is empty (and no file is needed)."""
+    """Before adding anything, the list is empty."""
     assert categories.list_categories("ali") == []
 
 
 def test_users_cannot_see_each_others_categories() -> None:
-    """ali's categories live only in ali's file; sara sees nothing of them."""
+    """ali's paths are rows with ali's id; sara sees nothing of them."""
     categories.add_template("ali", "Study")
     assert [c.name for c in categories.list_categories("ali")] == ["Study"]
     assert categories.list_categories("sara") == []
 
 
-def test_categories_are_saved_in_the_users_own_folder() -> None:
-    """The file is data/users/<username>/config.json, inside the users folder."""
+def test_categories_are_saved_in_the_database_not_a_file() -> None:
+    """One row in categories, one per field in fields, and no config.json any more."""
     categories.add_template("ali", "Gym")
-    expected = config.USERS_DIR / "ali" / categories.CONFIG_FILENAME
-    assert expected.is_file()
+    assert rows(db.categories) == 1
+    assert rows(db.fields) == len(categories.get_category("ali", "Gym").fields)
+    assert not (config.USERS_DIR / "ali" / "config.json").exists()
 
 
-@pytest.mark.parametrize("username", ["../ali", "ali/../sara", "..", "Ali"])
-def test_path_traversal_usernames_are_refused(username: str) -> None:
-    """A crafted username can't reach another folder, for reading or writing."""
+def test_no_paths_for_an_account_that_does_not_exist() -> None:
+    """A name with no account has nothing, and nothing can be added for it."""
+    assert categories.list_categories("ghost") == []
+    with pytest.raises(LookupError):
+        categories.add_template("ghost", "Study")
+    assert rows(db.categories) == 0
+
+
+@pytest.mark.parametrize("username", ["../ali", "ali/../sara", ".."])
+def test_crafted_usernames_are_refused(username: str) -> None:
+    """A malformed name is refused loudly: it can only come from a bug or an attack."""
     with pytest.raises(ValueError, match="Invalid username"):
         categories.list_categories(username)
     with pytest.raises(ValueError, match="Invalid username"):
@@ -168,19 +192,20 @@ def test_unit_on_a_text_field_is_refused() -> None:
 
 
 def test_refused_category_is_not_saved() -> None:
-    """A failed add leaves the user's file unchanged."""
+    """A failed add leaves nothing behind: no path row, no field rows."""
     categories.add_template("ali", "Gym")
+    fields_before = rows(db.fields)
     with pytest.raises(CategoryError):
         categories.add_custom_category("ali", "Bad", [])
-    saved = file_storage.read_json(file_storage.user_file("ali", categories.CONFIG_FILENAME))
-    assert [c["name"] for c in saved["categories"]] == ["Gym"]
+    assert [c.name for c in categories.list_categories("ali")] == ["Gym"]
+    assert rows(db.fields) == fields_before
 
 
 # ---------------- archive / restore ----------------
 
 
 def test_archived_category_is_hidden_but_kept() -> None:
-    """Archiving hides it from daily use, but it stays in the file with archived: true."""
+    """Archiving hides it from daily use, but its row stays, with archived = true."""
     categories.add_template("ali", "Study")
     categories.add_template("ali", "Gym")
     archived = categories.archive_category("ali", "gym")
@@ -188,9 +213,13 @@ def test_archived_category_is_hidden_but_kept() -> None:
     assert archived.archived is True
     assert [c.name for c in categories.list_categories("ali")] == ["Study"]
     assert [c.name for c in categories.list_archived_categories("ali")] == ["Gym"]
-    saved = file_storage.read_json(file_storage.user_file("ali", categories.CONFIG_FILENAME))
-    gym = saved["categories"][1]
-    assert (gym["name"], gym["archived"]) == ("Gym", True)
+    with db.get_engine().connect() as conn:
+        gym = conn.execute(
+            select(db.categories.c.name, db.categories.c.archived).where(
+                db.categories.c.name_key == "gym"
+            )
+        ).one()
+    assert tuple(gym) == ("Gym", True)
 
 
 def test_restore_brings_it_back_in_the_same_position() -> None:
@@ -246,14 +275,38 @@ def test_archiving_only_affects_that_user() -> None:
     assert [c.name for c in categories.list_categories("sara")] == ["Study"]
 
 
-def test_old_config_without_archived_key_still_loads() -> None:
-    """Files saved before archiving existed have no "archived" key: they count as active."""
-    path = file_storage.user_file("ali", categories.CONFIG_FILENAME)
-    old_format = {"categories": [{"name": "Reading", "fields": [asdict(PAGES)]}]}
-    file_storage.write_json(path, old_format)
-    [reading] = categories.list_categories("ali")
-    assert reading.name == "Reading"
-    assert reading.archived is False
+def test_fields_keep_their_order() -> None:
+    """The `position` column keeps the fields in the order the user built them."""
+    fields = [Field("z_last", "number"), Field("a_first", "text"), Field("m_mid", "scale")]
+    categories.add_custom_category("ali", "Order", fields)
+    keys = [f.name for f in categories.get_category("ali", "Order").fields]
+    assert keys == ["z_last", "a_first", "m_mid"]
+
+
+def test_the_database_refuses_the_same_name_twice_even_if_python_misses_it() -> None:
+    """The UNIQUE (user, name_key) rule is the last line: a direct insert is refused too."""
+    categories.add_template("ali", "Study")
+    with pytest.raises(IntegrityError), db.get_engine().begin() as conn:
+        user_id = conn.execute(select(db.users.c.id).where(db.users.c.username == "ali")).scalar()
+        conn.execute(
+            db.categories.insert().values(
+                user_id=user_id, name="STUDY", name_key="study", archived=False, position=9
+            )
+        )
+
+
+def test_the_same_name_is_fine_for_two_users() -> None:
+    categories.add_template("ali", "Study")
+    categories.add_template("sara", "Study")
+    assert rows(db.categories) == 2
+
+
+def test_deleting_the_account_deletes_its_paths() -> None:
+    """Paths, fields and goals go with the account (ON DELETE CASCADE)."""
+    categories.add_template("ali", "Study")
+    categories.set_daily_goal("ali", "Study", "60")
+    accounts.delete_account("ali", PASSWORD, "ali")
+    assert (rows(db.categories), rows(db.fields), rows(db.goals)) == (0, 0, 0)
 
 
 # ---------------- labels: fields named in any language ----------------
@@ -308,11 +361,9 @@ def test_category_names_with_control_characters_are_refused(name: str) -> None:
         categories.add_custom_category("ali", name, fields)
 
 
-def test_old_files_without_labels_still_load() -> None:
-    """Fields saved before labels existed have no "label" key: they load with label None."""
-    path = file_storage.user_file("ali", categories.CONFIG_FILENAME)
-    old = {"name": "Old", "fields": [{"name": "x", "type": "number", "unit": None}]}
-    file_storage.write_json(path, {"categories": [old]})
+def test_fields_without_labels_load_with_label_none() -> None:
+    """English fields have no label (the key is the name): NULL comes back as None."""
+    categories.add_custom_category("ali", "Old", [Field("x", "number")])
     assert categories.get_category("ali", "Old").fields[0].label is None
 
 

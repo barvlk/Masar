@@ -1,10 +1,13 @@
 """Each user's own categories: picked from templates or built from scratch.
 
-Saved in data/users/<username>/config.json as:
-    {"categories": [{"name": "Study", "fields": [...], "archived": false}]}
+Saved in the database, in three tables:
+    categories  one row per path: user_id, name, name_key (casefolded), archived, position
+    fields      the path's fields in order: key, label, type, unit, position
+    goals       the daily goal of a path (period "day"); weekly goals will use "week"
 
-Every function takes the username and only touches that user's file, so one user
-can never read or change another user's categories.
+Every function takes the username, and every query is limited to that user's id,
+so one user can never read or change another user's paths. A name is unique per
+user ignoring case: the database itself refuses a second "study" (UNIQUE name_key).
 
 Categories are never deleted, only archived (soft delete): an archived category is
 hidden from daily use, but its definition stays, so its old entries keep their
@@ -13,16 +16,19 @@ field types and old reports stay correct. It can be restored at any time.
 
 import re
 import unicodedata
-from dataclasses import asdict
-from pathlib import Path
+from collections import defaultdict
 from typing import Any
 
+from sqlalchemy import Connection, Row, delete, func, insert, select, update
+from sqlalchemy.exc import IntegrityError
+
 from tracker import config
+from tracker.auth import rules
 from tracker.core import templates
 from tracker.core.templates import Category, Field
-from tracker.storage import file_storage
+from tracker.storage import database as db
 
-CONFIG_FILENAME = "config.json"
+DAILY = "day"  # goals.period for a daily goal
 
 CATEGORY_NAME_ERROR = f"Category name must be 1-{config.CATEGORY_NAME_MAX_LENGTH} characters long."
 CATEGORY_NAME_CHARS_ERROR = "Category name can't contain control characters."
@@ -63,12 +69,18 @@ def list_categories(username: str, include_archived: bool = False) -> list[Categ
     """Return this user's active categories, in the order they were added.
 
     Pass include_archived=True to get archived ones too (needed to read old entries).
+    A name with no account has no paths: the list is empty.
     """
-    data = _load(username)
-    all_categories = [_category_from_dict(item) for item in data["categories"]]
-    if include_archived:
-        return all_categories
-    return [category for category in all_categories if not category.archived]
+    paths = db.categories.c
+    with db.get_engine().connect() as conn:
+        user_id = _user_id(conn, username)
+        if user_id is None:
+            return []
+        query = select(db.categories).where(paths.user_id == user_id).order_by(paths.position)
+        if not include_archived:
+            query = query.where(paths.archived.is_(False))
+        rows = conn.execute(query).all()
+        return _build_categories(conn, rows)
 
 
 def list_archived_categories(username: str) -> list[Category]:
@@ -143,12 +155,13 @@ def set_daily_goal(username: str, name: str, goal: str) -> Category:
     # Imported here: quick_log imports entries, which imports this module (a cycle).
     from tracker.core import quick_log, validation
 
-    data = _load(username)
-    item = _find(data, name)
-    if item is None or item.get("archived", False):
-        raise CategoryError(CATEGORY_NOT_FOUND_ERROR.format(name=name.strip()))
+    try:
+        category = get_category(username, name)  # archived paths can't get a goal
+    except CategoryError:
+        raise CategoryError(CATEGORY_NOT_FOUND_ERROR.format(name=name.strip())) from None
+    value: float | None = None
     if goal.strip():
-        if quick_log.main_field(_category_from_dict(item)).type != "number":
+        if quick_log.main_field(category).type != "number":
             raise CategoryError(GOAL_NEEDS_NUMBER_ERROR)
         try:
             value = float(validation.parse_value("number", goal))
@@ -156,11 +169,17 @@ def set_daily_goal(username: str, name: str, goal: str) -> Category:
             raise CategoryError(GOAL_VALUE_ERROR) from None
         if value <= 0:
             raise CategoryError(GOAL_VALUE_ERROR)
-        item["daily_goal"] = value
-    else:
-        item.pop("daily_goal", None)  # no goal: the key is simply not there
-    file_storage.write_json(_config_path(username), data)
-    return _category_from_dict(item)
+
+    with db.get_engine().begin() as conn:
+        row = _find_row(conn, username, category.name)
+        if row is None:  # deleted a moment ago, between the read and now
+            raise CategoryError(CATEGORY_NOT_FOUND_ERROR.format(name=name.strip()))
+        # Replace = delete the old daily goal, then add the new one (if any).
+        goals = db.goals.c
+        conn.execute(delete(db.goals).where(goals.category_id == row.id, goals.period == DAILY))
+        if value is not None:
+            conn.execute(insert(db.goals).values(category_id=row.id, period=DAILY, target=value))
+    return Category(category.name, category.fields, category.archived, value)
 
 
 def archive_category(username: str, name: str) -> Category:
@@ -182,65 +201,144 @@ def normalize_field_name(raw: str) -> str:
 # ---------------- helpers ----------------
 
 
-def _config_path(username: str) -> Path:
-    """Path of this user's config.json. user_file blocks path traversal."""
-    return file_storage.user_file(username, CONFIG_FILENAME)
+def _name_key(name: str) -> str:
+    """The form used to compare names: "  Study " and "STUDY" both become "study"."""
+    return name.strip().casefold()
 
 
-def _load(username: str) -> dict[str, Any]:
-    """Load this user's config.json and make sure the categories list exists."""
-    data = file_storage.read_json(_config_path(username))
-    data.setdefault("categories", [])
-    return data
+def _user_id(conn: Connection, username: str) -> int | None:
+    """The id of this account, or None if there is no such account.
+
+    A malformed name ("../sara") is refused loudly with ValueError, not just "not found":
+    it can only come from a bug or an attack, and both should be noticed (defense in depth).
+    """
+    name = rules.normalize_username(username)
+    if rules.validate_username(name):
+        raise ValueError(f"Invalid username: {username!r}")
+    return conn.execute(
+        select(db.users.c.id).where(db.users.c.username == name)
+    ).scalar_one_or_none()
+
+
+def _find_row(conn: Connection, username: str, name: str) -> Row[Any] | None:
+    """This user's path row with this name (ignoring case), or None.
+
+    Filtering on user_id is what keeps users apart: only `username`'s rows can match.
+    """
+    user_id = _user_id(conn, username)
+    if user_id is None:
+        return None
+    paths = db.categories.c
+    return conn.execute(
+        select(db.categories).where(paths.user_id == user_id, paths.name_key == _name_key(name))
+    ).first()
 
 
 def _save_new_category(username: str, category: Category) -> None:
-    """Append a category to the user's file, refusing a name they already use.
+    """Save a new path with its fields and goal, in ONE transaction.
 
-    Archived names count too: a second "Gym" would mix its entries with the old one.
+    Refuses a name the user already uses, archived ones too: a second "Gym" would mix
+    its entries with the old one. Raises LookupError if the account doesn't exist.
     """
-    data = _load(username)
-    existing = _find(data, category.name)
-    if existing is not None:
-        message = CATEGORY_IN_ARCHIVE_ERROR if existing.get("archived") else CATEGORY_EXISTS_ERROR
-        raise CategoryError(message.format(name=existing["name"]))
+    paths = db.categories.c
+    try:
+        with db.get_engine().begin() as conn:
+            user_id = _user_id(conn, username)
+            if user_id is None:
+                raise LookupError(username)
+            existing = _find_row(conn, username, category.name)
+            if existing is not None:
+                archived = existing.archived
+                message = CATEGORY_IN_ARCHIVE_ERROR if archived else CATEGORY_EXISTS_ERROR
+                raise CategoryError(message.format(name=existing.name))
 
-    data["categories"].append(asdict(category))
-    file_storage.write_json(_config_path(username), data)
+            # New paths go last: one more than the biggest position so far (0 if none).
+            last = conn.execute(
+                select(func.coalesce(func.max(paths.position), 0)).where(paths.user_id == user_id)
+            ).scalar_one()
+            category_id = conn.execute(
+                insert(db.categories).values(
+                    user_id=user_id,
+                    name=category.name,
+                    name_key=_name_key(category.name),
+                    archived=category.archived,
+                    position=last + 1,
+                )
+            ).inserted_primary_key[0]
+            conn.execute(
+                insert(db.fields),
+                [
+                    {
+                        "category_id": category_id,
+                        "key": field.name,
+                        "label": field.label,
+                        "type": field.type,
+                        "unit": field.unit,
+                        "position": position,
+                    }
+                    for position, field in enumerate(category.fields)
+                ],
+            )
+            if category.daily_goal is not None:
+                conn.execute(
+                    insert(db.goals).values(
+                        category_id=category_id, period=DAILY, target=category.daily_goal
+                    )
+                )
+    except IntegrityError:
+        # The same name added twice at the same moment: the UNIQUE rule let one in.
+        raise CategoryError(CATEGORY_EXISTS_ERROR.format(name=category.name)) from None
 
 
 def _set_archived(username: str, name: str, archived: bool) -> Category:
-    """Set one category's archived flag and save. Shared by archive and restore."""
-    data = _load(username)
-    item = _find(data, name)
-    if item is None:
-        raise CategoryError(CATEGORY_NOT_FOUND_ERROR.format(name=name.strip()))
-    if item.get("archived", False) == archived:
-        message = ALREADY_ARCHIVED_ERROR if archived else NOT_ARCHIVED_ERROR
-        raise CategoryError(message.format(name=item["name"]))
+    """Set one path's archived flag. Shared by archive and restore.
 
-    # The item stays where it is in the list, so a restored category keeps its position.
-    item["archived"] = archived
-    file_storage.write_json(_config_path(username), data)
-    return _category_from_dict(item)
-
-
-def _find(data: dict[str, Any], name: str) -> dict[str, Any] | None:
-    """Return the saved category dict with this name (ignoring case), or None."""
-    wanted = name.strip().casefold()
-    for item in data["categories"]:
-        if item["name"].casefold() == wanted:
-            return item
-    return None
+    `position` is not touched, so a restored path comes back in its old place.
+    """
+    with db.get_engine().begin() as conn:
+        row = _find_row(conn, username, name)
+        if row is None:
+            raise CategoryError(CATEGORY_NOT_FOUND_ERROR.format(name=name.strip()))
+        if row.archived == archived:
+            message = ALREADY_ARCHIVED_ERROR if archived else NOT_ARCHIVED_ERROR
+            raise CategoryError(message.format(name=row.name))
+        conn.execute(
+            update(db.categories).where(db.categories.c.id == row.id).values(archived=archived)
+        )
+        return _build_categories(conn, [_find_row(conn, username, name)])[0]
 
 
-def _category_from_dict(item: dict[str, Any]) -> Category:
-    """Rebuild a Category from its JSON form (the opposite of asdict)."""
-    # Field(**field) passes each dict key as a keyword: Field(name=..., type=..., unit=...).
-    fields = tuple(Field(**field) for field in item["fields"])
-    # .get with a default: files saved before archiving existed have no "archived" key,
-    # and they must keep working (backward compatibility).
-    return Category(item["name"], fields, item.get("archived", False), item.get("daily_goal"))
+def _build_categories(conn: Connection, rows: list[Row[Any]]) -> list[Category]:
+    """Turn path rows into Category objects, with their fields and daily goals.
+
+    Two queries for ALL the paths (not two per path): the fields, then the goals.
+    """
+    ids = [row.id for row in rows]
+    if not ids:
+        return []
+    fields_by_path: dict[int, list[Field]] = defaultdict(list)
+    field_rows = conn.execute(
+        select(db.fields)
+        .where(db.fields.c.category_id.in_(ids))
+        .order_by(db.fields.c.category_id, db.fields.c.position)
+    )
+    for field in field_rows:
+        fields_by_path[field.category_id].append(
+            Field(field.key, field.type, field.unit, field.label)
+        )
+    goals = db.goals.c
+    goal_rows = conn.execute(
+        select(goals.category_id, goals.target).where(
+            goals.category_id.in_(ids), goals.period == DAILY
+        )
+    )
+    # A comprehension, not dict(result): a result has a .keys() method (its column
+    # names), so dict() would mistake it for a dictionary and fail.
+    daily_goals = {row.category_id: row.target for row in goal_rows}
+    return [
+        Category(row.name, tuple(fields_by_path[row.id]), row.archived, daily_goals.get(row.id))
+        for row in rows
+    ]
 
 
 def _clean_field(field: Field) -> Field:

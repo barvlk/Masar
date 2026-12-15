@@ -1,5 +1,6 @@
 """Tests for the web accounts: sign up, log in, log out, private pages, CSRF, cookies, limits."""
 
+import base64
 import re
 
 import pytest
@@ -226,6 +227,25 @@ def test_logout_ends_the_session(client: TestClient) -> None:
     response = client.post("/logout", follow_redirects=False)
     assert response.headers["location"] == "/login"
     assert client.get("/settings", follow_redirects=False).status_code == 303
+
+
+def test_a_copied_cookie_dies_with_logout(client: TestClient) -> None:
+    """The reason for server-side sessions: someone copies the cookie, the owner logs
+    out, and the copy stops working at once (it used to work for 30 more days)."""
+    thief = make_client()
+    thief.cookies.set(SESSION_COOKIE, client.cookies[SESSION_COOKIE])
+    assert thief.get("/settings", follow_redirects=False).status_code == 200
+
+    client.post("/logout")
+    assert thief.get("/settings", follow_redirects=False).status_code == 303
+
+
+def test_the_cookie_does_not_hold_the_username(client: TestClient) -> None:
+    """Only a random token: the cookie says nothing about who is logged in."""
+    payload = client.cookies[SESSION_COOKIE].split(".")[0]
+    decoded = base64.b64decode(payload + "=" * (-len(payload) % 4)).decode()
+    assert "ali" not in decoded
+    assert '"sid"' in decoded
 
 
 def test_logout_is_not_a_get_link(client: TestClient) -> None:

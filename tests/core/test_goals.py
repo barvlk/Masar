@@ -4,6 +4,7 @@ import re
 from datetime import date
 
 import pytest
+from support.users import make_accounts
 
 from tracker.core import categories, goals
 from tracker.core.categories import CategoryError
@@ -16,6 +17,7 @@ STUDY = get_template("Study")
 
 @pytest.fixture(autouse=True)
 def ali_has_study() -> None:
+    make_accounts("ali", "sara")
     categories.add_template("ali", "Study")
 
 

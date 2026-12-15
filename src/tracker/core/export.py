@@ -45,7 +45,6 @@ Your password and recovery codes are NOT in this export, on purpose.
 def export_user_data(
     username: str,
     destination_dir: Path,
-    users_file: Path | None = None,
     now: datetime | None = None,
 ) -> Path:
     """Write the user's data to a new ZIP in `destination_dir` and return its path.
@@ -53,7 +52,7 @@ def export_user_data(
     Only this user's files are read. Raises AccountError if the account doesn't exist.
     """
     now = now or datetime.now(UTC)
-    summary = accounts.account_summary(username, users_file)
+    summary = accounts.account_summary(username)
     name = summary["username"]  # normalized, and known to be a valid username
 
     account_info = {**summary, "exported_at": now.isoformat()}

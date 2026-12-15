@@ -1,9 +1,12 @@
 """Who is logged in: logging in and out of the web session, and guarding private pages.
 
-The session lives in a SIGNED cookie (Starlette's SessionMiddleware): the server signs
-its content with the secret key, so the browser can read it but can't change it.
-Editing "user": "ali" into "user": "sara" breaks the signature and the cookie is ignored.
-It only holds the username and the CSRF token, never a password.
+Two layers:
+- A SIGNED cookie (Starlette's SessionMiddleware): the server signs its content with
+  the secret key, so the browser can read it but can't change it. It holds the CSRF
+  token, the session token, and small flags. Never a password, and not the username.
+- The session itself lives on the SERVER (auth/sessions.py, the `sessions` table).
+  The cookie's token only points at it. Logging out deletes the row, so the token,
+  and any copy of it, stops working at once.
 
 Private pages declare `Depends(current_user)`. Without a valid session, the visitor is
 sent to /login instead of seeing the page.
@@ -12,10 +15,10 @@ sent to /login instead of seeing the page.
 from fastapi import Request
 from fastapi.responses import RedirectResponse, Response
 
-from tracker.auth import accounts, rules
+from tracker.auth import sessions
 from tracker.ui.web import csrf
 
-SESSION_USER = "user"
+SESSION_TOKEN = "sid"
 SESSION_WELCOME = "welcome"
 LOGIN_PATH = "/login"
 
@@ -27,34 +30,37 @@ class LoginRequiredError(Exception):
 def current_user(request: Request) -> str:
     """FastAPI dependency: return the logged-in username, or raise LoginRequiredError.
 
-    The account is checked again on every request, so a session whose account was
-    deleted (in another window, or by the CLI) stops working at once.
+    The session is looked up in the database on every request, so a session that was
+    logged out, expired, or whose account was deleted stops working at once.
     """
-    name = request.session.get(SESSION_USER)
-    if not isinstance(name, str) or rules.validate_username(name):
+    name = session_user(request)
+    if name is None:
+        if SESSION_TOKEN in request.session:
+            # A dead token: forget it. (Visitors with no token keep their CSRF token,
+            # so the login form they are looking at still works.)
+            request.session.clear()
         raise LoginRequiredError
-    try:
-        accounts.account_summary(name)
-    except accounts.AccountError:
-        request.session.clear()
-        raise LoginRequiredError from None
     return name
 
 
 def session_user(request: Request) -> str | None:
-    """Return the username in the session WITHOUT the checks: only for display (the sidebar)."""
-    name = request.session.get(SESSION_USER)
-    return name if isinstance(name, str) else None
+    """Return who is logged in, or None. The page and the sidebar both ask, so the answer
+    is kept on `request.state` and the database is asked only once per request."""
+    if not hasattr(request.state, "user"):
+        request.state.user = sessions.session_username(request.session.get(SESSION_TOKEN))
+    return request.state.user
 
 
 def log_in(request: Request, username: str) -> None:
-    """Start a fresh session for `username`.
+    """Start a fresh session for `username` (whose password was just checked).
 
     clear() first: nothing from before the login (another user, old flags) is carried over.
+    A brand-new server session, so a token from before can't be reused ("session fixation").
     Then a new CSRF token, so a token seen before the login is worthless after it.
     """
     request.session.clear()
-    request.session[SESSION_USER] = username
+    request.session[SESSION_TOKEN] = sessions.start_session(username)
+    request.state.user = username
     csrf.rotate_token(request)
 
 
@@ -69,8 +75,13 @@ def take_welcome(request: Request) -> bool:
 
 
 def log_out(request: Request) -> None:
-    """End the session. The cookie's data is emptied, so the browser keeps nothing useful."""
+    """End the session: delete it on the server FIRST, then empty the cookie.
+
+    Deleting on the server is what really logs out: even a copy of the cookie is dead now.
+    """
+    sessions.end_session(request.session.get(SESSION_TOKEN))
     request.session.clear()
+    request.state.user = None
 
 
 async def login_required_handler(request: Request, _error: LoginRequiredError) -> Response:

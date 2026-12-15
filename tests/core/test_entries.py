@@ -8,8 +8,8 @@ from datetime import UTC, date, datetime, timedelta
 
 import pytest
 from support.old_study import add_study_with_yes_no
+from support.users import make_accounts
 
-from tracker.auth import accounts
 from tracker.core import categories, entries
 from tracker.core.categories import CategoryError
 from tracker.core.entries import EntryError
@@ -23,6 +23,7 @@ RIYADH_TODAY = date(2026, 12, 15)
 @pytest.fixture(autouse=True)
 def ali_categories() -> None:
     """Every test starts with user 'ali' having the Study and Sleep templates."""
+    make_accounts("ali", "sara")
     add_study_with_yes_no("ali")  # Study with its yes/no field, see tests/support
     categories.add_template("ali", "Sleep")
 
@@ -43,14 +44,12 @@ def test_default_time_zone_is_riyadh() -> None:
 def test_today_depends_on_the_users_time_zone() -> None:
     """The same moment is Dec 15 in Riyadh but still Dec 14 in London."""
     assert entries.today("ali", now=NOW) == RIYADH_TODAY
-    accounts.create_account("ali", "MySecret123")  # the zone is saved on the account
     entries.set_timezone("ali", "Europe/London")
     assert entries.today("ali", now=NOW) == date(2026, 12, 14)
 
 
 def test_set_timezone_keeps_the_categories() -> None:
     """Changing the time zone must not touch the user's paths."""
-    accounts.create_account("ali", "MySecret123")
     entries.set_timezone("ali", "Europe/London")
     assert entries.get_timezone("ali") == "Europe/London"
     assert [c.name for c in categories.list_categories("ali")] == ["Study", "Sleep"]
@@ -58,8 +57,6 @@ def test_set_timezone_keeps_the_categories() -> None:
 
 def test_time_zones_are_kept_apart() -> None:
     """ali's zone is saved on ali's row only."""
-    accounts.create_account("ali", "MySecret123")
-    accounts.create_account("sara", "HerSecret123")
     entries.set_timezone("ali", "Europe/London")
     assert entries.get_timezone("sara") == "Asia/Riyadh"
 

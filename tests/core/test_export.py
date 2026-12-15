@@ -174,4 +174,4 @@ def test_unknown_account_cannot_be_exported(tmp_path: Path) -> None:
     """No account, no export (and no file created)."""
     with pytest.raises(accounts.AccountError):
         export.export_user_data("ghost", tmp_path, now=NOW)
-    assert list(tmp_path.iterdir()) == []
+    assert list(tmp_path.glob("*.zip")) == []

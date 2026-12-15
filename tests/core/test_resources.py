@@ -4,6 +4,7 @@ conftest.py points the data folder at a temporary folder for every test.
 """
 
 import pytest
+from support.users import PASSWORD, make_accounts
 
 from tracker import config
 from tracker.auth import accounts
@@ -16,6 +17,7 @@ from tracker.storage import file_storage
 @pytest.fixture(autouse=True)
 def ali_categories() -> None:
     """Every test starts with user 'ali' having the Study and Gym templates."""
+    make_accounts("ali", "sara")
     categories.add_template("ali", "Study")
     categories.add_template("ali", "Gym")
 
@@ -293,8 +295,7 @@ def test_path_tricks_in_the_username_are_refused(username: str) -> None:
 
 
 def test_deleting_the_account_deletes_the_library() -> None:
-    accounts.create_account("ali", "MySecret123")
     add("Notes")
-    accounts.delete_account("ali", "MySecret123", "ali")
+    accounts.delete_account("ali", PASSWORD, "ali")
     path = file_storage.user_file("ali", resources.RESOURCES_FILENAME)
     assert not path.exists()
