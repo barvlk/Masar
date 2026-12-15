@@ -4,9 +4,9 @@ import re
 
 import pytest
 from fastapi.testclient import TestClient
-from support.web_client import use_appearance
+from support.web_client import log_in, make_client, use_appearance
 
-from tracker.core import profile
+from tracker.core import profile, user_settings
 from tracker.ui.web import appearance
 from tracker.ui.web.appearance import Appearance
 
@@ -97,6 +97,42 @@ def test_changing_language_reloads_the_page(client: TestClient) -> None:
 
 def test_other_changes_do_not_reload(client: TestClient) -> None:
     assert "HX-Refresh" not in client.post("/settings/appearance", data=CHOICES).headers
+
+
+def test_saved_look_is_kept_in_the_account(client: TestClient) -> None:
+    client.post("/settings/appearance", data=CHOICES)
+    assert user_settings.get_appearance("ali") == {
+        "theme": "light",
+        "font_scale": "1.125",
+        "language": "ar",
+    }
+
+
+def test_saved_look_follows_the_user_to_another_device(client: TestClient) -> None:
+    """A second browser, with no appearance cookie at all, gets ali's look after login."""
+    client.post("/settings/appearance", data={**CHOICES, "theme": "dark"})
+    phone = make_client()
+    log_in(phone, "ali")
+    assert 'data-theme="dark"' in phone.get("/today").text
+
+
+def test_the_account_wins_over_an_old_cookie(client: TestClient) -> None:
+    """The cookie is only for before login: once logged in, the account decides."""
+    user_settings.save_appearance("ali", "dark", 1.0, "ar")
+    html = use_appearance(client, Appearance(theme="light")).get("/today").text
+    assert 'data-theme="dark"' in html
+
+
+def test_the_sun_moon_button_saves_to_the_account_too(client: TestClient) -> None:
+    client.post("/appearance/theme", data={"theme": "dark"})
+    assert user_settings.get_appearance("ali")["theme"] == "dark"
+
+
+def test_logged_out_visitors_use_only_the_cookie(anon: TestClient) -> None:
+    """No account, nothing saved anywhere but the cookie (and no error)."""
+    response = anon.post("/appearance/theme", data={"theme": "dark"})
+    assert response.status_code == 204
+    assert appearance.from_cookie(response.cookies[appearance.COOKIE_NAME]).theme == "dark"
 
 
 # ---------------- applied on every page ----------------

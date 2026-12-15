@@ -9,15 +9,17 @@ All rows of one entry share the same entry_id.
 
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
-from pathlib import Path
-from typing import Any
 from uuid import uuid4
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
+from sqlalchemy import select, update
+
 from tracker import config
+from tracker.auth import rules
 from tracker.core import categories
 from tracker.core.templates import Category
 from tracker.core.validation import FieldValue, ValidationError, parse_value
+from tracker.storage import database as db
 from tracker.storage import file_storage
 
 ENTRIES_FILENAME = "entries.csv"
@@ -46,12 +48,24 @@ class Entry:
 
 
 def get_timezone(username: str) -> str:
-    """Return the user's time zone name, or the default (Asia/Riyadh) if none is set."""
-    return _load_settings(username).get("timezone", config.DEFAULT_TIMEZONE)
+    """Return the user's time zone name (saved on their row in `users`).
+
+    Asia/Riyadh if the account doesn't exist: new rows get it as their default anyway.
+    """
+    with db.get_engine().connect() as conn:
+        zone = conn.execute(
+            select(db.users.c.timezone).where(
+                db.users.c.username == rules.normalize_username(username)
+            )
+        ).scalar_one_or_none()
+    return zone or config.DEFAULT_TIMEZONE
 
 
 def set_timezone(username: str, name: str) -> None:
-    """Save a new time zone for the user, after checking that it really exists."""
+    """Save a new time zone for the user, after checking that it really exists.
+
+    Raises EntryError for an unknown zone, LookupError if the account doesn't exist.
+    """
     name = name.strip()
     try:
         ZoneInfo(name)
@@ -59,9 +73,13 @@ def set_timezone(username: str, name: str) -> None:
         # ValueError covers odd input like "../x" that isn't even a valid zone key.
         raise EntryError(UNKNOWN_TIMEZONE_ERROR.format(name=name)) from None
 
-    settings = _load_settings(username)
-    settings["timezone"] = name  # Other keys (the categories) are kept as they are.
-    file_storage.write_json(_settings_path(username), settings)
+    account = rules.normalize_username(username)
+    with db.get_engine().begin() as conn:
+        changed = conn.execute(
+            update(db.users).where(db.users.c.username == account).values(timezone=name)
+        )
+        if changed.rowcount != 1:
+            raise LookupError(account)
 
 
 def today(username: str, now: datetime | None = None) -> date:
@@ -304,13 +322,3 @@ def _write_rows(username: str, rows: list[dict[str, str]]) -> None:
     """Save all rows of this user's entries.csv, replacing the old file safely."""
     path = file_storage.user_file(username, ENTRIES_FILENAME)
     file_storage.write_csv(path, config.ENTRY_COLUMNS, rows)
-
-
-def _settings_path(username: str) -> Path:
-    """Path of the user's config.json (shared with categories.py)."""
-    return file_storage.user_file(username, categories.CONFIG_FILENAME)
-
-
-def _load_settings(username: str) -> dict[str, Any]:
-    """Load the user's config.json ({} if it doesn't exist yet)."""
-    return file_storage.read_json(_settings_path(username))

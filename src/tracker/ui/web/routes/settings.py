@@ -14,7 +14,7 @@ from datetime import date
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import HTMLResponse, Response
 
-from tracker.core import profile
+from tracker.core import profile, user_settings
 from tracker.ui.web import appearance, auth, labels
 from tracker.ui.web.templating import appearance_for, templates
 
@@ -44,7 +44,7 @@ def settings_page(request: Request, username: str = Depends(auth.current_user)) 
 
 @router.post("/appearance", response_class=HTMLResponse)
 async def save_appearance(request: Request) -> HTMLResponse:
-    """Check the submitted choices, save them in the cookie, and answer with a toast.
+    """Check the submitted choices, save them (account + cookie), and answer with a toast.
 
     Every value goes through appearance.from_mapping, so a tampered form can only
     ever save allowed values. Every word is drawn by the server, so when the language
@@ -56,7 +56,7 @@ async def save_appearance(request: Request) -> HTMLResponse:
 
     message = labels.t("saved", new.language)
     response = templates.TemplateResponse(request, "partials/toast.html", {"message": message})
-    appearance.set_cookie(response, new)
+    _keep(request, response, new)
     response.headers["HX-Trigger"] = "settings-saved"
     if new.language != old.language:
         response.headers["HX-Refresh"] = "true"
@@ -70,7 +70,7 @@ async def save_theme(request: Request) -> Response:
     form = await request.form()
     chosen = appearance.with_theme(appearance_for(request), str(form.get("theme", "")))
     response = Response(status_code=204)
-    appearance.set_cookie(response, chosen)
+    _keep(request, response, chosen)
     return response
 
 
@@ -81,5 +81,20 @@ async def save_language(request: Request) -> Response:
     form = await request.form()
     chosen = appearance.with_language(appearance_for(request), str(form.get("language", "")))
     response = Response(status_code=204, headers={"HX-Refresh": "true"})
-    appearance.set_cookie(response, chosen)
+    _keep(request, response, chosen)
     return response
+
+
+def _keep(request: Request, response: Response, chosen: appearance.Appearance) -> None:
+    """Remember `chosen` everywhere it is read.
+
+    - In the account, when someone is logged in: it follows them to every device.
+    - In the cookie, always: the login pages (no account yet) use it, and it keeps
+      the same look right after logging out.
+    - On request.state: the rest of THIS request (the toast) already uses the new look.
+    """
+    user = auth.session_user(request)
+    if user:
+        user_settings.save_appearance(user, chosen.theme, chosen.font_scale, chosen.language)
+    appearance.set_cookie(response, chosen)
+    request.state.appearance = chosen

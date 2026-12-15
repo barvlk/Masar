@@ -1,6 +1,7 @@
 """Appearance settings: theme, text size and language, and their allowed values.
 
-Until step D7 stores them in the user's settings, they live in one browser cookie.
+They are saved in the account (core/user_settings.py) AND in one browser cookie (for the
+login pages, before there is an account to read them from).
 A cookie is input from the browser, so it is never trusted: every value is checked
 against an allowlist or a range, and anything wrong quietly becomes the default.
 That matters because some values are written into the page (a CSS variable, an

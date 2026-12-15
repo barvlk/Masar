@@ -5,6 +5,7 @@ from datetime import date
 import pytest
 
 from tracker import config
+from tracker.auth import accounts
 from tracker.core import profile
 from tracker.core.profile import Profile, ProfileError, build_profile
 
@@ -72,26 +73,53 @@ def test_age_is_computed_from_the_birth_year() -> None:
 # ---------------- saving ----------------
 
 
+@pytest.fixture
+def two_accounts() -> None:
+    """The profile lives on the account's row, so the accounts must exist first."""
+    accounts.create_account("ali", "MySecret123")
+    accounts.create_account("sara", "HerSecret123")
+
+
+@pytest.mark.usefixtures("two_accounts")
 def test_save_and_read_back() -> None:
     saved = Profile("مجيد", 2004, "male")
     profile.save_profile("ali", saved)
     assert profile.get_profile("ali") == saved
 
 
+@pytest.mark.usefixtures("two_accounts")
 def test_account_without_a_profile() -> None:
     """Accounts made in the CLI have no profile: the username is used as the name."""
     assert profile.get_profile("ali") is None
     assert profile.display_name("ali") == "ali"
 
 
+@pytest.mark.usefixtures("two_accounts")
 def test_display_name_uses_the_profile() -> None:
     profile.save_profile("ali", Profile("مجيد", 2004, "male"))
     assert profile.display_name("ali") == "مجيد"
 
 
+@pytest.mark.usefixtures("two_accounts")
 def test_profiles_are_kept_apart() -> None:
-    """Each user's profile is in their own folder: one can't read the other's."""
+    """Each user's profile is on their own row: one can't read or change the other's."""
     profile.save_profile("ali", Profile("علي", 2000, "male"))
     profile.save_profile("sara", Profile("سارة", 2001, "female"))
     assert profile.get_profile("ali").display_name == "علي"
     assert profile.get_profile("sara").display_name == "سارة"
+
+
+def test_no_profile_for_a_missing_account() -> None:
+    """Saving for a name with no account fails, and reading gives nothing."""
+    with pytest.raises(LookupError):
+        profile.save_profile("ghost", Profile("شبح", 2000, "male"))
+    assert profile.get_profile("ghost") is None
+    assert profile.display_name("ghost") == "ghost"
+
+
+@pytest.mark.usefixtures("two_accounts")
+def test_profile_goes_with_the_account() -> None:
+    """Deleting the account deletes the profile (it is on the same row)."""
+    profile.save_profile("ali", Profile("علي", 2000, "male"))
+    accounts.delete_account("ali", "MySecret123", "ali")
+    assert profile.get_profile("ali") is None

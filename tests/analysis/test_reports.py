@@ -15,6 +15,7 @@ from support.old_study import add_study_with_yes_no
 from tracker import config
 from tracker.analysis import reports
 from tracker.analysis.reports import CategorySummary, FieldSummary
+from tracker.auth import accounts
 from tracker.core import categories, entries
 
 # 06:00 UTC = 09:00 in Riyadh, Monday Dec 14.
@@ -87,6 +88,7 @@ def test_today_follows_the_users_time_zone() -> None:
     late_sunday_utc = datetime(2026, 12, 13, 21, 30, tzinfo=UTC)
     assert report(now=late_sunday_utc).today == TODAY
     # ...but still Sunday in London.
+    accounts.create_account("ali", "MySecret123")  # the zone is saved on the account
     entries.set_timezone("ali", "Europe/London")
     assert report(now=late_sunday_utc).today == date(2026, 12, 13)
 

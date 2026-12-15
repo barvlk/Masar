@@ -20,7 +20,7 @@ from jinja2.runtime import Context
 from markupsafe import Markup
 
 from tracker import config
-from tracker.core import entries, profile
+from tracker.core import entries, profile, user_settings
 from tracker.ui.web import appearance, auth, csrf, formatting, labels
 
 WEB_DIR = Path(__file__).resolve().parent
@@ -109,8 +109,22 @@ def _translate(context: Context, key: str, **params: object) -> str:
 
 
 def appearance_for(request: Request) -> appearance.Appearance:
-    """Return this visitor's appearance settings, read from their cookie and checked."""
-    return appearance.from_cookie(request.cookies.get(appearance.COOKIE_NAME))
+    """Return this visitor's appearance settings, always checked.
+
+    Logged in with saved choices: the account's (so they follow the user to any device).
+    Otherwise: the browser cookie. Kept on `request.state`, because one page asks
+    several times (the route, the language, the template) and once is enough.
+    """
+    if not hasattr(request.state, "appearance"):
+        user = auth.session_user(request)
+        saved = user_settings.get_appearance(user) if user else None
+        if saved is not None:
+            request.state.appearance = appearance.from_mapping(saved)
+        else:
+            request.state.appearance = appearance.from_cookie(
+                request.cookies.get(appearance.COOKIE_NAME)
+            )
+    return request.state.appearance
 
 
 def lang_for(request: Request) -> str:

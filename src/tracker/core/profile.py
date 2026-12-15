@@ -1,9 +1,10 @@
 """The user's profile: the name we call them by, their age and their gender.
 
 Separate from auth/ on purpose: auth/ only knows what is needed to log in (username
-and password hash). This is personal data about the user, kept in their own folder
-(data/users/<username>/profile.json), included in the export, and removed with the
-account. The username stays the login key; the display name is what the app shows.
+and password hash). This is personal data about the user. It is saved on the user's
+own row in the `users` table (one profile per user, so no table of its own), is
+included in the export, and disappears with the account. The username stays the
+login key; the display name is what the app shows.
 
 Age is asked, but the BIRTH YEAR is saved: an age is out of date a year later,
 a birth year isn't. The age shown is then always computed from today.
@@ -11,13 +12,14 @@ a birth year isn't. The age shown is then always computed from today.
 
 import re
 import unicodedata
-from dataclasses import asdict, dataclass
+from dataclasses import dataclass
 from datetime import date
 
-from tracker import config
-from tracker.storage import file_storage
+from sqlalchemy import select, update
 
-PROFILE_FILENAME = "profile.json"
+from tracker import config
+from tracker.auth import rules
+from tracker.storage import database as db
 
 # English messages, like the rest of core/ (the web translates them in labels.py).
 DISPLAY_NAME_ERROR = f"Name must be 1-{config.DISPLAY_NAME_MAX_LENGTH} characters."
@@ -83,20 +85,39 @@ def age(profile: Profile, today: date) -> int:
 
 
 def save_profile(username: str, profile: Profile) -> None:
-    """Write the profile to the user's own folder (user_file guards against other folders)."""
-    file_storage.write_json(file_storage.user_file(username, PROFILE_FILENAME), asdict(profile))
+    """Save the profile on the user's own row. Raises LookupError if there is no such account.
+
+    The WHERE on the username is what keeps users apart: this can only ever change
+    the row of `username`, never anyone else's.
+    """
+    name = rules.normalize_username(username)
+    with db.get_engine().begin() as conn:
+        changed = conn.execute(
+            update(db.users)
+            .where(db.users.c.username == name)
+            .values(
+                display_name=profile.display_name,
+                birth_year=profile.birth_year,
+                gender=profile.gender,
+            )
+        )
+        if changed.rowcount != 1:
+            raise LookupError(name)
 
 
 def get_profile(username: str) -> Profile | None:
-    """Return the saved profile, or None (accounts made in the CLI have none)."""
-    data = file_storage.read_json(file_storage.user_file(username, PROFILE_FILENAME))
-    if not data:
+    """Return the saved profile, or None (no account, or one made in the CLI with no profile)."""
+    users = db.users.c
+    with db.get_engine().connect() as conn:
+        row = conn.execute(
+            select(users.display_name, users.birth_year, users.gender).where(
+                users.username == rules.normalize_username(username)
+            )
+        ).first()
+    # All three are saved together, so one empty column means "no profile".
+    if row is None or row.display_name is None:
         return None
-    return Profile(
-        display_name=str(data["display_name"]),
-        birth_year=int(data["birth_year"]),
-        gender=str(data["gender"]),
-    )
+    return Profile(display_name=row.display_name, birth_year=row.birth_year, gender=row.gender)
 
 
 def display_name(username: str) -> str:
