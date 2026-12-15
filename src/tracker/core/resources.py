@@ -28,9 +28,6 @@ from tracker.core import categories
 from tracker.core.validation import ValidationError, parse_value
 from tracker.storage import database as db
 
-# Legacy: where resources were saved before the database. Only the C5 move reads it.
-RESOURCES_FILENAME = "resources.csv"
-
 TITLE_ERROR = f"Title must be 1-{config.RESOURCE_TITLE_MAX_LENGTH} characters long."
 URL_SCHEME_ERROR = "A link must start with http:// or https://"
 URL_INVALID_ERROR = "That doesn't look like a full link, e.g. https://example.com"

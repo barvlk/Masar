@@ -10,7 +10,7 @@ def test_project_root_contains_claude_md() -> None:
 
 def test_data_paths_live_inside_data_dir() -> None:
     """All user data must stay inside data/, which is git-ignored."""
-    assert config.USERS_FILE.parent == config.DATA_DIR
+    assert config.DATABASE_FILE.parent == config.DATA_DIR
     assert config.USERS_DIR.parent == config.DATA_DIR
 
 

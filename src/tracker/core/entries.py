@@ -25,9 +25,6 @@ from tracker.core.templates import Category
 from tracker.core.validation import FieldValue, ValidationError, parse_value
 from tracker.storage import database as db
 
-# Legacy: where entries were saved before the database. Only the C5 move reads it.
-ENTRIES_FILENAME = "entries.csv"
-
 EMPTY_ENTRY_ERROR = "Fill in at least one field."
 FUTURE_DATE_ERROR = "You can't log an entry for a future date."
 ENTRY_NOT_FOUND_ERROR = "No entry found with that id."

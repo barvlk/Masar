@@ -17,9 +17,6 @@ PROJECT_ROOT: Final[Path] = Path(__file__).resolve().parents[2]
 # All user data lives here. This folder is in .gitignore and never uploaded.
 DATA_DIR: Final[Path] = PROJECT_ROOT / "data"
 
-# The OLD accounts file (before the database). Only the migration script (C5) reads it now.
-USERS_FILE: Final[Path] = DATA_DIR / "users.json"
-
 # Each user gets their own folder inside this one: data/users/<username>/
 USERS_DIR: Final[Path] = DATA_DIR / "users"
 

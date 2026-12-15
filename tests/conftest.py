@@ -30,7 +30,6 @@ def isolated_data_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterat
     data_dir = tmp_path / "data"
     monkeypatch.setattr(config, "DATA_DIR", data_dir)
     monkeypatch.setattr(config, "USERS_DIR", data_dir / "users")
-    monkeypatch.setattr(config, "USERS_FILE", data_dir / "users.json")
     monkeypatch.setattr(config, "DATABASE_FILE", data_dir / "masar.db")
     # A real database URL in the environment would point tests at real data: ignore it.
     monkeypatch.delenv("MASAR_DATABASE_URL", raising=False)
