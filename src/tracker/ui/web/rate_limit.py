@@ -15,6 +15,8 @@ import time
 from collections import deque
 from collections.abc import Callable
 
+from starlette.requests import Request
+
 # Above this many tracked keys, old ones are swept out, so memory stays small
 # even if requests come from a huge number of addresses.
 _SWEEP_ABOVE = 10_000
@@ -62,3 +64,12 @@ class RateLimiter:
             self._forget_old(self._hits[key], now)
             if not self._hits[key]:
                 del self._hits[key]
+
+
+def client_ip(request: Request) -> str:
+    """The visitor's IP address, the usual key for rate limiting.
+
+    ⚠️ Behind a proxy (on the hosting service) this is the proxy's address. The deploy
+    step (F13) must run uvicorn with --proxy-headers so the real address is used.
+    """
+    return request.client.host if request.client else "unknown"

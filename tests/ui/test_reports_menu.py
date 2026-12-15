@@ -10,12 +10,12 @@ from pathlib import Path
 import pytest
 from support.cli_session import LOGIN, LOGOUT_QUIT, MENU_REPORTS, PASSWORD, run_session
 from support.old_study import add_study_with_yes_no
+from support.users import new_account
 
 from tracker import config
 from tracker.algorithms import stats
 from tracker.algorithms.correlation import Correlation
 from tracker.analysis.reports import CategorySummary, FieldSummary, WeeklyReport
-from tracker.auth import accounts
 from tracker.core import categories, entries
 from tracker.core.templates import Field
 from tracker.ui import reports_menu, texts
@@ -51,7 +51,7 @@ def saved_charts(folder: Path) -> list[Path]:
 @pytest.fixture
 def ali() -> str:
     """Here 'ali' has a Study path WITH its yes/no field, to check how yes/no is reported."""
-    accounts.create_account("ali", PASSWORD)
+    new_account("ali", PASSWORD)
     add_study_with_yes_no("ali")
     return "ali"
 
@@ -134,7 +134,7 @@ def test_field_chart_is_saved_as_a_png(ali: str, tmp_path: Path) -> None:
 
 def test_chart_file_name_has_no_user_text(tmp_path: Path) -> None:
     # A category name with path tricks in it must never become part of the file path.
-    accounts.create_account("ali", PASSWORD)
+    new_account("ali", PASSWORD)
     fields = [Field("time", "number", "minutes")]
     categories.add_custom_category("ali", "../../evil", fields)
     log(entries.today("ali"), category="../../evil", time="30")
@@ -171,7 +171,7 @@ def test_save_failure_is_reported_not_crashed(ali: str, tmp_path: Path) -> None:
 
 
 def test_no_chartable_fields(tmp_path: Path) -> None:
-    accounts.create_account("ali", PASSWORD)
+    new_account("ali", PASSWORD)
     categories.add_custom_category("ali", "Diary", [Field("note", "text")])
     console = run_session(reports(FIELD_CHART))
     assert texts.NO_CHARTABLE_FIELDS in console.screen
@@ -207,7 +207,7 @@ def test_second_field_list_leaves_out_the_first(ali: str) -> None:
 
 
 def test_need_two_fields_to_compare(tmp_path: Path) -> None:
-    accounts.create_account("ali", PASSWORD)
+    new_account("ali", PASSWORD)
     categories.add_template("ali", "Gaming")  # only one number field
     console = run_session(reports(CORRELATION))
     assert texts.NEED_TWO_FIELDS in console.screen

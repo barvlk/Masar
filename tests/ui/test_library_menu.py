@@ -3,8 +3,8 @@
 from pathlib import Path
 
 from support.cli_session import LOGIN, LOGOUT_QUIT, MENU_LIBRARY, PASSWORD, run_session
+from support.users import new_account
 
-from tracker.auth import accounts
 from tracker.core import categories, resources
 from tracker.core.resources import Resource
 from tracker.ui import library_menu, texts
@@ -72,7 +72,7 @@ def test_dangerous_link_is_never_saved(ali: str) -> None:
 
 
 def test_add_needs_a_category(tmp_path: Path) -> None:
-    accounts.create_account("ali", PASSWORD)
+    new_account("ali", PASSWORD)
     console = run_session(library(ADD))
     assert texts.NO_CATEGORIES in console.screen
 

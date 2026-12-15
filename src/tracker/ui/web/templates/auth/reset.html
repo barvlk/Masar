@@ -1,0 +1,32 @@
+{% extends "auth/_layout.html" %}
+{# The new-password form, opened from the reset email. The token rides in a hidden
+   field; it is used up only when the form is sent with a valid new password. #}
+
+{% block title %}{{ t("reset.page_title") }} · {{ t("app.name") }}{% endblock %}
+{% block headline %}{{ t("reset.headline") }}{% endblock %}
+{% block lead %}{{ t("reset.lead") }}{% endblock %}
+
+{% block panel %}
+  <form class="card auth__card" method="post" action="/reset" data-submit-once>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="token" value="{{ token }}">
+    <h2 class="auth__title">{{ t("reset.title") }}</h2>
+    {% if errors %}
+    <ul class="form-error" role="alert">
+      {% for message in errors %}<li>{{ message }}</li>{% endfor %}
+    </ul>
+    {% endif %}
+    <label class="field">
+      <span class="field__label">{{ t("reset.password") }}</span>
+      <input class="input" type="password" name="password" dir="ltr" autocomplete="new-password"
+             minlength="8" maxlength="64" required aria-describedby="password-hint" autofocus>
+      <span class="field__hint" id="password-hint">{{ t("signup.password_hint") }}</span>
+    </label>
+    <label class="field">
+      <span class="field__label">{{ t("signup.password_again") }}</span>
+      <input class="input" type="password" name="password_confirm" dir="ltr"
+             autocomplete="new-password" required>
+    </label>
+    <button class="btn btn--primary auth__submit" type="submit" data-busy-label="{{ t("reset.busy") }}">{{ t("reset.submit") }}</button>
+  </form>
+{% endblock %}

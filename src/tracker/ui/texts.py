@@ -30,17 +30,17 @@ PASSWORDS_DIFFER = "The two passwords are different. Try again."
 CURRENT_PASSWORD = "Current password: "
 WELCOME_USER = "Welcome, {name}!"
 
-CODES_TITLE = "\nYour recovery codes:"
-CODES_WARNING = (
-    "Save these somewhere safe NOW. Each one works once, and you will NOT see them again.\n"
-    "If you forget your password, a code is the only way back into your account."
+EMAIL = "Email: "
+CHECK_EMAIL = (
+    "\nWe sent a confirmation link to {email}.\nOpen it in your browser, then log in here."
 )
-CODES_SAVED = "Press Enter once you have saved them... "
-FIRST_CATEGORIES = "\nLet's pick your first categories."
-
-RECOVERY_CODE = "Recovery code: "
-RECOVERED = "Password changed. You have {left} recovery code(s) left."
-FEW_CODES_LEFT = "Running low: make new codes from Account > New recovery codes."
+NOT_VERIFIED = "Your email ({email}) isn't confirmed yet. Open the link we sent you first."
+RESEND_LINK = "Send the link again?"
+LINK_SENT = "Sent. Check your inbox (and the spam folder)."
+RESET_SENT = (
+    "If this email belongs to an account, a reset link is on its way.\n"
+    "Open it in your browser to choose a new password."
+)
 
 # ---------------- main menu ----------------
 MAIN_TITLE = "\n=== Main menu ({name}) ==="
@@ -164,12 +164,10 @@ CONFIRM_DELETE_RESOURCE = "Delete '{title}' for good?"
 # ---------------- account ----------------
 ACCOUNT_TITLE = "\n=== Account ==="
 CHANGE_PASSWORD = "Change password"
-NEW_CODES = "New recovery codes"
 EXPORT = "Export my data"
 TIME_ZONE = "Time zone"
 DELETE_ACCOUNT = "Delete my account"
 PASSWORD_CHANGED = "Password changed."
-OLD_CODES_STOP = "Your old codes no longer work."
 EXPORT_FOLDER = "Folder to save the export in (Enter = {default}): "
 EXPORTED = "Exported to: {path}"
 CURRENT_TIME_ZONE = "Your time zone is {zone}."

@@ -21,7 +21,7 @@ from tracker import config
 from tracker.ui.web import auth, csrf
 from tracker.ui.web.rate_limit import RateLimiter
 from tracker.ui.web.routes import auth as auth_routes
-from tracker.ui.web.routes import categories, design, settings, today
+from tracker.ui.web.routes import categories, design, email_links, settings, today
 from tracker.ui.web.templating import STATIC_DIR, templates
 
 SESSION_COOKIE = "masar-session"
@@ -95,15 +95,23 @@ def create_app(secret_key: str | None = None, dev: bool | None = None) -> FastAP
         return response
 
     app.add_exception_handler(auth.LoginRequiredError, auth.login_required_handler)
+    app.add_exception_handler(auth.EmailNotVerifiedError, auth.email_not_verified_handler)
     app.add_exception_handler(csrf.CsrfError, _csrf_failed)
 
     # One limiter per form, kept on the app (not global), so each test app starts fresh.
     app.state.login_limiter = RateLimiter(*config.LOGIN_RATE_LIMIT)
     app.state.signup_limiter = RateLimiter(*config.SIGNUP_RATE_LIMIT)
+    # Emails ("forgot password", "send the link again"): per IP AND per address/account,
+    # so nobody can flood someone's inbox, even while changing IP.
+    app.state.email_ip_limiter = RateLimiter(*config.EMAIL_IP_RATE_LIMIT)
+    app.state.email_address_limiter = RateLimiter(*config.EMAIL_ADDRESS_RATE_LIMIT)
 
     # Files in static/ (CSS, fonts, icons, htmx) are served as they are, under /static/...
     app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
     app.include_router(auth_routes.router)
+    # Public too: the gate pages check the session themselves (auth.logged_in_user),
+    # and the links in emails must work from any browser.
+    app.include_router(email_links.router)
     app.include_router(settings.public_router)  # the sun/moon buttons work before login
     # Private pages: Depends(current_user) sends anyone without a session to /login.
     private = [Depends(auth.current_user)]

@@ -13,6 +13,7 @@
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     <h2 class="auth__title">{{ t("login.title") }}</h2>
 
+    {% if notice %}<p class="form-notice" role="status">{{ t(notice) }}</p>{% endif %}
     {% if error %}<p class="form-error" role="alert">{{ error }}</p>{% endif %}
 
     <label class="field">
@@ -26,6 +27,7 @@
       <input class="input" type="password" name="password" dir="ltr"
              autocomplete="current-password" required>
     </label>
+    <a class="auth__forgot" href="/forgot">{{ t("login.forgot") }}</a>
 
     <button class="btn btn--primary auth__submit" type="submit" data-busy-label="{{ t("login.busy") }}">{{ t("login.submit") }}</button>
   </form>

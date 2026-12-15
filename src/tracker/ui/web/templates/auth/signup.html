@@ -52,6 +52,15 @@
       <span class="field__hint" id="username-hint">{{ t("signup.username_hint") }}</span>
     </label>
     <label class="field">
+      <span class="field__label">{{ t("signup.email") }}</span>
+      {# type="email" lets the phone show the @ keyboard and checks the shape early;
+         the server checks again (the browser's check is only a convenience). #}
+      <input class="input" type="email" name="email" value="{{ form.email }}" dir="ltr"
+             autocomplete="email" autocapitalize="none" spellcheck="false"
+             maxlength="254" required aria-describedby="email-hint">
+      <span class="field__hint" id="email-hint">{{ t("signup.email_hint") }}</span>
+    </label>
+    <label class="field">
       <span class="field__label">{{ t("login.password") }}</span>
       <input class="input" type="password" name="password" dir="ltr" autocomplete="new-password"
              minlength="8" maxlength="64" required aria-describedby="password-hint">
@@ -63,7 +72,7 @@
              autocomplete="new-password" required>
     </label>
 
-    {# Creating an account takes 2-3 s (bcrypt hashes the password and 8 codes, slowly on purpose).
+    {# Creating an account takes a moment (bcrypt hashes the password slowly, on purpose).
        data-busy-label shows that something is happening, so nobody clicks twice. #}
     <button class="btn btn--primary auth__submit" type="submit" data-busy-label="{{ t("signup.busy") }}">{{ t("signup.submit") }}</button>
     <p class="muted auth__switch">{{ t("signup.have_account") }} <a href="/login">{{ t("signup.login") }}</a></p>

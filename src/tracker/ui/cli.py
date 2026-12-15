@@ -9,11 +9,12 @@ Each part of the main menu has its own module:
     categories_menu.py  templates, custom categories, archive and restore
     reports_menu.py     weekly report, charts, correlation
     library_menu.py     browse, add, rate and delete resources
-    account_menu.py     password, recovery codes, export, time zone, delete
+    account_menu.py     password, export, time zone, delete
     prompts.py          small helpers they all share (choose, yes/no, passwords)
 """
 
 from tracker.auth import accounts, rules
+from tracker.services import notices
 from tracker.ui import (
     account_menu,
     categories_menu,
@@ -23,7 +24,7 @@ from tracker.ui import (
     texts,
 )
 from tracker.ui.console import Console
-from tracker.ui.prompts import ask_new_password, choose, show_messages
+from tracker.ui.prompts import ask_new_password, ask_yes_no, choose, show_messages
 
 # Shown in the start menu; the order matches the menu numbers.
 _START_OPTIONS = [texts.SIGN_UP, texts.LOG_IN, texts.FORGOT_PASSWORD]
@@ -35,7 +36,8 @@ _MAIN_OPTIONS = [
     texts.MANAGE_CATEGORIES,
     texts.ACCOUNT,
 ]
-_FEW_CODES = 2
+# The CLI is in English (see CLAUDE.md), so its emails are too.
+EMAIL_LANGUAGE = "en"
 
 
 def run(console: Console) -> None:
@@ -46,7 +48,7 @@ def run(console: Console) -> None:
         if choice is None:
             console.show(texts.BYE)
             return
-        actions = [sign_up, log_in, recover]
+        actions = [sign_up, log_in, forgot_password]
         username = actions[choice](console)
         if username is not None:
             main_menu(console, username)
@@ -55,30 +57,31 @@ def run(console: Console) -> None:
 # ---------------- start menu ----------------
 
 
-def sign_up(console: Console) -> str | None:
-    """Create an account, show its recovery codes once, and return the username."""
+def sign_up(console: Console) -> None:
+    """Create an account and email the confirmation link. Never logs in.
+
+    Returns None on purpose: an account can do nothing until its email is confirmed
+    (the user's rule), so the next step is opening the link, then logging in.
+    """
     username = _ask_valid_username(console)
+    email = _ask_valid_email(console)
     password = ask_new_password(console)
     try:
-        account = accounts.create_account(username, password)
+        name = accounts.create_account(username, password, email)
     except accounts.AccountError as error:
         show_messages(console, error.messages)
         return None
-
-    console.show(texts.CODES_TITLE)
-    for code in account.recovery_codes:
-        console.show(f"  {code}")
-    console.show(texts.CODES_WARNING)
-    console.ask(texts.CODES_SAVED)  # Wait, so the codes don't scroll away unsaved.
-
-    console.show(texts.WELCOME_USER.format(name=account.username))
-    console.show(texts.FIRST_CATEGORIES)
-    categories_menu.add_templates(console, account.username)
-    return account.username
+    _send_verification(name)
+    console.show(texts.CHECK_EMAIL.format(email=rules.normalize_email(email)))
+    return None
 
 
 def log_in(console: Console) -> str | None:
-    """Ask for username and password. Return the username, or None if login failed."""
+    """Ask for username and password. Return the username, or None if login failed.
+
+    A right password with an unconfirmed email still doesn't get in: the user is
+    offered a new link instead.
+    """
     username = console.ask(texts.USERNAME)
     password = console.ask_secret(texts.PASSWORD)
     try:
@@ -86,25 +89,47 @@ def log_in(console: Console) -> str | None:
     except accounts.LoginError as error:
         console.show(str(error))  # Always the generic message (or the lock message).
         return None
+    summary = accounts.account_summary(name)
+    if not summary["email_verified"]:
+        console.show(texts.NOT_VERIFIED.format(email=summary["email"]))
+        if ask_yes_no(console, texts.RESEND_LINK):
+            _send_verification(name)
+            console.show(texts.LINK_SENT)
+        return None
     console.show(texts.WELCOME_USER.format(name=name))
     return name
 
 
-def recover(console: Console) -> str | None:
-    """Reset a forgotten password with a recovery code, then log the user in."""
-    username = console.ask(texts.USERNAME)
-    code = console.ask(texts.RECOVERY_CODE)
-    new_password = ask_new_password(console)
-    try:
-        left = accounts.recover_account(username, code, new_password)
-    except accounts.AccountError as error:
-        show_messages(console, error.messages)
-        return None
+def forgot_password(console: Console) -> None:
+    """Email a password reset link. The answer is the same whether the email exists or not.
 
-    console.show(texts.RECOVERED.format(left=left))
-    if left <= _FEW_CODES:
-        console.show(texts.FEW_CODES_LEFT)
-    return rules.normalize_username(username)
+    The new password is chosen in the browser, from the link: the CLI never sees it.
+    """
+    email = console.ask(texts.EMAIL)
+    found = accounts.password_reset_token(email)
+    if found is not None:
+        token, address = found
+        notices.send_quietly(notices.reset_message, token, address, EMAIL_LANGUAGE)
+    console.show(texts.RESET_SENT)
+    return None
+
+
+def _send_verification(username: str) -> None:
+    """Make a fresh confirmation link for the account and email it."""
+    found = accounts.verification_link_token(username)
+    if found is not None:
+        token, address = found
+        notices.send_quietly(notices.verification_message, token, address, EMAIL_LANGUAGE)
+
+
+def _ask_valid_email(console: Console) -> str:
+    """Ask for an email until it looks valid. Return it normalized."""
+    while True:
+        email = rules.normalize_email(console.ask(texts.EMAIL))
+        problems = rules.validate_email(email)
+        if not problems:
+            return email
+        show_messages(console, problems)
 
 
 def _ask_valid_username(console: Console) -> str:

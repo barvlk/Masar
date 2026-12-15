@@ -5,6 +5,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 from sqlalchemy import func, select
+from support.users import new_account
 
 from tracker import config
 from tracker.auth import accounts, sessions
@@ -15,13 +16,13 @@ START = datetime(2026, 12, 15, 12, 0, tzinfo=UTC)
 
 
 @pytest.fixture
-def codes() -> list[str]:
-    """Create the account 'ali' and return its recovery codes."""
-    return list(accounts.create_account("ali", PASSWORD).recovery_codes)
+def ali() -> str:
+    """The confirmed account 'ali'."""
+    return new_account("ali", PASSWORD)
 
 
 @pytest.fixture
-def token(codes: list[str]) -> str:
+def token(ali: str) -> str:
     """A live session token for 'ali', started at START."""
     return sessions.start_session("ali", now=START)
 
@@ -49,13 +50,13 @@ def test_a_new_session_belongs_to_its_user(token: str) -> None:
     assert sessions.session_username(token, now=START) == "ali"
 
 
-def test_the_name_is_normalized(codes: list[str]) -> None:
+def test_the_name_is_normalized(ali: str) -> None:
     """ " ALI " is the same account as "ali", like everywhere else."""
     token = sessions.start_session(" ALI ", now=START)
     assert sessions.session_username(token, now=START) == "ali"
 
 
-def test_each_login_gets_a_different_long_token(codes: list[str]) -> None:
+def test_each_login_gets_a_different_long_token(ali: str) -> None:
     first = sessions.start_session("ali", now=START)
     second = sessions.start_session("ali", now=START)
     assert first != second
@@ -83,7 +84,7 @@ def test_junk_tokens_belong_to_nobody(token: str, junk: object) -> None:
 
 
 def test_two_users_never_mix(token: str) -> None:
-    accounts.create_account("sara", "HerSecret123")
+    new_account("sara", "HerSecret123")
     sara_token = sessions.start_session("sara", now=START)
     assert sessions.session_username(token, now=START) == "ali"
     assert sessions.session_username(sara_token, now=START) == "sara"
@@ -160,13 +161,24 @@ def test_changing_the_password_logs_out_everywhere(token: str) -> None:
     assert sessions.session_username(token, now=START) is None
 
 
-def test_recovery_logs_out_everywhere(token: str, codes: list[str]) -> None:
-    accounts.recover_account("ali", codes[0], "Recovered789")
+def test_a_password_reset_logs_out_everywhere(token: str) -> None:
+    """Someone who stole the old password is out the moment the owner resets it by email."""
+    reset_token, _address = accounts.password_reset_token("ali@example.com", now=START)
+    accounts.reset_password(reset_token, "Recovered789", now=START)
     assert sessions.session_username(token, now=START) is None
 
 
+def test_the_session_says_if_the_email_is_confirmed(ali: str) -> None:
+    """The web gate needs both facts, read in the same single query."""
+    new_account("sara", "HerSecret123", verified=False)
+    sara = sessions.session_account(sessions.start_session("sara", now=START), now=START)
+    ali_account = sessions.session_account(sessions.start_session("ali", now=START), now=START)
+    assert sara == sessions.SessionAccount("sara", email_verified=False)
+    assert ali_account == sessions.SessionAccount("ali", email_verified=True)
+
+
 def test_other_users_stay_logged_in_after_a_password_change(token: str) -> None:
-    accounts.create_account("sara", "HerSecret123")
+    new_account("sara", "HerSecret123")
     sara_token = sessions.start_session("sara", now=START)
     accounts.change_password("ali", PASSWORD, "BrandNew456")
     assert sessions.session_username(sara_token, now=START) == "sara"

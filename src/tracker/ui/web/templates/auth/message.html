@@ -1,0 +1,14 @@
+{% extends "auth/_layout.html" %}
+{# A short page: a title, one sentence, one button ("link sent", "link doesn't work"...).
+   Every text comes from labels.py, already in the visitor's language. #}
+
+{% block title %}{{ title }} · {{ t("app.name") }}{% endblock %}
+{% block headline %}{{ title }}{% endblock %}
+
+{% block panel %}
+  <section class="card auth__card">
+    <h2 class="auth__title">{{ title }}</h2>
+    <p>{{ text }}</p>
+    <a class="btn btn--primary auth__submit" href="{{ link }}">{{ link_label }}</a>
+  </section>
+{% endblock %}

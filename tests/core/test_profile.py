@@ -3,6 +3,7 @@
 from datetime import date
 
 import pytest
+from support.users import new_account
 
 from tracker import config
 from tracker.auth import accounts
@@ -76,8 +77,8 @@ def test_age_is_computed_from_the_birth_year() -> None:
 @pytest.fixture
 def two_accounts() -> None:
     """The profile lives on the account's row, so the accounts must exist first."""
-    accounts.create_account("ali", "MySecret123")
-    accounts.create_account("sara", "HerSecret123")
+    new_account("ali", "MySecret123")
+    new_account("sara", "HerSecret123")
 
 
 @pytest.mark.usefixtures("two_accounts")

@@ -11,6 +11,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
+from support.users import new_account
 
 from tracker import config
 from tracker.auth import accounts
@@ -22,7 +23,7 @@ NOW = datetime(2026, 12, 14, 12, 30, 5, tzinfo=UTC)
 @pytest.fixture
 def ali() -> str:
     """User 'ali' with Study + Gym (Gym archived) and two entries, one with a formula."""
-    accounts.create_account("ali", "MySecret123")
+    new_account("ali", "MySecret123")
     categories.add_template("ali", "Study")
     categories.add_template("ali", "Gym")
     entries.add_entry("ali", "Study", {"subject": "=1+2", "duration": "45"}, now=NOW)
@@ -135,7 +136,7 @@ def test_settings_include_archived_categories_and_time_zone(ali: str, tmp_path: 
 
 
 def test_no_hashes_or_secrets_are_exported(ali: str, tmp_path: Path) -> None:
-    """Password and recovery-code hashes stay home: no "$2b$" anywhere in the ZIP."""
+    """The password hash stays home: no "$2b$" anywhere in the ZIP. The email is the user's own."""
     files = read_zip(export.export_user_data(ali, tmp_path, now=NOW))
     assert all("$2b$" not in text for text in files.values())
     assert all("MySecret123" not in text for text in files.values())
@@ -144,14 +145,15 @@ def test_no_hashes_or_secrets_are_exported(ali: str, tmp_path: Path) -> None:
     assert account == {
         "username": "ali",
         "created_at": account["created_at"],
-        "recovery_codes_left": config.RECOVERY_CODE_COUNT,
+        "email": "ali@example.com",
+        "email_verified": True,
         "exported_at": NOW.isoformat(),
     }
 
 
 def test_export_contains_only_this_users_data(ali: str, tmp_path: Path) -> None:
     """sara's entries never appear in ali's export, and her own export holds only hers."""
-    accounts.create_account("sara", "HerSecret123")
+    new_account("sara", "HerSecret123")
     categories.add_template("sara", "Sleep")
     entries.add_entry("sara", "Sleep", {"hours": "8"}, now=NOW)
 
@@ -163,7 +165,7 @@ def test_export_contains_only_this_users_data(ali: str, tmp_path: Path) -> None:
 
 def test_user_with_no_entries_gets_header_only(tmp_path: Path) -> None:
     """A brand-new account still exports a valid, empty entries.csv."""
-    accounts.create_account("newbie", "Fresh12345")
+    new_account("newbie", "Fresh12345")
     files = read_zip(export.export_user_data("newbie", tmp_path, now=NOW))
     assert csv_rows(files["entries.csv"]) == [list(config.ENTRY_COLUMNS)]
     assert csv_rows(files["resources.csv"]) == [list(config.RESOURCE_COLUMNS)]

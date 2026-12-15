@@ -1,0 +1,16 @@
+{% extends "auth/_layout.html" %}
+{# Opened from the "confirm your email" message. Opening it changes nothing: mail
+   scanners open every link they see. Only pressing the button (a POST) confirms. #}
+
+{% block title %}{{ t("confirm.page_title") }} · {{ t("app.name") }}{% endblock %}
+{% block headline %}{{ t("confirm.headline") }}{% endblock %}
+{% block lead %}{{ t("confirm.lead") }}{% endblock %}
+
+{% block panel %}
+  <form class="card auth__card" method="post" action="/verify" data-submit-once>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="token" value="{{ token }}">
+    <h2 class="auth__title">{{ t("confirm.title") }}</h2>
+    <button class="btn btn--primary auth__submit" type="submit">{{ t("confirm.submit") }}</button>
+  </form>
+{% endblock %}

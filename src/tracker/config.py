@@ -64,11 +64,23 @@ SESSION_MAX_DAYS: Final[int] = 90
 LOGIN_RATE_LIMIT: Final[tuple[int, int]] = (10, 5 * 60)
 SIGNUP_RATE_LIMIT: Final[tuple[int, int]] = (5, 60 * 60)
 
-# Recovery codes (there's no email, so these are the way back in after a forgotten password).
-# 8 characters from a 31-symbol alphabet = about 850 billion possibilities per code,
-# and wrong tries share the login lockout, so guessing one is hopeless.
-RECOVERY_CODE_COUNT: Final[int] = 8
-RECOVERY_CODE_LENGTH: Final[int] = 8
+# Emails sent by Masar ("forgot password" and "resend the link") are limited twice:
+# per IP address, and per email address. The second one matters: an attacker who
+# keeps changing IP still can't flood one person's inbox.
+EMAIL_IP_RATE_LIMIT: Final[tuple[int, int]] = (10, 60 * 60)
+EMAIL_ADDRESS_RATE_LIMIT: Final[tuple[int, int]] = (3, 60 * 60)
+
+# ---------------- Email ----------------
+
+# The longest address the email standards allow (RFC 5321).
+EMAIL_MAX_LENGTH: Final[int] = 254
+# How long a link in an email works. Reset links are short on purpose: whoever opens
+# one can take over the account, so a forgotten email in an inbox shouldn't stay useful.
+EMAIL_VERIFY_HOURS: Final[int] = 24
+PASSWORD_RESET_MINUTES: Final[int] = 30
+# The site's address while developing, used in email links when MASAR_DEV=1 and
+# MASAR_BASE_URL isn't set. On the server MASAR_BASE_URL is required.
+DEV_BASE_URL: Final[str] = "http://127.0.0.1:8000"
 
 # ---------------- Data ----------------
 

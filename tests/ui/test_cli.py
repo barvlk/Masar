@@ -5,7 +5,6 @@ from a list, in order, and records everything shown on screen.
 The root conftest.py keeps all data in a temp folder.
 """
 
-import re
 from datetime import date, timedelta
 from pathlib import Path
 
@@ -21,16 +20,15 @@ from support.cli_session import (
     FakeConsole,
     run_session,
 )
+from support.users import email_of, new_account
 
 from tracker import main as main_module
-from tracker.auth import accounts
+from tracker.auth import accounts, rules
 from tracker.core import categories, entries
+from tracker.services.mailer import MemoryMailer
 from tracker.storage import file_storage
 from tracker.ui import cli, texts
 from tracker.ui.console import Console
-
-CODE_LINE = re.compile(r"^\s+[A-Z2-9]{4}-[A-Z2-9]{4}$")
-
 
 # ---------------- start menu ----------------
 
@@ -41,29 +39,43 @@ def test_quit_right_away() -> None:
     assert texts.BYE in console.screen
 
 
-def test_sign_up_shows_codes_once_and_never_shows_the_password() -> None:
-    """Sign-up prints 8 codes, hides the password, and lets the user pick a first category."""
-    console = run_session(
-        ["1", " Ali ", PASSWORD, PASSWORD, "", "1", "0", *LOGOUT_QUIT]
-        # sign up, name, password x2 (hidden), Enter after codes, add Study, back, out, quit
-    )
-    code_lines = [line for line in console.shown if CODE_LINE.match(line)]
-    assert len(code_lines) == 8
+def test_sign_up_emails_a_link_and_never_shows_the_password(outbox: MemoryMailer) -> None:
+    """Sign-up asks name, email and a hidden password, then sends the confirmation link."""
+    console = run_session(["1", " Ali ", " Ali@Example.com ", PASSWORD, PASSWORD, "0"])
+    assert texts.CHECK_EMAIL.format(email="ali@example.com") in console.screen
     assert PASSWORD not in console.screen
     assert len(console.secret_prompts) == 2  # both password prompts were hidden
-    assert [c.name for c in categories.list_categories("ali")] == ["Study"]
-    assert accounts.login("ali", PASSWORD) == "ali"
+    [message] = outbox.sent
+    assert message["To"] == "ali@example.com"
+    assert "/verify?token=" in message.get_content()
 
 
-def test_sign_up_re_asks_bad_name_weak_password_and_mismatch() -> None:
+def test_sign_up_re_asks_bad_name_bad_email_weak_password_and_mismatch() -> None:
     """Each mistake is explained and asked again, without starting over."""
     console = run_session(
-        ["1", "a/", "ali", "weak", PASSWORD, "Different1", PASSWORD, PASSWORD, "", "0"]
-        + LOGOUT_QUIT
+        ["1", "a/", "ali", "not-an-email", "ali@example.com"]
+        + ["weak", PASSWORD, "Different1", PASSWORD, PASSWORD, "0"]
     )
     assert "Username must be 3-20 characters long." in console.screen
+    assert rules.EMAIL_ERROR in console.screen
     assert "Password must be 8-64 characters long." in console.screen
     assert texts.PASSWORDS_DIFFER in console.screen
+
+
+def test_sign_up_with_a_taken_email_says_so(ali: str) -> None:
+    console = run_session(["1", "sara", email_of("ali"), PASSWORD, PASSWORD, "0"])
+    assert accounts.EMAIL_TAKEN_MESSAGE in console.screen
+
+
+def test_an_unconfirmed_account_cannot_log_in_but_can_ask_for_a_link(
+    outbox: MemoryMailer,
+) -> None:
+    new_account("ali", verified=False)
+    console = run_session([*LOGIN, "y", "0"])  # log in, "send again?" yes, quit
+    assert texts.NOT_VERIFIED.format(email=email_of("ali")) in console.screen
+    assert texts.LINK_SENT in console.screen
+    assert texts.MAIN_TITLE.format(name="ali") not in console.screen
+    assert len(outbox.sent) == 1
 
 
 def test_wrong_login_shows_only_the_generic_message(ali: str) -> None:
@@ -72,12 +84,14 @@ def test_wrong_login_shows_only_the_generic_message(ali: str) -> None:
     assert console.screen.count(accounts.LOGIN_FAILED_MESSAGE) == 2
 
 
-def test_recover_with_a_code_then_log_in_with_the_new_password() -> None:
-    """Forgot password: username + code + new password logs the user straight in."""
-    codes = accounts.create_account("ali", PASSWORD).recovery_codes
-    console = run_session(["3", "ali", codes[0].lower(), "NewPass456", "NewPass456", *LOGOUT_QUIT])
-    assert texts.RECOVERED.format(left=7) in console.screen
-    assert accounts.login("ali", "NewPass456") == "ali"
+@pytest.mark.parametrize("typed", ["ALI@example.com", "nobody@example.com", "nonsense"])
+def test_forgot_password_answers_the_same_for_any_email(
+    ali: str, typed: str, outbox: MemoryMailer
+) -> None:
+    """Same words whether the email has an account or not; only a real one gets a link."""
+    console = run_session(["3", typed, "0"])
+    assert texts.RESET_SENT in console.screen
+    assert len(outbox.sent) == (1 if typed == "ALI@example.com" else 0)
 
 
 def test_invalid_menu_choices_are_asked_again() -> None:
@@ -129,7 +143,7 @@ def test_edit_then_delete_an_entry(ali: str) -> None:
 
 def test_no_categories_means_a_hint_instead_of_a_crash() -> None:
     """A new user with no categories is told what to do."""
-    accounts.create_account("ali", PASSWORD)
+    new_account("ali")
     console = run_session([*LOGIN, MENU_LOG, *LOGOUT_QUIT])
     assert texts.NO_CATEGORIES in console.screen
 
@@ -158,7 +172,7 @@ def test_create_archive_and_restore_a_custom_category(ali: str) -> None:
 def test_export_writes_a_zip_in_the_chosen_folder(ali: str, tmp_path: Path) -> None:
     """Account > Export saves the ZIP where the user said and shows its path."""
     folder = tmp_path / "my exports"
-    console = run_session([*LOGIN, MENU_ACCOUNT, "3", str(folder), *LOGOUT_QUIT])
+    console = run_session([*LOGIN, MENU_ACCOUNT, "2", str(folder), *LOGOUT_QUIT])
     [zip_file] = list(folder.glob("masar-export-ali-*.zip"))
     assert str(zip_file) in console.screen
 
@@ -172,7 +186,7 @@ def test_export_to_a_folder_we_cannot_write_shows_a_message(
         raise PermissionError(13, "Permission denied")
 
     monkeypatch.setattr(file_storage, "write_zip", refuse)
-    console = run_session([*LOGIN, MENU_ACCOUNT, "3", str(tmp_path), *LOGOUT_QUIT])
+    console = run_session([*LOGIN, MENU_ACCOUNT, "2", str(tmp_path), *LOGOUT_QUIT])
     assert texts.SAVE_FAILED.format(reason="Permission denied") in console.screen
 
 
@@ -180,7 +194,7 @@ def test_export_to_a_path_that_is_a_file_shows_a_message(ali: str, tmp_path: Pat
     """A real OSError, no fakes: the "folder" the user typed is actually a file."""
     not_a_folder = tmp_path / "notes.txt"
     not_a_folder.write_text("hi", encoding="utf-8")
-    console = run_session([*LOGIN, MENU_ACCOUNT, "3", str(not_a_folder), *LOGOUT_QUIT])
+    console = run_session([*LOGIN, MENU_ACCOUNT, "2", str(not_a_folder), *LOGOUT_QUIT])
     assert "Couldn't save there" in console.screen
 
 
@@ -196,7 +210,7 @@ def test_change_password_from_the_account_menu(ali: str) -> None:
 
 def test_delete_account_returns_to_the_start_menu(ali: str) -> None:
     """After deleting, the user is logged out, and the account is gone."""
-    console = run_session([*LOGIN, MENU_ACCOUNT, "5", "ali", PASSWORD, "0"])
+    console = run_session([*LOGIN, MENU_ACCOUNT, "4", "ali", PASSWORD, "0"])
     assert texts.ACCOUNT_DELETED in console.screen
     with pytest.raises(accounts.LoginError):
         accounts.login("ali", PASSWORD)
@@ -204,7 +218,7 @@ def test_delete_account_returns_to_the_start_menu(ali: str) -> None:
 
 def test_wrong_confirmation_keeps_the_account(ali: str) -> None:
     """A wrong typed name cancels the deletion and stays logged in."""
-    console = run_session([*LOGIN, MENU_ACCOUNT, "5", "sara", PASSWORD, *LOGOUT_QUIT])
+    console = run_session([*LOGIN, MENU_ACCOUNT, "4", "sara", PASSWORD, *LOGOUT_QUIT])
     assert accounts.DELETE_CONFIRMATION_MESSAGE in console.screen
     assert accounts.login("ali", PASSWORD) == "ali"
 

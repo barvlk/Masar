@@ -1,0 +1,26 @@
+{% extends "auth/_layout.html" %}
+{# "Forgot password": asks for the account's email. The answer page says the same
+   thing whether or not the address is registered. #}
+
+{% block title %}{{ t("forgot.page_title") }} · {{ t("app.name") }}{% endblock %}
+{% block headline %}{{ t("forgot.headline") }}{% endblock %}
+{% block lead %}{{ t("forgot.lead") }}{% endblock %}
+
+{% block panel %}
+  <form class="card auth__card" method="post" action="/forgot" data-submit-once>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <h2 class="auth__title">{{ t("forgot.title") }}</h2>
+    {% if errors %}
+    <ul class="form-error" role="alert">
+      {% for message in errors %}<li>{{ message }}</li>{% endfor %}
+    </ul>
+    {% endif %}
+    <label class="field">
+      <span class="field__label">{{ t("forgot.email") }}</span>
+      <input class="input" type="email" name="email" value="{{ typed_email }}" dir="ltr"
+             autocomplete="email" autocapitalize="none" spellcheck="false" maxlength="254" required autofocus>
+    </label>
+    <button class="btn btn--primary auth__submit" type="submit" data-busy-label="{{ t("pending.busy") }}">{{ t("forgot.submit") }}</button>
+    <p class="muted auth__switch"><a href="/login">{{ t("forgot.back") }}</a></p>
+  </form>
+{% endblock %}

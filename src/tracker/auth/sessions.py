@@ -13,6 +13,7 @@ hash is enough. We still hash it, so a leaked database holds no usable tokens.
 
 import hashlib
 import secrets
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import Connection, delete, insert, or_, select, update
@@ -50,18 +51,38 @@ def start_session(username: str, now: datetime | None = None) -> str:
     return token
 
 
+@dataclass(frozen=True)
+class SessionAccount:
+    """Who a live session belongs to, and whether their email is confirmed yet."""
+
+    username: str
+    email_verified: bool
+
+
 def session_username(token: object, now: datetime | None = None) -> str | None:
-    """Return the username this token belongs to, or None if it's not a live session.
+    """Return the username this token belongs to, or None if it's not a live session."""
+    account = session_account(token, now)
+    return account.username if account else None
+
+
+def session_account(token: object, now: datetime | None = None) -> SessionAccount | None:
+    """Return who this token belongs to (and if their email is verified), or None.
 
     `token` is whatever was in the cookie (maybe nothing, maybe junk), so its type is
-    checked first. An expired session is deleted when it is found.
+    checked first. An expired session is deleted when it is found. One query answers
+    both "who" and "verified", because the web asks on every request.
     """
     if not isinstance(token, str) or not token:
         return None
     now = _utc(now)
     session_id = _fingerprint(token)
     query = (
-        select(db.users.c.username, db.sessions.c.created_at, db.sessions.c.last_seen)
+        select(
+            db.users.c.username,
+            db.users.c.email_verified_at,
+            db.sessions.c.created_at,
+            db.sessions.c.last_seen,
+        )
         .join(db.users)  # the foreign key tells SQLAlchemy how the two tables connect
         .where(db.sessions.c.id == session_id)
     )
@@ -77,7 +98,7 @@ def session_username(token: object, now: datetime | None = None) -> str | None:
             conn.execute(
                 update(db.sessions).where(db.sessions.c.id == session_id).values(last_seen=now)
             )
-    return row.username
+    return SessionAccount(row.username, row.email_verified_at is not None)
 
 
 def end_session(token: object) -> None:

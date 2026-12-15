@@ -6,11 +6,14 @@ import re
 import pytest
 from fastapi.testclient import TestClient
 from support.cli_session import PASSWORD
+from support.users import email_of, mark_verified
 from support.web_client import csrf_from, log_in, make_client
 
 from tracker import config
-from tracker.auth import accounts
+from tracker.auth import accounts, rules
 from tracker.core import profile
+from tracker.services.mailer import MemoryMailer
+from tracker.storage import database as db
 from tracker.ui.web import csrf, labels
 from tracker.ui.web.app import SESSION_COOKIE, create_app
 
@@ -30,6 +33,7 @@ def signup(
         "age": "22",
         "gender": "female",
         "username": username,
+        "email": email_of(username),
         "password": password,
         "password_confirm": password,
         **extra,
@@ -61,23 +65,45 @@ def test_front_door_depends_on_the_session(client: TestClient) -> None:
 # ---------------- sign up ----------------
 
 
-def test_signup_shows_eight_recovery_codes_once(anon: TestClient) -> None:
-    response = signup(anon)
-    assert response.status_code == 200
-    codes = re.findall(r"<code>([A-Z0-9]{4}-[A-Z0-9]{4}|[A-Z0-9]{8,9})</code>", response.text)
-    assert len(codes) == config.RECOVERY_CODE_COUNT
-    assert response.headers["Cache-Control"] == "no-store"
+def test_signup_logs_in_and_lands_on_the_email_gate(anon: TestClient) -> None:
+    response = signup(anon, follow_redirects=False)
+    assert response.headers["location"] == "/verify-email"
+    page = anon.get("/verify-email")
+    assert page.status_code == 200
+    assert "sara@example.com" in page.text
 
 
-def test_signup_logs_in(anon: TestClient) -> None:
+def test_signup_emails_the_confirmation_link(anon: TestClient, outbox: MemoryMailer) -> None:
     signup(anon)
-    assert anon.get("/settings").status_code == 200
+    [message] = outbox.sent
+    assert message["To"] == "sara@example.com"
+    assert "https://masar.test/verify?token=" in message.get_content()
 
 
-def test_recovery_codes_are_not_in_the_cookie(anon: TestClient) -> None:
-    response = signup(anon)
-    code = re.search(r"<code>([^<]+)</code>", response.text).group(1)
-    assert code not in str(anon.cookies.get(SESSION_COOKIE))
+def test_signup_asks_for_the_email(anon: TestClient) -> None:
+    html = anon.get("/signup").text
+    assert 'type="email" name="email"' in html
+    assert 'autocomplete="email"' in html
+
+
+@pytest.mark.parametrize("email", ["", "not-an-email", "a@b"])
+def test_signup_needs_a_valid_email(anon: TestClient, email: str) -> None:
+    response = signup(anon, email=email)
+    assert response.status_code == 400
+    assert labels.account_message(rules.EMAIL_ERROR, "ar") in response.text
+    assert "sara" not in str(accounts_list())
+
+
+def test_taken_email_is_refused_clearly(anon: TestClient, ali: str) -> None:
+    """The user chose a clear message here (unlike login, which stays generic)."""
+    response = signup(anon, email=" ALI@example.com ")
+    assert response.status_code == 400
+    assert labels.account_message(accounts.EMAIL_TAKEN_MESSAGE, "ar") in response.text
+
+
+def test_typed_email_is_kept_after_a_mistake(anon: TestClient) -> None:
+    response = signup(anon, password_confirm="Other1234")
+    assert 'value="sara@example.com"' in response.text
 
 
 def test_sending_the_signup_form_again_is_refused_clearly(anon: TestClient) -> None:
@@ -89,7 +115,7 @@ def test_sending_the_signup_form_again_is_refused_clearly(anon: TestClient) -> N
     again = signup(anon, follow_redirects=False)
     assert again.status_code == 403
     assert "هذي الصفحة قديمة" in again.text
-    assert anon.get("/settings").status_code == 200
+    assert anon.get("/verify-email").status_code == 200  # still logged in
 
 
 def test_htmx_with_an_old_token_reloads_the_page(client: TestClient) -> None:
@@ -155,6 +181,7 @@ def test_typed_profile_is_kept_after_a_mistake(anon: TestClient) -> None:
 
 def test_welcome_appears_once_after_signup(anon: TestClient) -> None:
     signup(anon, display_name="سارة")
+    mark_verified("sara")  # the welcome waits behind the email gate
     first = anon.get("/today").text
     assert "أهلًا سارة!" in first
     assert "أهلًا سارة!" not in anon.get("/today").text  # only once
@@ -166,6 +193,7 @@ def test_no_welcome_after_a_normal_login(client: TestClient) -> None:
 
 def test_sidebar_shows_the_display_name_not_the_login_name(anon: TestClient) -> None:
     signup(anon, username="sara_99", display_name="سارة")
+    mark_verified("sara_99")
     html = anon.get("/today").text
     assert '<span class="muted">سارة</span>' in html
     assert "sara_99" not in html
@@ -373,3 +401,11 @@ def test_security_headers_on_every_response(path: str) -> None:
 def test_pages_are_not_stored_by_the_browser(client: TestClient) -> None:
     """After logout, the back button must not show a cached private page."""
     assert client.get("/settings").headers["Cache-Control"] == "no-store"
+
+
+def accounts_list() -> list[str]:
+    """Every saved username."""
+    with db.get_engine().connect() as conn:
+        return list(
+            conn.execute(db.users.select().with_only_columns(db.users.c.username)).scalars()
+        )

@@ -1,4 +1,4 @@
-"""Rules for usernames and passwords.
+"""Rules for usernames, passwords and email addresses.
 
 This module only checks input. It does not save, hash or look anything up,
 so both the CLI and the web app can reuse the same rules.
@@ -23,8 +23,13 @@ PASSWORD_BYTES_ERROR = "Password is too long. Use fewer non-English characters o
 PASSWORD_LETTER_ERROR = "Password must contain at least one letter."
 PASSWORD_DIGIT_ERROR = "Password must contain at least one digit."
 
+EMAIL_ERROR = "Enter a valid email address, like name@example.com."
+
 # Compile once when the module loads, instead of on every call.
 _USERNAME_REGEX = re.compile(config.USERNAME_PATTERN)
+# Something before "@", then a domain with at least one dot ("gmail.com"), no spaces.
+# Deliberately simple: the real proof that an address works is the verification link.
+_EMAIL_REGEX = re.compile(r"[^@\s]+@[^@\s.]+(\.[^@\s.]+)+")
 
 
 def normalize_username(raw: str) -> str:
@@ -76,3 +81,26 @@ def validate_password(password: str) -> list[str]:
         errors.append(PASSWORD_DIGIT_ERROR)
 
     return errors
+
+
+def normalize_email(raw: str) -> str:
+    """Return the email in its standard form: no outer spaces, all lowercase.
+
+    Done before saving AND before every comparison, so "Ali@Gmail.com " and
+    "ali@gmail.com" are the same address and can't make two accounts.
+    """
+    return raw.strip().lower()
+
+
+def validate_email(email: str) -> list[str]:
+    """Check an email that was already normalized. Return a list of problems.
+
+    The web form checks too (type="email"), but anyone can skip the browser and post
+    anything, so THIS is the check that counts.
+    """
+    too_long = len(email) > config.EMAIL_MAX_LENGTH
+    # Control characters (new lines...) could break an email header: never allowed.
+    hidden = any(ord(char) < 32 or ord(char) == 127 for char in email)
+    if too_long or hidden or _EMAIL_REGEX.fullmatch(email) is None:
+        return [EMAIL_ERROR]
+    return []

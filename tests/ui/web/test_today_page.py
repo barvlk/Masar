@@ -6,9 +6,9 @@ from datetime import timedelta
 import pytest
 from fastapi.testclient import TestClient
 from support.cli_session import PASSWORD
+from support.users import new_account
 from support.web_client import make_client, use_appearance
 
-from tracker.auth import accounts
 from tracker.core import categories, entries
 from tracker.ui.web import labels
 from tracker.ui.web.appearance import Appearance
@@ -172,7 +172,7 @@ def test_unknown_path_is_404(client: TestClient, name: str) -> None:
 
 
 def test_i_cannot_log_into_someone_elses_path(client: TestClient) -> None:
-    accounts.create_account("sara", PASSWORD)
+    new_account("sara", PASSWORD)
     categories.add_template("sara", "Water")
     assert client.post("/today/log", data={"_category": "Water", "cups": "3"}).status_code == 404
     assert entries.list_entries("sara") == []
@@ -269,7 +269,7 @@ def test_delete_removes_and_redraws(client: TestClient) -> None:
 @pytest.mark.parametrize("action", ["edit", "delete"])
 def test_someone_elses_entry_is_404_and_untouched(client: TestClient, action: str) -> None:
     """Security: an id from another user's data is unknown in mine."""
-    accounts.create_account("sara", PASSWORD)
+    new_account("sara", PASSWORD)
     categories.add_template("sara", "Study")
     theirs = entries.add_entry("sara", "Study", {"duration": "45"})
     assert client.get(f"/today/entries/{theirs.entry_id}/edit").status_code == 404
@@ -372,7 +372,7 @@ def test_old_goal_question_disappears_once_there_is_a_goal(anon: TestClient) -> 
     from support.old_study import add_study_with_yes_no
     from support.web_client import log_in
 
-    accounts.create_account("omar", PASSWORD)
+    new_account("omar", PASSWORD)
     add_study_with_yes_no("omar")
     log_in(anon, "omar")
     assert 'name="goal_met"' in anon.get("/today/log?category=Study").text
@@ -407,7 +407,7 @@ def test_undo_deletes_the_entry_and_redraws(client: TestClient) -> None:
 
 
 def test_undo_only_touches_my_own_entries(client: TestClient) -> None:
-    accounts.create_account("sara", PASSWORD)
+    new_account("sara", PASSWORD)
     categories.add_template("sara", "Study")
     theirs = entries.add_entry("sara", "Study", {"duration": "45"})
     assert client.post(f"/today/entries/{theirs.entry_id}/undo").status_code == 404
@@ -492,7 +492,7 @@ def test_bad_goal_comes_back_into_the_window(client: TestClient) -> None:
 
 
 def test_goal_of_someone_elses_path_is_404(client: TestClient) -> None:
-    accounts.create_account("sara", PASSWORD)
+    new_account("sara", PASSWORD)
     categories.add_template("sara", "Water")
     assert client.post("/today/goal", data={"_category": "Water", "goal": "8"}).status_code == 404
     assert categories.get_category("sara", "Water").daily_goal is None

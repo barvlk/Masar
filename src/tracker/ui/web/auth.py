@@ -9,7 +9,9 @@ Two layers:
   and any copy of it, stops working at once.
 
 Private pages declare `Depends(current_user)`. Without a valid session, the visitor is
-sent to /login instead of seeing the page.
+sent to /login instead of seeing the page. With a session whose email isn't confirmed
+yet, they are sent to /verify-email: such an account can do nothing else (the user's rule).
+The /verify-email pages themselves use `Depends(logged_in_user)`, which allows them.
 """
 
 from fastapi import Request
@@ -20,11 +22,18 @@ from tracker.ui.web import csrf
 
 SESSION_TOKEN = "sid"
 SESSION_WELCOME = "welcome"
+SESSION_NOTICE = "notice"
 LOGIN_PATH = "/login"
+HOME_PATH = "/today"
+VERIFY_PENDING_PATH = "/verify-email"
 
 
 class LoginRequiredError(Exception):
     """Raised by current_user() when nobody is logged in. Turned into a redirect to /login."""
+
+
+class EmailNotVerifiedError(Exception):
+    """Raised by current_user() for an unconfirmed email. Becomes a redirect to /verify-email."""
 
 
 def current_user(request: Request) -> str:
@@ -32,6 +41,18 @@ def current_user(request: Request) -> str:
 
     The session is looked up in the database on every request, so a session that was
     logged out, expired, or whose account was deleted stops working at once.
+    """
+    name = logged_in_user(request)
+    if not request.state.email_verified:
+        raise EmailNotVerifiedError
+    return name
+
+
+def logged_in_user(request: Request) -> str:
+    """FastAPI dependency: the logged-in username, verified email or NOT.
+
+    Only for the pages an unverified account may use: confirming, resending the link,
+    fixing a mistyped address. Everything else uses current_user.
     """
     name = session_user(request)
     if name is None:
@@ -47,7 +68,9 @@ def session_user(request: Request) -> str | None:
     """Return who is logged in, or None. The page and the sidebar both ask, so the answer
     is kept on `request.state` and the database is asked only once per request."""
     if not hasattr(request.state, "user"):
-        request.state.user = sessions.session_username(request.session.get(SESSION_TOKEN))
+        account = sessions.session_account(request.session.get(SESSION_TOKEN))
+        request.state.user = account.username if account else None
+        request.state.email_verified = account.email_verified if account else False
     return request.state.user
 
 
@@ -60,7 +83,10 @@ def log_in(request: Request, username: str) -> None:
     """
     request.session.clear()
     request.session[SESSION_TOKEN] = sessions.start_session(username)
-    request.state.user = username
+    # Forget what this request learned before the login; the next lookup asks again.
+    for name in ("user", "email_verified"):
+        if hasattr(request.state, name):
+            delattr(request.state, name)
     csrf.rotate_token(request)
 
 
@@ -74,6 +100,21 @@ def take_welcome(request: Request) -> bool:
     return bool(request.session.pop(SESSION_WELCOME, False))
 
 
+def set_notice(request: Request, key: str) -> None:
+    """Leave a one-time message (a labels.py key) for the page we redirect to.
+
+    Why not show it directly? After a POST we redirect (so refresh can't send the form
+    again), and the next page is a new request: the cookie carries the key across.
+    Only the KEY is stored, never text from the visitor.
+    """
+    request.session[SESSION_NOTICE] = key
+
+
+def take_notice(request: Request) -> str | None:
+    """The waiting message key, once (pop removes it), or None."""
+    return request.session.pop(SESSION_NOTICE, None)
+
+
 def log_out(request: Request) -> None:
     """End the session: delete it on the server FIRST, then empty the cookie.
 
@@ -82,6 +123,7 @@ def log_out(request: Request) -> None:
     sessions.end_session(request.session.get(SESSION_TOKEN))
     request.session.clear()
     request.state.user = None
+    request.state.email_verified = False
 
 
 async def login_required_handler(request: Request, _error: LoginRequiredError) -> Response:
@@ -91,6 +133,16 @@ async def login_required_handler(request: Request, _error: LoginRequiredError) -
     page INSIDE the part it was updating, so instead it gets "HX-Redirect", which
     tells HTMX to move the whole window to /login.
     """
+    return _redirect(request, LOGIN_PATH)
+
+
+async def email_not_verified_handler(request: Request, _error: EmailNotVerifiedError) -> Response:
+    """Send an account with an unconfirmed email to the "check your inbox" page."""
+    return _redirect(request, VERIFY_PENDING_PATH)
+
+
+def _redirect(request: Request, path: str) -> Response:
+    """Redirect the whole window to `path`, for normal pages and HTMX requests alike."""
     if request.headers.get("HX-Request"):
-        return Response(status_code=200, headers={"HX-Redirect": LOGIN_PATH})
-    return RedirectResponse(LOGIN_PATH, status_code=303)
+        return Response(status_code=200, headers={"HX-Redirect": path})
+    return RedirectResponse(path, status_code=303)

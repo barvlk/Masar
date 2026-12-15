@@ -46,6 +46,9 @@ from tracker import config
 
 metadata = MetaData()
 
+# The numbered migration scripts (Alembic), next to this file.
+MIGRATIONS_DIR = Path(__file__).parent / "migrations"
+
 # One engine per database URL, shared by the whole app (see get_engine).
 _engines: dict[str, Engine] = {}
 _engines_lock = threading.Lock()
@@ -66,6 +69,12 @@ users = Table(
     metadata,
     Column("id", Integer, primary_key=True),
     Column("username", String(config.USERNAME_MAX_LENGTH), nullable=False, unique=True),
+    # Required and unique IN THE DATABASE, not only in Python: two sign-ups with the same
+    # address at the same moment both pass the Python check, but only one gets in.
+    # Always saved normalized (rules.normalize_email), so case can't make a duplicate.
+    Column("email", String(config.EMAIL_MAX_LENGTH), nullable=False),
+    # When the user opened the verification link. NULL = not verified yet.
+    Column("email_verified_at", DateTime(timezone=True)),
     Column("password_hash", String(100), nullable=False),
     Column("created_at", DateTime(timezone=True), nullable=False),
     # The profile (one per user, so it lives on the same row). Empty for CLI accounts.
@@ -74,14 +83,23 @@ users = Table(
     Column("gender", String(10)),
     Column("timezone", String(64), nullable=False, default=config.DEFAULT_TIMEZONE),
     CheckConstraint("gender IS NULL OR gender IN ('male', 'female')", name="gender_known"),
+    UniqueConstraint("email", name="one_account_per_email"),
 )
 
-recovery_codes = Table(
-    "recovery_codes",
+# One-time links sent by email: "verify" (confirm the address) and "reset" (new
+# password). Like sessions, only the sha256 of the token is stored, so a leaked
+# database holds no working links. A used link is DELETED, so it can't work twice.
+email_tokens = Table(
+    "email_tokens",
     metadata,
-    Column("id", Integer, primary_key=True),
+    Column("id", String(64), primary_key=True),  # sha256 hex of the random token
     _user_fk(),
-    Column("code_hash", String(100), nullable=False),  # bcrypt hash; a used code is deleted
+    Column("purpose", String(10), nullable=False),
+    # The address the link was sent to: if the user changes email afterwards, an old
+    # "verify" link can't confirm the NEW address.
+    Column("email", String(config.EMAIL_MAX_LENGTH), nullable=False),
+    Column("expires_at", DateTime(timezone=True), nullable=False),
+    CheckConstraint("purpose IN ('verify', 'reset')", name="purpose_known"),
 )
 
 # NO foreign key on purpose: failed logins are counted for ANY well-formed name, even
@@ -262,7 +280,11 @@ def get_engine() -> Engine:
     url = database_url()
     with _engines_lock:
         if url not in _engines:
-            _engines[url] = make_engine(url)
+            engine = make_engine(url)
+            # Looked up at call time (not imported once), so tests can swap it for
+            # create_tables, which is much faster for 1600 brand-new databases.
+            prepare_schema(engine)
+            _engines[url] = engine
         return _engines[url]
 
 
@@ -287,18 +309,50 @@ def as_utc(value: datetime | None) -> datetime | None:
 
 
 def make_engine(url: str | None = None) -> Engine:
-    """Create the engine (SQLAlchemy's door to the database) and create missing tables.
-
-    create_all only adds tables that don't exist yet: it never touches existing data.
-    """
+    """Create the engine (SQLAlchemy's door to the database). It creates no tables:
+    that is prepare_schema's job (migrations) or create_tables' (tests)."""
     engine = create_engine(url or database_url())
     if engine.dialect.name == "sqlite":
         _turn_on_sqlite_foreign_keys(engine)
         # A file database needs its folder (data/ doesn't exist on a fresh clone).
         if engine.url.database and engine.url.database != ":memory:":
             Path(engine.url.database).parent.mkdir(parents=True, exist_ok=True)
-    metadata.create_all(engine)
     return engine
+
+
+def upgrade_to_latest(engine: Engine) -> None:
+    """Apply every migration the database doesn't have yet (Alembic "upgrade head").
+
+    The app does this itself when it first opens the database, so a fresh clone gets
+    all the tables, and an older database is brought up to date, with no extra command.
+    Imported here, not at the top: only the real app needs Alembic, not every import.
+    """
+    from alembic import command
+    from alembic.config import Config
+
+    settings = Config()
+    settings.set_main_option("script_location", str(MIGRATIONS_DIR))
+    # connect(), not begin(): env.py must switch SQLite's foreign keys off BEFORE the
+    # migration's transaction starts, then the migration commits its own work.
+    with engine.connect() as connection:
+        # env.py uses THIS connection (and its engine's settings) instead of making its own.
+        settings.attributes["connection"] = connection
+        command.upgrade(settings, "head")
+        connection.commit()
+
+
+def create_tables(engine: Engine) -> None:
+    """Create every table straight from the definitions above, without migrations.
+
+    Only for tests: each test gets a new empty database, and this is much faster than
+    running every migration each time. tests/storage/test_migrations.py checks that the
+    migrations build exactly these same tables, so the two can't drift apart.
+    """
+    metadata.create_all(engine)
+
+
+# How get_engine prepares a database. Tests replace it with create_tables (conftest.py).
+prepare_schema = upgrade_to_latest
 
 
 def _turn_on_sqlite_foreign_keys(engine: Engine) -> None:

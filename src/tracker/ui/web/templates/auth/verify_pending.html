@@ -1,0 +1,48 @@
+{% extends "auth/_layout.html" %}
+{# The gate: an account whose email isn't confirmed sees only this page.
+   From here: send the link again, fix a mistyped address, or log out. #}
+
+{% block title %}{{ t("pending.page_title") }} · {{ t("app.name") }}{% endblock %}
+{% block headline %}{{ t("pending.headline") }}{% endblock %}
+{% block lead %}{{ t("pending.lead") }}{% endblock %}
+
+{% block panel %}
+  <section class="card auth__card">
+    <h2 class="auth__title">{{ t("pending.title") }}</h2>
+    {# A dead link is a problem (error style); "sent" and "changed" are good news. #}
+    {% if notice == "pending.link_invalid" %}<p class="form-error" role="alert">{{ t(notice) }}</p>
+    {% elif notice %}<p class="form-notice" role="status">{{ t(notice) }}</p>{% endif %}
+    {% if error %}<p class="form-error" role="alert">{{ error }}</p>{% endif %}
+
+    {# The address gets its own line, read left to right; autoescape keeps it plain text. #}
+    <p>{{ t("pending.text") }}<br><span class="auth__email">{{ email }}</span></p>
+    <p>{{ t("pending.open") }}</p>
+    <p class="muted">{{ t("pending.spam") }}</p>
+
+    <form method="post" action="/verify-email/resend" data-submit-once>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <button class="btn btn--primary auth__submit" type="submit" data-busy-label="{{ t("pending.busy") }}">{{ t("pending.resend") }}</button>
+    </form>
+  </section>
+
+  <form class="card auth__card" method="post" action="/verify-email/change" data-submit-once>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <h2 class="auth__title">{{ t("pending.change_title") }}</h2>
+    {% if errors %}
+    <ul class="form-error" role="alert">
+      {% for message in errors %}<li>{{ message }}</li>{% endfor %}
+    </ul>
+    {% endif %}
+    <label class="field">
+      <span class="field__label">{{ t("pending.new_email") }}</span>
+      <input class="input" type="email" name="email" value="{{ typed_email }}" dir="ltr"
+             autocomplete="email" autocapitalize="none" spellcheck="false" maxlength="254" required>
+    </label>
+    <button class="btn btn--secondary auth__submit" type="submit" data-busy-label="{{ t("pending.busy") }}">{{ t("pending.change") }}</button>
+  </form>
+
+  <form method="post" action="/logout">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <button class="btn btn--ghost auth__submit" type="submit">{{ icon("log-out") }}{{ t("already.not_you") }}</button>
+  </form>
+{% endblock %}

@@ -204,20 +204,103 @@ TEXTS: dict[str, tuple[str, str]] = {
     "signup.have_account": ("عندك حساب؟", "Have an account?"),
     "signup.login": ("سجّل دخول", "Log in"),
     "signup.passwords_differ": ("كلمتا المرور مو متطابقتين.", "The two passwords don't match."),
-    "codes.page_title": ("رموز الاسترداد", "Recovery codes"),
-    "codes.headline": ("حسابك جاهز!", "Your account is ready!"),
-    "codes.lead": ("خطوة أخيرة صغيرة قبل ما تبدأ مسارك.", "One small last step before you start."),
-    "codes.title": ("احفظ رموز الاسترداد", "Save your recovery codes"),
-    "codes.text": (
-        "إذا نسيت كلمة المرور، كل رمز من هذي يرجّع لك حسابك مرة وحدة.",
-        "If you forget your password, each of these codes gets your account back once.",
+    "signup.email": ("الإيميل", "Email"),
+    "signup.email_hint": (
+        "بنرسل لك عليه رابط تأكيد، وهو طريقتك لو نسيت كلمة المرور.",
+        "We'll send a confirmation link to it. It's how you get back in if you forget "
+        "your password.",
     ),
-    "codes.warning": (
-        "تنعرض لك الحين بس، ولا نقدر نعرضها مرة ثانية. اكتبها أو صوّرها واحفظها بمكان آمن.",
-        "They are shown only now, and can never be shown again. "
-        "Write them down and keep them somewhere safe.",
+    "login.forgot": ("نسيت كلمة المرور؟", "Forgot your password?"),
+    "login.password_changed": (
+        "تغيّرت كلمة المرور، وطلّعناك من كل الأجهزة. ادخل بالجديدة.",
+        "Password changed, and every device was logged out. Log in with the new one.",
     ),
-    "codes.done": ("حفظتها، كمّل", "I saved them, continue"),
+    "pending.page_title": ("أكّد إيميلك", "Confirm your email"),
+    "pending.headline": ("خطوة وحدة وتبدأ", "One step to go"),
+    "pending.lead": (
+        "تأكيد الإيميل يحمي حسابك، وهو طريقتك ترجع له لو نسيت كلمة المرور.",
+        "Confirming your email protects your account, and gets you back in if you forget "
+        "your password.",
+    ),
+    "pending.title": ("افتح إيميلك", "Check your inbox"),
+    "pending.text": ("أرسلنا رابط تأكيد إلى:", "We sent a confirmation link to:"),
+    "pending.open": (
+        "افتحه من هذا الجهاز أو أي جهاز ثاني.",
+        "Open it on this device or any other.",
+    ),
+    "pending.spam": (
+        "ما وصلك؟ شيّك على مجلد الرسائل غير المرغوب فيها (Spam).",
+        "Nothing yet? Check your spam folder.",
+    ),
+    "pending.resend": ("أرسل الرابط مرة ثانية", "Send the link again"),
+    "pending.busy": ("جاري الإرسال…", "Sending…"),
+    "pending.sent": (
+        "أرسلنا رابط جديد. الروابط القديمة ما عادت تشتغل.",
+        "A new link is on its way. Older links no longer work.",
+    ),
+    "pending.change_title": ("كتبت الإيميل غلط؟", "Typed the wrong email?"),
+    "pending.new_email": ("الإيميل الصحيح", "The right email"),
+    "pending.change": ("غيّره وأرسل الرابط", "Change it and send the link"),
+    "pending.changed": (
+        "غيّرنا الإيميل، وأرسلنا رابط للعنوان الجديد.",
+        "Email changed, and a link is on its way to the new address.",
+    ),
+    "pending.link_invalid": (
+        "هذا الرابط قديم أو انتهت مدته. استخدم آخر إيميل وصلك، أو اطلب رابط جديد.",
+        "That link is old or has expired. Use the newest email you got, or ask for a new link.",
+    ),
+    "confirm.page_title": ("تأكيد الإيميل", "Confirm email"),
+    "confirm.headline": ("آخر خطوة", "Last step"),
+    "confirm.lead": (
+        "اضغط الزر وبيتأكد إيميلك على طول.",
+        "Press the button and your email is confirmed.",
+    ),
+    "confirm.title": ("أكّد إيميلك", "Confirm your email"),
+    "confirm.submit": ("أكّد إيميلي", "Confirm my email"),
+    "confirm.done_title": ("تأكد إيميلك!", "Your email is confirmed!"),
+    "confirm.done_text": (
+        "كذا حسابك جاهز. سجّل دخول وابدأ مسارك.",
+        "Your account is ready. Log in and start your path.",
+    ),
+    "confirm.invalid_title": ("الرابط ما يشتغل", "This link doesn't work"),
+    "confirm.invalid_text": (
+        "يمكن انتهت مدته، أو استخدمته قبل، أو وصلك رابط أحدث منه. سجّل دخول واطلب رابط جديد.",
+        "It may have expired, been used already, or been replaced by a newer one. "
+        "Log in and ask for a new link.",
+    ),
+    "forgot.page_title": ("نسيت كلمة المرور", "Forgot password"),
+    "forgot.headline": ("ولا يهمك", "No worries"),
+    "forgot.lead": (
+        "اكتب إيميل حسابك، ونرسل لك رابط تختار منه كلمة مرور جديدة.",
+        "Type your account's email, and we'll send you a link to choose a new password.",
+    ),
+    "forgot.title": ("نسيت كلمة المرور", "Forgot your password"),
+    "forgot.email": ("إيميل حسابك", "Your account's email"),
+    "forgot.submit": ("أرسل الرابط", "Send the link"),
+    "forgot.sent_title": ("شيّك إيميلك", "Check your email"),
+    "forgot.sent": (
+        "إذا كان الإيميل مسجل عندنا، بيوصلك رابط لتغيير كلمة المرور. الرابط يشتغل {minutes} دقيقة.",
+        "If this email is registered, a link to reset your password is on its way. "
+        "It works for {minutes} minutes.",
+    ),
+    "forgot.back": ("رجوع لتسجيل الدخول", "Back to log in"),
+    "reset.page_title": ("كلمة مرور جديدة", "New password"),
+    "reset.headline": ("كلمة مرور جديدة", "A new password"),
+    "reset.lead": (
+        "بعد ما تغيّرها، بنطلّعك من كل الأجهزة ونرسل لك إيميل تنبيه.",
+        "After the change, every device is logged out and we email you a notice.",
+    ),
+    "reset.title": ("اختر كلمة مرور جديدة", "Choose a new password"),
+    "reset.password": ("كلمة المرور الجديدة", "New password"),
+    "reset.submit": ("غيّر كلمة المرور", "Change password"),
+    "reset.busy": ("جاري التغيير…", "Changing…"),
+    "reset.invalid_title": ("الرابط ما يشتغل", "This link doesn't work"),
+    "reset.invalid_text": (
+        "يمكن انتهت مدته ({minutes} دقيقة)، أو استخدمته قبل، أو طلبت رابط أحدث منه.",
+        "It may have expired ({minutes} minutes), been used already, or been replaced by a "
+        "newer one.",
+    ),
+    "reset.new_link": ("اطلب رابط جديد", "Ask for a new link"),
     "already.title": ("أنت داخل باسم {name}", "You are logged in as {name}"),
     "already.text": (
         "هذا الجهاز فاتح حساب {name}. إذا هذا مو حسابك، اطلع منه أول.",
@@ -472,6 +555,10 @@ _ACCOUNT_MESSAGES_AR = {
     rules.PASSWORD_LETTER_ERROR: "كلمة المرور لازم فيها حرف واحد على الأقل.",
     rules.PASSWORD_DIGIT_ERROR: "كلمة المرور لازم فيها رقم واحد على الأقل.",
     accounts.USERNAME_TAKEN_MESSAGE: "اسم المستخدم هذا مأخوذ. جرّب اسم ثاني.",
+    rules.EMAIL_ERROR: "اكتب إيميل صحيح، مثل name@example.com",
+    accounts.EMAIL_TAKEN_MESSAGE: "هذا الإيميل مستخدم في حساب ثاني.",
+    accounts.RESET_LINK_INVALID_MESSAGE: "الرابط انتهى أو استُخدم قبل. اطلب رابط جديد.",
+    accounts.ALREADY_VERIFIED_MESSAGE: "إيميلك متأكد من قبل.",
     accounts.LOGIN_FAILED_MESSAGE: TEXTS["login.failed"][0],
     accounts.ACCOUNT_LOCKED_MESSAGE: TEXTS["login.locked"][0],
     profile.DISPLAY_NAME_ERROR: f"الاسم لازم يكون من 1 إلى {config.DISPLAY_NAME_MAX_LENGTH} حرف.",

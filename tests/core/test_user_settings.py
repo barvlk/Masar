@@ -2,6 +2,7 @@
 
 import pytest
 from sqlalchemy.exc import IntegrityError
+from support.users import new_account
 
 from tracker.auth import accounts
 from tracker.core import user_settings
@@ -10,8 +11,8 @@ from tracker.core import user_settings
 @pytest.fixture(autouse=True)
 def two_accounts() -> None:
     """Settings belong to an account, so the accounts must exist first."""
-    accounts.create_account("ali", "MySecret123")
-    accounts.create_account("sara", "HerSecret123")
+    new_account("ali", "MySecret123")
+    new_account("sara", "HerSecret123")
 
 
 def test_nothing_saved_yet() -> None:

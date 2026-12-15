@@ -4,9 +4,9 @@ import re
 
 import pytest
 from fastapi.testclient import TestClient
+from support.users import new_account
 from support.web_client import make_client, use_appearance
 
-from tracker.auth import accounts
 from tracker.core import categories, profile
 from tracker.ui.web.appearance import Appearance
 
@@ -225,7 +225,7 @@ def test_unknown_category_is_an_error_not_a_crash(client: TestClient) -> None:
 
 
 def test_i_never_see_or_change_someone_elses_categories(client: TestClient) -> None:
-    accounts.create_account("sara", PASSWORD)
+    new_account("sara", PASSWORD)
     categories.add_template("sara", "Gym")
     assert "النادي</h3>" not in client.get("/categories").text
     client.post("/categories/archive", data={"name": "Gym"})
@@ -296,7 +296,7 @@ def test_no_goal_line_for_a_path_without_a_number(client: TestClient) -> None:
 
 
 def test_cannot_set_someone_elses_goal(client: TestClient) -> None:
-    accounts.create_account("sara", PASSWORD)
+    new_account("sara", PASSWORD)
     categories.add_template("sara", "Gym")
     client.post("/categories/goal", data={"name": "Gym", "goal": "60"})
     assert categories.get_category("sara", "Gym").daily_goal is None

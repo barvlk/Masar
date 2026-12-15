@@ -1,4 +1,6 @@
-"""Tests for auth/accounts.py: creating accounts, logging in, and lockout.
+"""Tests for auth/accounts.py: creating accounts, logging in, lockout, deleting.
+
+The email links (confirm, forgot password) are tested in test_account_emails.py.
 
 Every test gets its own empty SQLite database inside tmp_path (see tests/conftest.py),
 so the real data/ folder is never touched.
@@ -9,6 +11,8 @@ from pathlib import Path
 
 import pytest
 from sqlalchemy import insert, select
+from sqlalchemy.exc import IntegrityError
+from support.users import email_of, new_account
 
 from tracker import config
 from tracker.auth import accounts
@@ -23,8 +27,8 @@ START = datetime(2026, 12, 14, 12, 0, tzinfo=UTC)
 
 @pytest.fixture
 def ali() -> str:
-    """An existing account named 'ali' with PASSWORD."""
-    return accounts.create_account("ali", PASSWORD).username
+    """An existing, confirmed account named 'ali' with PASSWORD."""
+    return new_account("ali")
 
 
 def password_hash(name: str) -> str:
@@ -35,16 +39,11 @@ def password_hash(name: str) -> str:
         ).scalar_one()
 
 
-def saved_codes(name: str) -> list[str]:
-    """The saved recovery code hashes of `name`."""
-    query = (
-        select(db.recovery_codes.c.code_hash)
-        .join(db.users)
-        .where(db.users.c.username == name)
-        .order_by(db.recovery_codes.c.id)
-    )
+def emails() -> dict[str, str]:
+    """Every saved account, as {username: email}."""
     with db.get_engine().connect() as conn:
-        return list(conn.execute(query).scalars())
+        rows = conn.execute(select(db.users.c.username, db.users.c.email))
+        return {row.username: row.email for row in rows}
 
 
 def attempts() -> dict[str, int]:
@@ -78,9 +77,16 @@ def fail_login(name: str, times: int, now: datetime = START) -> str:
 # ---------------- create_account ----------------
 
 
-def test_create_account_returns_normalized_name() -> None:
-    """ " Ali " is saved and returned as "ali"."""
-    assert accounts.create_account(" Ali ", PASSWORD).username == "ali"
+def test_create_account_returns_normalized_name_and_email() -> None:
+    """ " Ali " is saved as "ali", and " Ali@Example.COM " as "ali@example.com"."""
+    assert accounts.create_account(" Ali ", PASSWORD, " Ali@Example.COM ") == "ali"
+    assert emails() == {"ali": "ali@example.com"}
+
+
+def test_a_new_account_is_not_verified_yet() -> None:
+    """The email is confirmed only by opening the link (test_account_emails.py)."""
+    accounts.create_account("ali", PASSWORD, email_of("ali"))
+    assert accounts.account_summary("ali")["email_verified"] is False
 
 
 def test_password_is_never_saved_as_plain_text(ali: str) -> None:
@@ -93,15 +99,43 @@ def test_password_is_never_saved_as_plain_text(ali: str) -> None:
 def test_taken_username_is_rejected(ali: str, same_name: str) -> None:
     """A name that differs only in case or spaces counts as the same account."""
     with pytest.raises(accounts.AccountError) as error:
-        accounts.create_account(same_name, PASSWORD)
+        accounts.create_account(same_name, PASSWORD, "other@example.com")
     assert error.value.messages == [accounts.USERNAME_TAKEN_MESSAGE]
 
 
-def test_bad_username_and_weak_password_report_all_errors() -> None:
+@pytest.mark.parametrize("same_email", ["ali@example.com", "ALI@Example.com", " ali@example.com "])
+def test_taken_email_is_rejected(ali: str, same_email: str) -> None:
+    """One account per email: case and spaces don't make a different address."""
+    with pytest.raises(accounts.AccountError) as error:
+        accounts.create_account("sara", PASSWORD, same_email)
+    assert error.value.messages == [accounts.EMAIL_TAKEN_MESSAGE]
+    assert "sara" not in usernames()
+
+
+def test_taken_name_and_email_report_both(ali: str) -> None:
+    """Both problems at once, so the visitor fixes everything in one go."""
+    with pytest.raises(accounts.AccountError) as error:
+        accounts.create_account("ali", PASSWORD, email_of("ali"))
+    assert error.value.messages == [accounts.USERNAME_TAKEN_MESSAGE, accounts.EMAIL_TAKEN_MESSAGE]
+
+
+def test_the_database_refuses_a_second_account_on_one_email(ali: str) -> None:
+    """The UNIQUE rule lives in the database too: even code that skips the check fails."""
+    with pytest.raises(IntegrityError), db.get_engine().begin() as conn:
+        conn.execute(
+            insert(db.users).values(
+                username="sara", password_hash="x", email=email_of("ali"), created_at=START
+            )
+        )
+
+
+def test_bad_username_weak_password_and_bad_email_report_all_errors() -> None:
     """Every rule problem is collected, and nothing is saved."""
     with pytest.raises(accounts.AccountError) as error:
-        accounts.create_account("a/", "short")
-    assert len(error.value.messages) >= 3  # name length, name chars, password length...
+        accounts.create_account("a/", "short", "not-an-email")
+    messages = error.value.messages
+    assert len(messages) >= 4  # name length, name chars, password length..., email
+    assert accounts.rules.EMAIL_ERROR in messages
     assert usernames() == []
 
 
@@ -228,7 +262,7 @@ def test_records_saved_before_times_were_kept_are_cleaned() -> None:
 def test_new_account_is_not_locked_by_earlier_attempts() -> None:
     """If 'ghost' was locked before it existed, its new owner can still log in."""
     fail_login("ghost", times=config.MAX_LOGIN_ATTEMPTS)
-    accounts.create_account("ghost", PASSWORD)
+    new_account("ghost")
     assert accounts.login("ghost", PASSWORD, now=START) == "ghost"
 
 
@@ -309,116 +343,16 @@ def test_lock_raises_the_specific_locked_error(ali: str) -> None:
     assert issubclass(accounts.AccountLockedError, accounts.LoginError)
 
 
-# ---------------- recovery codes ----------------
-
-NEW_AFTER_RECOVERY = "Recovered789"
-
-
-@pytest.fixture
-def ali_codes() -> list[str]:
-    """Create 'ali' and return his plain recovery codes (shown only this once)."""
-    return list(accounts.create_account("ali", PASSWORD).recovery_codes)
-
-
-def test_new_account_gets_recovery_codes(ali_codes: list[str]) -> None:
-    """Sign-up returns RECOVERY_CODE_COUNT different codes; only hashes are saved."""
-    assert len(ali_codes) == config.RECOVERY_CODE_COUNT
-    assert len(set(ali_codes)) == len(ali_codes)
-
-    saved_file = database_bytes()
-    for code in ali_codes:
-        assert code.encode() not in saved_file
-        assert code.replace("-", "").encode() not in saved_file
-    saved = saved_codes("ali")
-    assert len(saved) == config.RECOVERY_CODE_COUNT
-    assert all(h.startswith("$2b$") for h in saved)
-
-
-def test_recover_sets_new_password_and_uses_up_the_code(ali_codes: list[str]) -> None:
-    """A valid code resets the password, and that code can't be used again."""
-    left = accounts.recover_account("ali", ali_codes[3], NEW_AFTER_RECOVERY)
-
-    assert left == config.RECOVERY_CODE_COUNT - 1
-    assert accounts.login("ali", NEW_AFTER_RECOVERY) == "ali"
-    with pytest.raises(accounts.LoginError):
-        accounts.login("ali", PASSWORD)
-    with pytest.raises(accounts.AccountError, match="recovery code"):
-        accounts.recover_account("ali", ali_codes[3], "Another123")
-
-
-@pytest.mark.parametrize("typed", ["lower", "no_dash", "spaces"])
-def test_recovery_code_is_forgiving_about_format(ali_codes: list[str], typed: str) -> None:
-    """Lowercase, missing dash, or spaces all still work."""
-    code = ali_codes[0]
-    variants = {
-        "lower": code.lower(),
-        "no_dash": code.replace("-", ""),
-        "spaces": f"  {code.replace('-', ' ')}  ",
-    }
-    accounts.recover_account("ali", variants[typed], NEW_AFTER_RECOVERY)
-    assert accounts.login("ali", NEW_AFTER_RECOVERY) == "ali"
-
-
-def test_wrong_code_and_unknown_user_get_the_same_message(ali_codes: list[str]) -> None:
-    """Recovery must not reveal whether a username exists, just like login."""
-    messages = []
-    for name, code in [("ali", "AAAA-AAAA"), ("nobody", ali_codes[0]), ("../x", ali_codes[0])]:
-        with pytest.raises(accounts.AccountError) as error:
-            accounts.recover_account(name, code, NEW_AFTER_RECOVERY)
-        messages.append(error.value.messages)
-    assert messages == [[accounts.RECOVERY_FAILED_MESSAGE]] * 3
-
-
-def test_wrong_codes_share_the_login_lockout(ali_codes: list[str]) -> None:
-    """Guessing codes locks the account, and then even a real code is refused."""
-    for _ in range(config.MAX_LOGIN_ATTEMPTS):
-        with pytest.raises(accounts.AccountError):
-            accounts.recover_account("ali", "AAAA-AAAA", NEW_AFTER_RECOVERY, now=START)
-
-    with pytest.raises(accounts.AccountError, match="Too many failed attempts"):
-        accounts.recover_account("ali", ali_codes[0], NEW_AFTER_RECOVERY, now=START)
-    # And the lock applies to normal login too: it's one shared counter.
-    with pytest.raises(accounts.AccountLockedError):
-        accounts.login("ali", PASSWORD, now=START)
-
-
-def test_weak_new_password_is_refused_before_checking_the_code(ali_codes: list[str]) -> None:
-    """The code isn't spent (or even checked) if the new password is too weak."""
-    with pytest.raises(accounts.AccountError, match="Password must"):
-        accounts.recover_account("ali", ali_codes[0], "weak")
-    assert len(saved_codes("ali")) == config.RECOVERY_CODE_COUNT
-
-
-def test_regenerate_replaces_all_old_codes(ali_codes: list[str]) -> None:
-    """New codes work; every old code stops working."""
-    new_codes = accounts.regenerate_recovery_codes("ali", PASSWORD)
-    assert len(new_codes) == config.RECOVERY_CODE_COUNT
-    assert not set(new_codes) & set(ali_codes)
-
-    with pytest.raises(accounts.AccountError, match="recovery code"):
-        accounts.recover_account("ali", ali_codes[0], NEW_AFTER_RECOVERY)
-    accounts.recover_account("ali", new_codes[0], NEW_AFTER_RECOVERY)
-
-
-def test_regenerate_needs_the_current_password(ali_codes: list[str]) -> None:
-    """Without the right password, the old codes stay as they were."""
-    before = saved_codes("ali")
-    with pytest.raises(accounts.AccountError) as error:
-        accounts.regenerate_recovery_codes("ali", WRONG_PASSWORD)
-    assert error.value.messages == [accounts.WRONG_CURRENT_PASSWORD_MESSAGE]
-    assert saved_codes("ali") == before
-
-
 # ---------------- account_summary ----------------
 
 
-def test_account_summary_has_no_hashes(ali_codes: list[str]) -> None:
-    """Safe facts only: name, creation time, codes left. Never a hash."""
-    accounts.recover_account("ali", ali_codes[0], NEW_AFTER_RECOVERY)
+def test_account_summary_has_no_hashes(ali: str) -> None:
+    """Safe facts only: name, email, confirmed or not, creation time. Never a hash."""
     summary = accounts.account_summary(" ALI ")
-    assert set(summary) == {"username", "created_at", "recovery_codes_left"}
+    assert set(summary) == {"username", "email", "email_verified", "created_at"}
     assert summary["username"] == "ali"
-    assert summary["recovery_codes_left"] == config.RECOVERY_CODE_COUNT - 1
+    assert summary["email"] == email_of("ali")
+    assert summary["email_verified"] is True
     assert "$2b$" not in str(summary)
 
 
@@ -441,13 +375,13 @@ def give_data(name: str) -> Path:
 
 
 def test_delete_removes_the_folder_and_the_account(ali: str) -> None:
-    """Everything goes: the data folder, the hash, the codes; login no longer works."""
+    """Everything goes: the data folder, the hash, the email; login no longer works."""
     folder = give_data("ali")
     accounts.delete_account("ali", PASSWORD, "ali")
 
     assert not folder.exists()
     assert "ali" not in usernames()
-    assert saved_codes("ali") == []
+    assert emails() == {}
     assert "ali" not in attempts()
     with pytest.raises(accounts.LoginError):
         accounts.login("ali", PASSWORD)
@@ -455,7 +389,7 @@ def test_delete_removes_the_folder_and_the_account(ali: str) -> None:
 
 def test_delete_leaves_other_users_untouched(ali: str) -> None:
     """sara's account and folder survive ali's deletion."""
-    accounts.create_account("sara", "HerSecret123")
+    new_account("sara", "HerSecret123")
     sara_folder = give_data("sara")
     give_data("ali")
 
@@ -518,5 +452,5 @@ def test_same_name_can_sign_up_again_and_starts_empty(ali: str) -> None:
     give_data("ali")
     accounts.delete_account("ali", PASSWORD, "ali")
 
-    accounts.create_account("ali", "NewOwner123")
+    accounts.create_account("ali", "NewOwner123", email_of("ali"))  # the email is free too
     assert categories.list_categories("ali") == []

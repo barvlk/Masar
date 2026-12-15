@@ -97,3 +97,37 @@ def test_password_reports_all_problems_at_once() -> None:
     errors = rules.validate_password("abc")
     assert rules.PASSWORD_LENGTH_ERROR in errors
     assert rules.PASSWORD_DIGIT_ERROR in errors
+
+
+# ---------------- email ----------------
+
+
+def test_normalize_email_trims_and_lowercases() -> None:
+    """ " Ali@Example.COM " and "ali@example.com" are one address, so one account."""
+    assert rules.normalize_email("  Ali@Example.COM \n") == "ali@example.com"
+
+
+@pytest.mark.parametrize(
+    "email", ["ali@example.com", "a.b+tag@mail.example.co.uk", "x_1@sub.domain.sa"]
+)
+def test_valid_emails_have_no_errors(email: str) -> None:
+    assert rules.validate_email(email) == []
+
+
+@pytest.mark.parametrize(
+    "email",
+    [
+        "",  # empty
+        "ali",  # no @
+        "ali@",  # no domain
+        "@example.com",  # no name
+        "ali@example",  # no dot in the domain
+        "ali@@example.com",  # two @
+        "ali @example.com",  # a space inside
+        "ali@example.com\r\nBcc: x@evil.test",  # header injection: a line break inside
+        "ali@example..com",  # an empty part in the domain
+        "a" * 250 + "@example.com",  # longer than an email can be (254)
+    ],
+)
+def test_bad_emails_are_rejected(email: str) -> None:
+    assert rules.validate_email(email) == [rules.EMAIL_ERROR]

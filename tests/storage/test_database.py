@@ -12,7 +12,7 @@ from tracker.storage import database as db
 
 NOW = datetime(2026, 12, 15, 12, 0, tzinfo=UTC)
 TABLES = {
-    *("users", "recovery_codes", "login_attempts", "sessions", "user_settings"),
+    *("users", "email_tokens", "login_attempts", "sessions", "user_settings"),
     *("categories", "fields", "entries", "entry_values", "goals"),
     *("resources", "entry_resources", "friendships", "shared_lists"),
 }
@@ -20,13 +20,16 @@ TABLES = {
 
 @pytest.fixture
 def engine(tmp_path) -> Engine:  # noqa: ANN001
-    """A fresh SQLite database file for each test."""
-    return db.make_engine(f"sqlite:///{tmp_path / 'test.db'}")
+    """A fresh SQLite database file for each test, with every table."""
+    new_engine = db.make_engine(f"sqlite:///{tmp_path / 'test.db'}")
+    db.create_tables(new_engine)
+    return new_engine
 
 
-def add_user(engine: Engine, name: str = "ali") -> int:
+def add_user(engine: Engine, name: str = "ali", email: str | None = None) -> int:
     with engine.begin() as conn:
-        row = {"username": name, "password_hash": "$2b$x", "created_at": NOW}
+        address = email or f"{name}@example.com"
+        row = {"username": name, "password_hash": "$2b$x", "email": address, "created_at": NOW}
         return conn.execute(insert(db.users).values(**row)).inserted_primary_key[0]
 
 
@@ -58,11 +61,17 @@ def test_all_fourteen_tables_are_created(engine: Engine) -> None:
     assert set(inspect(engine).get_table_names()) == TABLES
 
 
-def test_creating_again_keeps_the_data(tmp_path) -> None:  # noqa: ANN001
-    """create_all only adds missing tables: restarting the app never wipes anything."""
+def test_preparing_again_keeps_the_data(tmp_path) -> None:  # noqa: ANN001
+    """Migrations only add what's missing: restarting the app never wipes anything."""
     url = f"sqlite:///{tmp_path / 'test.db'}"
-    add_user(db.make_engine(url))
-    assert count(db.make_engine(url), db.users) == 1
+    first = db.make_engine(url)
+    db.upgrade_to_latest(first)
+    add_user(first)
+    first.dispose()
+    second = db.make_engine(url)
+    db.upgrade_to_latest(second)  # what every restart of the app does
+    assert count(second, db.users) == 1
+    second.dispose()
 
 
 def test_default_url_is_the_sqlite_file_in_data(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -79,6 +88,28 @@ def test_two_accounts_cannot_share_a_username(engine: Engine) -> None:
     add_user(engine, "ali")
     with pytest.raises(IntegrityError):
         add_user(engine, "ali")
+
+
+def test_two_accounts_cannot_share_an_email(engine: Engine) -> None:
+    """The rule is in the database itself, so no code path can break it."""
+    add_user(engine, "ali", "same@example.com")
+    with pytest.raises(IntegrityError):
+        add_user(engine, "sara", "same@example.com")
+
+
+def test_every_account_has_an_email(engine: Engine) -> None:
+    with pytest.raises(IntegrityError), engine.begin() as conn:
+        conn.execute(insert(db.users).values(username="ali", password_hash="$2b$x", created_at=NOW))
+
+
+def test_a_link_has_a_known_purpose(engine: Engine) -> None:
+    ali = add_user(engine)
+    with pytest.raises(IntegrityError), engine.begin() as conn:
+        conn.execute(
+            insert(db.email_tokens).values(
+                id="a" * 64, user_id=ali, purpose="admin", email="ali@example.com", expires_at=NOW
+            )
+        )
 
 
 def test_path_names_are_unique_per_user_ignoring_case(engine: Engine) -> None:
@@ -156,14 +187,18 @@ def test_deleting_a_user_deletes_everything_of_theirs(engine: Engine) -> None:
         conn.execute(
             insert(db.entry_values).values(entry_id=entry, field_id=field, value_number=45)
         )
-        conn.execute(insert(db.recovery_codes).values(user_id=ali, code_hash="$2b$y"))
+        conn.execute(
+            insert(db.email_tokens).values(
+                id="b" * 64, user_id=ali, purpose="reset", email="ali@example.com", expires_at=NOW
+            )
+        )
         conn.execute(insert(db.user_settings).values(user_id=ali))
     add_path(engine, sara)  # someone else's data must stay
 
     with engine.begin() as conn:
         conn.execute(db.users.delete().where(db.users.c.id == ali))
 
-    for table in (db.entries, db.entry_values, db.fields, db.recovery_codes, db.user_settings):
+    for table in (db.entries, db.entry_values, db.fields, db.email_tokens, db.user_settings):
         assert count(engine, table) == 0, table.name
     assert count(engine, db.categories) == 1  # only sara's path is left
 

@@ -39,5 +39,9 @@ itsdangerous>=2.2
 # with every user value sent as a bound parameter (no SQL injection).
 sqlalchemy>=2.0
 
+# Database migrations: every change to the tables is a numbered, reviewable script,
+# applied the same way on the laptop (SQLite) and on the server (Postgres).
+alembic>=1.13
+
 # Used by FastAPI's TestClient: tests call the app like a browser, without a real server.
 httpx>=0.28

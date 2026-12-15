@@ -1,4 +1,4 @@
-"""CLI screens for the account: password, recovery codes, export, time zone, delete."""
+"""CLI screens for the account: password, export, time zone, delete."""
 
 from tracker.auth import accounts
 from tracker.core import entries, export
@@ -12,7 +12,6 @@ def account_menu(console: Console, username: str) -> bool:
     """Account settings. Return True if the account was deleted (so: log out)."""
     options = [
         texts.CHANGE_PASSWORD,
-        texts.NEW_CODES,
         texts.EXPORT,
         texts.TIME_ZONE,
         texts.DELETE_ACCOUNT,
@@ -20,10 +19,10 @@ def account_menu(console: Console, username: str) -> bool:
     choice = choose(console, texts.ACCOUNT_TITLE, options)
     if choice is None:
         return False
-    if choice == 4:
+    if choice == 3:
         return delete_account(console, username)
 
-    actions = [change_password, new_recovery_codes, export_data, change_time_zone]
+    actions = [change_password, export_data, change_time_zone]
     actions[choice](console, username)
     return False
 
@@ -38,22 +37,6 @@ def change_password(console: Console, username: str) -> None:
         show_messages(console, error.messages)
         return
     console.show(texts.PASSWORD_CHANGED)
-
-
-def new_recovery_codes(console: Console, username: str) -> None:
-    """Replace the recovery codes (needs the password) and show the new ones once."""
-    password = console.ask_secret(texts.CURRENT_PASSWORD)
-    try:
-        codes = accounts.regenerate_recovery_codes(username, password)
-    except accounts.AccountError as error:
-        show_messages(console, error.messages)
-        return
-    console.show(texts.CODES_TITLE)
-    for code in codes:
-        console.show(f"  {code}")
-    console.show(texts.CODES_WARNING)
-    console.show(texts.OLD_CODES_STOP)
-    console.ask(texts.CODES_SAVED)
 
 
 def export_data(console: Console, username: str) -> None:

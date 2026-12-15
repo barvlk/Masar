@@ -8,20 +8,22 @@ the login form itself: otherwise an evil site could log you in to ITS account.
 
 from datetime import date
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, BackgroundTasks, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
 from tracker import config
 from tracker.auth import accounts, rules
 from tracker.core import profile
+from tracker.services import notices
 from tracker.ui.web import auth, labels
+from tracker.ui.web.rate_limit import client_ip
 from tracker.ui.web.templating import lang_for, templates
 
 router = APIRouter()
 
-HOME_PATH = "/today"
+HOME_PATH = auth.HOME_PATH
 # The sign-up fields that are sent back into the form after a mistake. Never the passwords.
-SIGNUP_FIELDS = ("display_name", "age", "gender", "username")
+SIGNUP_FIELDS = ("display_name", "age", "gender", "username", "email")
 GENDER_CHOICES = config.GENDERS  # shown as t("gender.male") / t("gender.female")
 
 
@@ -40,7 +42,7 @@ def login_page(request: Request) -> Response:
     "continue" and "not you? log out". It never silently opens that account: on a
     shared device, the next person must see it's someone else's account.
     """
-    return _render(request, "auth/login.html")
+    return _render(request, "auth/login.html", notice=auth.take_notice(request))
 
 
 @router.post("/login", response_class=HTMLResponse)
@@ -54,7 +56,7 @@ async def login_submit(request: Request) -> Response:
     form = await request.form()
     lang = lang_for(request)
     username = str(form.get("username", ""))
-    if not request.app.state.login_limiter.allow(_client_ip(request)):
+    if not request.app.state.login_limiter.allow(client_ip(request)):
         return _render(
             request, "auth/login.html", 429, error=labels.t("rate_limited", lang), username=username
         )
@@ -80,17 +82,16 @@ def signup_page(request: Request) -> Response:
 
 
 @router.post("/signup", response_class=HTMLResponse)
-async def signup_submit(request: Request) -> Response:
-    """Create the account, log in, and show the recovery codes ONCE.
+async def signup_submit(request: Request, background: BackgroundTasks) -> Response:
+    """Create the account, log in, and email the confirmation link.
 
-    The codes are put straight into this response: never in the session, a cookie or
-    a URL, so they exist nowhere after this page. "no-store" asks the browser not to
-    keep a copy either (the back button won't bring them back).
+    The new account lands on the "check your inbox" page: until the email is
+    confirmed it can do nothing else (auth.current_user enforces that everywhere).
     """
     form = await request.form()
     lang = lang_for(request)
     typed = {name: str(form.get(name, "")) for name in SIGNUP_FIELDS}  # sent back on errors
-    if not request.app.state.signup_limiter.allow(_client_ip(request)):
+    if not request.app.state.signup_limiter.allow(client_ip(request)):
         errors = [labels.t("rate_limited", lang)]
         return _render(request, "auth/signup.html", 429, errors=errors, **typed)
 
@@ -104,17 +105,20 @@ async def signup_submit(request: Request) -> Response:
         typed["display_name"], typed["age"], typed["gender"], date.today()
     )
     try:
-        new_account = accounts.create_account(typed["username"], str(form.get("password", "")))
-    except accounts.AccountError as error:  # the only one left here: the name is taken
+        username = accounts.create_account(
+            typed["username"], str(form.get("password", "")), typed["email"]
+        )
+    except accounts.AccountError as error:  # left here: the name or the email is taken
         messages = [labels.account_message(message, lang) for message in error.messages]
         return _render(request, "auth/signup.html", 400, errors=messages, **typed)
-    profile.save_profile(new_account.username, new_profile)
+    profile.save_profile(username, new_profile)
 
-    auth.log_in(request, new_account.username)
-    auth.show_welcome(request)  # the "أهلًا مجيد" message on the first page
-    response = _render(request, "auth/recovery_codes.html", codes=new_account.recovery_codes)
-    response.headers["Cache-Control"] = "no-store"
-    return response
+    made = accounts.verification_link_token(username)
+    if made:  # sent after the reply, so the page doesn't wait for the mail server
+        background.add_task(notices.send_quietly, notices.verification_message, *made, lang)
+    auth.log_in(request, username)
+    auth.show_welcome(request)  # the "أهلًا مجيد" message, once the email is confirmed
+    return RedirectResponse(auth.VERIFY_PENDING_PATH, status_code=303)
 
 
 @router.post("/logout")
@@ -128,6 +132,7 @@ def logout(request: Request) -> RedirectResponse:
 def _signup_errors(typed: dict[str, str], password: str, confirm: str, lang: str) -> list[str]:
     """Every problem with the sign-up form, in the visitor's language, creating nothing."""
     errors = rules.validate_username(rules.normalize_username(typed["username"]))
+    errors += rules.validate_email(rules.normalize_email(typed["email"]))
     errors += rules.validate_password(password)
     try:
         profile.build_profile(typed["display_name"], typed["age"], typed["gender"], date.today())
@@ -144,17 +149,8 @@ def _render(request: Request, template: str, status: int = 200, **context: objec
     # The typed values go under "form", not loose: the shared context (templating.py)
     # already has a "display_name" (the logged-in user's), and loose names would clash.
     typed = {name: context.pop(name, "") for name in SIGNUP_FIELDS}
-    defaults = {"error": None, "errors": [], "codes": (), "genders": GENDER_CHOICES}
+    defaults = {"error": None, "errors": [], "notice": None, "genders": GENDER_CHOICES}
     context["form"] = typed
     return templates.TemplateResponse(
         request, template, {**defaults, **context}, status_code=status
     )
-
-
-def _client_ip(request: Request) -> str:
-    """The visitor's IP address, the key for rate limiting.
-
-    ⚠️ Behind a proxy (on the hosting service) this is the proxy's address. The deploy
-    step (F13) must run uvicorn with --proxy-headers so the real address is used.
-    """
-    return request.client.host if request.client else "unknown"

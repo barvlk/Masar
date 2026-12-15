@@ -3,7 +3,7 @@
 "The account belongs to the user": they can take everything out at any time.
 The ZIP holds entries.csv and resources.csv (ready for Excel), settings.json,
 account.json and README.txt.
-Password and recovery-code hashes are never exported.
+The password hash is never exported.
 """
 
 import csv
@@ -34,11 +34,11 @@ entries.csv    Everything you logged, one row per field (Long Format).
 resources.csv  Your library: one row per saved resource (link, rating, note).
                An empty rating means "not rated yet".
 settings.json  Your categories (active and archived), their fields, and your time zone.
-account.json   Your username, when the account was created, when this export was made,
-               and how many recovery codes you have left.
+account.json   Your username, your email (and whether it is confirmed), when the account
+               was created, and when this export was made.
 profile.json   The name you chose, your birth year and gender (empty if never set).
 
-Your password and recovery codes are NOT in this export, on purpose.
+Your password is NOT in this export, on purpose.
 """
 
 
