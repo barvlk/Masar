@@ -58,7 +58,7 @@ def export_user_data(
     account_info = {**summary, "exported_at": now.isoformat()}
     files = {
         "entries.csv": _to_csv(entries.export_rows(name), config.ENTRY_COLUMNS),
-        "resources.csv": _csv_file(name, resources.RESOURCES_FILENAME, config.RESOURCE_COLUMNS),
+        "resources.csv": _to_csv(resources.export_rows(name), config.RESOURCE_COLUMNS),
         "settings.json": _to_json(_settings(name)),
         "account.json": _to_json(account_info),
         "profile.json": _to_json(_profile(name)),
@@ -76,12 +76,6 @@ def neutralize_cell(cell: str) -> str:
     as typed, and each output gets the escaping it needs (Excel here, HTML in Phase 3).
     """
     return "'" + cell if cell.startswith(_FORMULA_STARTS) else cell
-
-
-def _csv_file(username: str, filename: str, columns: tuple[str, ...]) -> str:
-    """Build one of the user's CSV files as text (resources, still a file until C4b-6)."""
-    path = file_storage.user_file(username, filename)
-    return _to_csv(file_storage.read_csv(path, columns), columns)
 
 
 def _to_csv(rows: list[dict[str, str]], columns: tuple[str, ...]) -> str:

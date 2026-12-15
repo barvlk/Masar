@@ -1,10 +1,11 @@
 """The library: resources (videos, courses, books, people) the user saves for a category.
 
-Saved in data/users/<username>/resources.csv, one row per resource:
-    resource_id, category, title,          url,                   rating, note
-    9c1e...,     Study,    Calculus intro, https://example.com/x, 5,      Clear examples
+Saved in the database, table `resources` (storage/database.py), one row per resource:
+    id, user_id, category_id, title, url, rating, note
+An empty link or note is saved as NULL ("nothing") and comes back as "".
 
-Every function takes the username and only touches that user's file.
+Every function takes the username, and every query filters on that user: nobody can
+see, rate or delete someone else's resource, even by guessing its id.
 
 Security rule (CLAUDE.md): a link must start with http:// or https://.
 A link like "javascript:alert(1)" looks harmless, but when a web page shows it
@@ -14,15 +15,20 @@ session (XSS). Allowing only http(s) blocks that whole family of tricks
 """
 
 from dataclasses import dataclass
+from typing import Any
 from urllib.parse import urlsplit
 from uuid import uuid4
 
+from sqlalchemy import ColumnElement, Connection, Row, and_, delete, insert, select, update
+
 from tracker import config
 from tracker.algorithms import ranking
+from tracker.auth import rules
 from tracker.core import categories
 from tracker.core.validation import ValidationError, parse_value
-from tracker.storage import file_storage
+from tracker.storage import database as db
 
+# Legacy: where resources were saved before the database. Only the C5 move reads it.
 RESOURCES_FILENAME = "resources.csv"
 
 TITLE_ERROR = f"Title must be 1-{config.RESOURCE_TITLE_MAX_LENGTH} characters long."
@@ -77,9 +83,24 @@ def add_resource(
         rating=parse_rating(rating),
         note=clean_note(note),
     )
-    rows = _read_rows(username)
-    rows.append(_to_row(resource))
-    _write_rows(username, rows)
+    with db.get_engine().begin() as conn:
+        user_id = _user_id(conn, username)
+        path = conn.execute(
+            select(db.categories.c.id).where(
+                db.categories.c.user_id == user_id, db.categories.c.name == category.name
+            )
+        ).scalar_one()
+        conn.execute(
+            insert(db.resources).values(
+                id=resource.resource_id,
+                user_id=user_id,
+                category_id=path,
+                title=resource.title,
+                url=resource.url or None,  # "" is saved as NULL: "no link"
+                rating=resource.rating,
+                note=resource.note or None,
+            )
+        )
     return resource
 
 
@@ -92,35 +113,54 @@ def list_resources(
     Resources of archived categories are hidden unless `include_archived` is True,
     the same way archived categories are hidden from daily use.
     """
-    resources = [_from_row(row) for row in _read_rows(username)]
+    paths = db.categories.c
+    conditions = []
     if category_name is not None:
-        wanted = category_name.strip().casefold()
-        resources = [r for r in resources if r.category.casefold() == wanted]
+        conditions.append(paths.name_key == category_name.strip().casefold())
     if not include_archived:
-        archived = {c.name for c in categories.list_archived_categories(username)}
-        resources = [r for r in resources if r.category not in archived]
-    return ranking.rank(resources)
+        conditions.append(paths.archived.is_(False))
+    with db.get_engine().connect() as conn:
+        found = _load_resources(conn, username, *conditions)
+    # The order is decided by our own ranking algorithm (Phase 2), not by SQL.
+    return ranking.rank(found)
 
 
 def rate_resource(username: str, resource_id: str, rating: str) -> Resource:
     """Set or change a resource's rating (e.g. after trying it). "" removes the rating."""
     new_rating = parse_rating(rating)
-    rows = _read_rows(username)
-    for row in rows:
-        if row["resource_id"] == resource_id:
-            row["rating"] = _rating_to_text(new_rating)
-            _write_rows(username, rows)
-            return _from_row(row)
-    raise ResourceError(RESOURCE_NOT_FOUND_ERROR)
+    with db.get_engine().begin() as conn:
+        changed = conn.execute(
+            update(db.resources).where(_mine(conn, username, resource_id)).values(rating=new_rating)
+        )
+        if changed.rowcount != 1:
+            raise ResourceError(RESOURCE_NOT_FOUND_ERROR)
+        return _load_resources(conn, username, db.resources.c.id == resource_id)[0]
 
 
 def delete_resource(username: str, resource_id: str) -> None:
     """Delete one resource for good. Other resources are untouched."""
-    rows = _read_rows(username)
-    remaining = [row for row in rows if row["resource_id"] != resource_id]
-    if len(remaining) == len(rows):
+    with db.get_engine().begin() as conn:
+        deleted = conn.execute(delete(db.resources).where(_mine(conn, username, resource_id)))
+    if deleted.rowcount != 1:
         raise ResourceError(RESOURCE_NOT_FOUND_ERROR)
-    _write_rows(username, remaining)
+
+
+def export_rows(username: str) -> list[dict[str, str]]:
+    """All the user's resources (archived paths too) as rows of config.RESOURCE_COLUMNS.
+
+    The same columns resources.csv had, so the exported file keeps its shape.
+    """
+    return [
+        {
+            "resource_id": resource.resource_id,
+            "category": resource.category,
+            "title": resource.title,
+            "url": resource.url,
+            "rating": "" if resource.rating is None else str(resource.rating),
+            "note": resource.note,
+        }
+        for resource in list_resources(username, include_archived=True)
+    ]
 
 
 # ---------------- checking input ----------------
@@ -187,48 +227,56 @@ def parse_rating(raw: str) -> int | None:
         raise ResourceError(f"rating: {error}") from None
 
 
-# ---------------- rows <-> resources ----------------
+# ---------------- the database ----------------
 
 
-def _to_row(resource: Resource) -> dict[str, str]:
-    """Turn a Resource into one CSV row (every value as text)."""
-    return {
-        "resource_id": resource.resource_id,
-        "category": resource.category,
-        "title": resource.title,
-        "url": resource.url,
-        "rating": _rating_to_text(resource.rating),
-        "note": resource.note,
-    }
+def _user_id(conn: Connection, username: str) -> int | None:
+    """The id of this account, or None if there is no such account.
+
+    A malformed name ("../sara") raises ValueError: it can only come from a bug or an
+    attack, and both should be noticed (same rule as core/categories.py).
+    """
+    name = rules.normalize_username(username)
+    if rules.validate_username(name):
+        raise ValueError(f"Invalid username: {username!r}")
+    return conn.execute(
+        select(db.users.c.id).where(db.users.c.username == name)
+    ).scalar_one_or_none()
 
 
-def _from_row(row: dict[str, str]) -> Resource:
-    """Turn one CSV row back into a Resource."""
-    return Resource(
-        resource_id=row["resource_id"],
-        category=row["category"],
-        title=row["title"],
-        url=row["url"],
-        rating=int(row["rating"]) if row["rating"] else None,
-        note=row["note"],
+def _mine(conn: Connection, username: str, resource_id: str) -> ColumnElement[bool]:
+    """The WHERE for "this resource, if it belongs to this user".
+
+    Both parts together: a guessed id of someone else's resource matches nothing,
+    so it is "not found", exactly like an id that doesn't exist.
+    """
+    return and_(
+        db.resources.c.id == resource_id, db.resources.c.user_id == _user_id(conn, username)
     )
 
 
-def _rating_to_text(rating: int | None) -> str:
-    """None is saved as an empty cell, so "not rated" is never confused with a number."""
-    return "" if rating is None else str(rating)
+def _load_resources(
+    conn: Connection, username: str, *conditions: ColumnElement[bool]
+) -> list[Resource]:
+    """This user's resources (matching `conditions`), with their path's name, in ONE query."""
+    resources, paths = db.resources.c, db.categories.c
+    query = (
+        select(resources, paths.name.label("category"))
+        .join(db.categories, paths.id == resources.category_id)
+        # The user filter is what keeps users apart: only this user's rows can match.
+        .where(resources.user_id == _user_id(conn, username), *conditions)
+        .order_by(resources.id)  # a fixed order for ties; ranking.rank decides the rest
+    )
+    return [_from_database(row) for row in conn.execute(query)]
 
 
-# ---------------- files ----------------
-
-
-def _read_rows(username: str) -> list[dict[str, str]]:
-    """Load all rows of this user's resources.csv ([] if there are none yet)."""
-    path = file_storage.user_file(username, RESOURCES_FILENAME)
-    return file_storage.read_csv(path, config.RESOURCE_COLUMNS)
-
-
-def _write_rows(username: str, rows: list[dict[str, str]]) -> None:
-    """Save all rows of this user's resources.csv, replacing the old file safely."""
-    path = file_storage.user_file(username, RESOURCES_FILENAME)
-    file_storage.write_csv(path, config.RESOURCE_COLUMNS, rows)
+def _from_database(row: Row[Any]) -> Resource:
+    """Turn a database row back into a Resource. NULL link or note become ""."""
+    return Resource(
+        resource_id=row.id,
+        category=row.category,
+        title=row.title,
+        url=row.url or "",
+        rating=row.rating,
+        note=row.note or "",
+    )

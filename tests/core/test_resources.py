@@ -1,9 +1,11 @@
 """Tests for core/resources.py: the library, its link rule, ranking and isolation.
 
-conftest.py points the data folder at a temporary folder for every test.
+conftest.py gives every test its own empty database (in a temporary folder).
 """
 
 import pytest
+from sqlalchemy import func, insert, select, update
+from sqlalchemy.exc import IntegrityError
 from support.users import PASSWORD, make_accounts
 
 from tracker import config
@@ -11,7 +13,7 @@ from tracker.auth import accounts
 from tracker.core import categories, resources
 from tracker.core.categories import CategoryError
 from tracker.core.resources import Resource, ResourceError
-from tracker.storage import file_storage
+from tracker.storage import database as db
 
 
 @pytest.fixture(autouse=True)
@@ -263,17 +265,72 @@ def test_delete_unknown_resource() -> None:
 # ---------------- storage and isolation ----------------
 
 
-def test_saved_as_csv_in_the_users_folder() -> None:
-    add("Notes", url="https://example.com", rating="4")
-    path = file_storage.user_file("ali", resources.RESOURCES_FILENAME)
-    [row] = file_storage.read_csv(path, config.RESOURCE_COLUMNS)
-    assert (row["category"], row["title"], row["rating"]) == ("Study", "Notes", "4")
+def saved_rows() -> list[tuple]:
+    """Every saved (title, url, rating, note), read straight from the database."""
+    with db.get_engine().connect() as conn:
+        resources_table = db.resources.c
+        query = select(
+            resources_table.title, resources_table.url, resources_table.rating, resources_table.note
+        )
+        return [tuple(row) for row in conn.execute(query)]
 
 
-def test_unrated_is_saved_as_an_empty_cell() -> None:
-    add("Untried")
-    path = file_storage.user_file("ali", resources.RESOURCES_FILENAME)
-    assert file_storage.read_csv(path, config.RESOURCE_COLUMNS)[0]["rating"] == ""
+def resource_count() -> int:
+    with db.get_engine().connect() as conn:
+        return conn.execute(select(func.count()).select_from(db.resources)).scalar_one()
+
+
+def test_saved_in_the_database() -> None:
+    add("Notes", url="https://example.com", rating="4", note="Good")
+    assert saved_rows() == [("Notes", "https://example.com", 4, "Good")]
+
+
+def test_no_link_no_note_no_rating_are_saved_as_nothing_and_come_back_empty() -> None:
+    """NULL means "nothing" in the database; the program still gets "" and None."""
+    saved = add("Untried")
+    assert saved_rows() == [("Untried", None, None, None)]
+    [loaded] = resources.list_resources("ali")
+    assert (loaded.url, loaded.rating, loaded.note) == ("", None, "")
+    assert loaded == saved
+
+
+def test_the_database_refuses_a_rating_out_of_range() -> None:
+    """The 1-5 rule also lives in the database: even code that skips the check fails."""
+    saved = add("Notes")
+    with pytest.raises(IntegrityError), db.get_engine().begin() as conn:
+        conn.execute(
+            update(db.resources).where(db.resources.c.id == saved.resource_id).values(rating=6)
+        )
+
+
+def test_a_resource_must_belong_to_a_path() -> None:
+    with pytest.raises(IntegrityError), db.get_engine().begin() as conn:
+        user = conn.execute(select(db.users.c.id).where(db.users.c.username == "ali")).scalar()
+        conn.execute(
+            insert(db.resources).values(id="x" * 32, user_id=user, category_id=999, title="T")
+        )
+
+
+def test_rating_returns_the_updated_resource() -> None:
+    saved = add("Notes", url="https://example.com")
+    rated = resources.rate_resource("ali", saved.resource_id, "3")
+    assert rated == Resource(saved.resource_id, "Study", "Notes", "https://example.com", 3, "")
+
+
+def test_export_rows_keep_the_old_csv_columns() -> None:
+    """Archived paths too, every value as text, "" for nothing."""
+    first = add("Notes", rating="5")
+    categories.archive_category("ali", "Study")
+    assert resources.export_rows("ali") == [
+        {
+            "resource_id": first.resource_id,
+            "category": "Study",
+            "title": "Notes",
+            "url": "",
+            "rating": "5",
+            "note": "",
+        }
+    ]
 
 
 def test_one_user_cannot_see_or_touch_anothers_library() -> None:
@@ -295,7 +352,10 @@ def test_path_tricks_in_the_username_are_refused(username: str) -> None:
 
 
 def test_deleting_the_account_deletes_the_library() -> None:
+    """One delete of the account, and the database removes its resources (CASCADE)."""
     add("Notes")
+    categories.add_template("sara", "Study")
+    resources.add_resource("sara", "Study", "Sara's notes")
     accounts.delete_account("ali", PASSWORD, "ali")
-    path = file_storage.user_file("ali", resources.RESOURCES_FILENAME)
-    assert not path.exists()
+    assert resource_count() == 1  # only sara's is left
+    assert titles(resources.list_resources("sara")) == ["Sara's notes"]

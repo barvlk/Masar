@@ -366,13 +366,14 @@ def test_account_summary_of_unknown_user_raises() -> None:
 
 
 def give_data(name: str) -> Path:
-    """Give the user a path and an entry (database) and a resource (still a file, until
-    C4b-6), and return the user's folder."""
+    """Give the user a path, an entry and a resource (database), plus an old data folder
+    like the ones from before the database (moved by C5), and return that folder."""
     categories.add_template(name, "Study")
     entries.add_entry(name, "Study", {"duration": "30"})
     resources.add_resource(name, "Study", "Calculus videos")
     folder = config.USERS_DIR / name
-    assert folder.is_dir()
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "entries.csv").write_text("old data", encoding="utf-8")
     return folder
 
 
@@ -385,6 +386,7 @@ def test_delete_removes_the_folder_and_the_account(ali: str) -> None:
     assert "ali" not in usernames()
     assert emails() == {}
     assert entries.list_entries("ali") == []  # gone with the account (CASCADE)
+    assert resources.list_resources("ali") == []
     assert "ali" not in attempts()
     with pytest.raises(accounts.LoginError):
         accounts.login("ali", PASSWORD)
