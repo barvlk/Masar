@@ -189,7 +189,7 @@ p {
   padding: var(--space-6) var(--space-5) var(--space-7);
   display: flex;
   flex-direction: column;
-  gap: var(--space-6);
+  gap: var(--section-gap);
 }
 
 /* ---------- Icons ---------- */
@@ -605,6 +605,20 @@ p {
   min-height: 2.25rem;
 }
 
+/* This week's total, a quiet line under today's summary. */
+.card-week {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+.card-week .icon {
+  width: 1rem;
+  height: 1rem;
+}
+
 /* The streak: a small warm line under the card, only when there is one. */
 .streak {
   display: flex;
@@ -821,6 +835,12 @@ textarea.input {
  * A centered window on a computer, a "bottom sheet" sliding up on a phone. */
 .sheet {
   width: min(28rem, calc(100% - 2 * var(--space-4)));
+  /* Anchored near the top, NOT centered: a centered window moves up when "more
+     details" makes it taller, and the buttons jump. Anchored, it grows downward. */
+  margin-block: 8vh auto;
+  max-height: 84vh;
+  /* Room for the scrollbar is kept from the start, so its arrival doesn't shift things. */
+  scrollbar-gutter: stable;
   padding: var(--space-5);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
@@ -1232,7 +1252,7 @@ ul.form-error {
 .categories {
   display: flex;
   flex-direction: column;
-  gap: var(--space-6);
+  gap: var(--section-gap);
 }
 
 /* Small number next to a title: "أقسامك 4". */
@@ -1654,10 +1674,40 @@ ul.form-error {
 }
 
 /* ---------- Settings ---------- */
+/* The account details: each label and its value on ONE line, label at the start,
+   value at the end (a <dl> had no style, so the value sat 40px away under its label). */
+.details {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+}
+
+.details > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.details > div:last-child {
+  border-bottom: none;
+}
+
+.details dt {
+  color: var(--text-muted);
+}
+
+.details dd {
+  margin: 0;
+  font-weight: 500;
+}
+
 .settings {
   display: flex;
   flex-direction: column;
-  gap: var(--space-5);
+  gap: var(--section-gap);
 }
 
 .settings-group {
@@ -1692,9 +1742,11 @@ ul.form-error {
 }
 
 /* ---------- Toast ---------- */
+/* Toasts appear at the TOP: at the bottom they covered the cards (and, on a phone,
+   the bottom is the navigation bar). */
 .toasts {
   position: fixed;
-  inset-block-end: var(--space-5);
+  inset-block-start: var(--space-4);
   /* Centered in BOTH directions: stretched edge to edge, then its items centered.
      (Moving it by half its width only works in one direction.) */
   inset-inline: 0;
@@ -1718,8 +1770,8 @@ ul.form-error {
   box-shadow: var(--shadow);
   /* comes in, stays about 2.5 seconds, then fades out; the JS removes it at the end */
   animation:
-    toast-in var(--motion-normal) var(--ease),
-    toast-out var(--motion-normal) var(--ease) 2.5s forwards;
+    toast-drop-in var(--motion-normal) var(--ease),
+    toast-drop-out var(--motion-normal) var(--ease) 2.5s forwards;
 }
 
 .toast .icon {
@@ -1731,8 +1783,8 @@ ul.form-error {
 .toast--action {
   pointer-events: auto;
   animation:
-    toast-in var(--motion-normal) var(--ease),
-    toast-out var(--motion-normal) var(--ease) 6s forwards;
+    toast-drop-in var(--motion-normal) var(--ease),
+    toast-drop-out var(--motion-normal) var(--ease) 6s forwards;
 }
 
 .toast__undo {
@@ -1764,10 +1816,18 @@ ul.form-error {
   }
 }
 
-@keyframes toast-out {
+/* Toasts come down from the top and go back up. */
+@keyframes toast-drop-in {
+  from {
+    opacity: 0;
+    transform: translateY(-0.75rem);
+  }
+}
+
+@keyframes toast-drop-out {
   to {
     opacity: 0;
-    transform: translateY(0.75rem);
+    transform: translateY(-0.75rem);
   }
 }
 
@@ -1839,7 +1899,7 @@ ul.form-error {
   }
 
   .toasts {
-    inset-block-end: calc(var(--space-7) + var(--space-5));
+    inset-block-start: var(--space-3);
   }
 
   .save-bar {
@@ -1859,6 +1919,10 @@ ul.form-error {
     width: 100%;
     max-width: 100%;
     margin: auto 0 0;
+    max-height: 90vh;
+    /* A bottom sheet grows upward; starting tall leaves room for "more details"
+       to open INSIDE it, so the buttons at its top stay where they are. */
+    min-height: 75vh;
     border-radius: var(--radius-lg) var(--radius-lg) 0 0;
     padding-bottom: var(--space-6);
   }

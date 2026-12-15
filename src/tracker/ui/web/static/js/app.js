@@ -266,7 +266,7 @@ document.addEventListener("click", function (event) {
 // ---------- Toasts remove themselves after fading out ----------
 document.addEventListener("animationend", function (event) {
   // Toasts and the welcome message remove themselves once they have faded out.
-  if (event.animationName === "toast-out" || event.animationName === "welcome-out") {
+  if (event.animationName === "toast-drop-out" || event.animationName === "welcome-out") {
     event.target.remove();
   }
 });

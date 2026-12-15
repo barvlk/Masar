@@ -52,6 +52,7 @@ TEXTS: dict[str, tuple[str, str]] = {
         "هذا مسارك. ابدأ بأول تسجيل، وكل يوم تسجّل فيه يطوّل خطّك.",
         "This is your path. Log your first entry: every day you log makes it longer.",
     ),
+    "quote.next": ("اقتباس جديد", "New quote"),
     "week.title": ("أسبوعك", "Your week"),
     "week.count": ("{done} من {total} أيام", "{done} of {total} days"),
     "week.aria": (
@@ -72,6 +73,9 @@ TEXTS: dict[str, tuple[str, str]] = {
     "quicklog.nothing_today": ("ما سجّلت اليوم", "Nothing logged today"),
     "quicklog.today": ("اليوم: {value}", "Today: {value}"),
     "quicklog.times": ("سجّلت {times}", "Logged {times}"),
+    "week.stat": ("الأسبوع: {value}", "This week: {value}"),
+    "week.stat_labeled": ("الأسبوع، {label}: {amount}", "This week, {label}: {amount}"),
+    "week.stat_days": ("الأسبوع: {days}", "This week: {days}"),
     "quicklog.today_labeled": ("اليوم، {label}: {amount}", "Today, {label}: {amount}"),
     "quicklog.need_value": (
         "اختر قيمة أو عبّ حقل واحد على الأقل.",

@@ -22,7 +22,13 @@ from tracker.core.entries import Entry, EntryError
 from tracker.core.templates import Category, Field
 from tracker.core.validation import FieldValue, ValidationError, parse_value
 from tracker.ui.web import auth, labels, week_view
-from tracker.ui.web.formatting import count_phrase, format_amount, format_number, format_value
+from tracker.ui.web.formatting import (
+    count_phrase,
+    format_amount,
+    format_number,
+    format_total,
+    format_value,
+)
 from tracker.ui.web.templating import lang_for, templates
 
 router = APIRouter(prefix="/today")
@@ -435,6 +441,7 @@ def _card(path: Category, all_entries: list[Entry], day: date, lang: str) -> dic
         summary = labels.t("quicklog.times", lang, times=times)
     streak = streaks.current_streak((entry.date for entry in own), day)
     progress = goals.daily_progress(path, today_entries, day)
+    week = [entry for entry in own if week_view.week_start(day) <= entry.date <= day]
     return {
         "id": card_id(path.name),
         "name": path.name,
@@ -443,6 +450,7 @@ def _card(path: Category, all_entries: list[Entry], day: date, lang: str) -> dic
         "summary": summary,
         "logged_today": bool(today_entries),
         "today_count": len(today_entries),
+        "week_text": _week_summary(main, week, lang),
         "streak": streak,
         "streak_text": count_phrase(streak, "day", lang),
         # A daily goal only makes sense for a number main field ("120 minutes a day").
@@ -461,6 +469,25 @@ def _logged_days(all_entries: list[Entry], paths: list[Category]) -> set[date]:
     """The days with at least one entry in an active path (archived ones don't count)."""
     active = {path.name for path in paths}
     return {entry.date for entry in all_entries if entry.category in active}
+
+
+def _week_summary(main: Field, week: list[Entry], lang: str) -> str | None:
+    """One line about this week (since Sunday): the main number's total, or the days.
+
+    Number main field: "الأسبوع: 4 ساعات" (minutes become hours, see format_total).
+    Other main fields: how many days were logged, "الأسبوع: 3 أيام".
+    None when nothing was logged this week (the card stays quiet).
+    """
+    if not week:
+        return None
+    if main.type != "number":
+        days = len({entry.date for entry in week})
+        return labels.t("week.stat_days", lang, days=count_phrase(days, "day", lang))
+    total = sum(float(e.values[main.name]) for e in week if main.name in e.values)
+    if main.unit is not None and count_phrase(total, main.unit, lang) is None:
+        label = labels.field_title(main, lang)  # a unit the user typed: name the field
+        return labels.t("week.stat_labeled", lang, label=label, amount=format_number(total))
+    return labels.t("week.stat", lang, value=format_total(total, main, lang))
 
 
 def _goal_context(progress: goals.GoalProgress | None, main: Field, lang: str) -> dict | None:

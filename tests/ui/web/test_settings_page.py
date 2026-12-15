@@ -205,3 +205,27 @@ def test_save_bar_comes_right_after_the_options(client: TestClient) -> None:
     # Right under the appearance options, and before the account card.
     account = html.index('<h2 class="section-title">الحساب</h2>')
     assert html.index('name="language"') < html.index("data-save-bar") < account
+
+
+# ---------------- improvement 5: spacing and the account lines ----------------
+
+
+def test_account_details_are_styled_on_one_line() -> None:
+    """The <dl> had no style: the value sat 40px away from its label."""
+    from tracker.ui.web.templating import STATIC_DIR
+
+    css = (STATIC_DIR / "css" / "components.css").read_text(encoding="utf-8")
+    assert ".details > div {" in css
+    assert "justify-content: space-between" in css[css.index(".details > div {") :]
+
+
+def test_one_gap_between_the_big_blocks() -> None:
+    """The space between cards comes from ONE variable, everywhere."""
+    from tracker.ui.web.templating import STATIC_DIR
+
+    theme = (STATIC_DIR / "css" / "theme.css").read_text(encoding="utf-8")
+    css = (STATIC_DIR / "css" / "components.css").read_text(encoding="utf-8")
+    assert "--section-gap:" in theme
+    for selector in (".content {", ".categories {", ".settings {"):
+        block = css[css.index(f"\n{selector}") : css.index("}", css.index(f"\n{selector}"))]
+        assert "gap: var(--section-gap)" in block, selector

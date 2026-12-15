@@ -3,7 +3,13 @@
 import pytest
 
 from tracker.core.templates import Field
-from tracker.ui.web.formatting import count_phrase, format_amount, format_number, format_value
+from tracker.ui.web.formatting import (
+    count_phrase,
+    format_amount,
+    format_number,
+    format_total,
+    format_value,
+)
 
 MINUTES = Field("duration", "number", "minutes")
 
@@ -108,3 +114,19 @@ def test_known_units_in_values() -> None:
     cups = Field("cups", "number", "cups")
     assert format_value(2.0, cups, "ar") == "كوبين"
     assert format_value(1.0, MINUTES, "ar") == "دقيقة واحدة"
+
+
+# ---------------- format_total (improvement 4: the week's line) ----------------
+
+
+@pytest.mark.parametrize(
+    ("minutes", "expected"),
+    [(45, "45 دقيقة"), (60, "ساعة واحدة"), (120, "ساعتين"), (240, "4 ساعات"), (150, "2.5 ساعة")],
+)
+def test_minutes_become_hours_from_an_hour(minutes: float, expected: str) -> None:
+    assert format_total(minutes, MINUTES, "ar") == expected
+
+
+def test_other_units_are_counted_as_usual() -> None:
+    assert format_total(3, Field("cups", "number", "cups"), "ar") == "3 أكواب"
+    assert format_total(240, MINUTES, "en") == "4 h"

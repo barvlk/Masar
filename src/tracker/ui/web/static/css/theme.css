@@ -83,6 +83,8 @@
   --space-5: 1.5rem;
   --space-6: 2rem;
   --space-7: 3rem;
+  /* The ONE gap between the big blocks of a page (cards, sections), everywhere. */
+  --section-gap: var(--space-5);
 
   /* Shapes */
   --radius-sm: 10px;

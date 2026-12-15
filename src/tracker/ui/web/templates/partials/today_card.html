@@ -16,6 +16,7 @@
     <span class="{{ 'category-card__summary' if card.logged_today else 'muted' }}">{{ card.summary }}</span>
     {% if card.today_count %}<span class="card-link__more">{{ icon("list") }}{{ t("entries.open") }}</span>{% endif %}
   </button>
+  {% if card.week_text %}<p class="card-week">{{ icon("chart-line") }}{{ card.week_text }}</p>{% endif %}
   {# The daily goal: a bar toward it, and a check once it is reached. Computed from
      today's entries, never asked. Without a goal: a quiet link to set one. #}
   {% if card.goal %}

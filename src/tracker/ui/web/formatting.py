@@ -58,6 +58,18 @@ def count_phrase(count: float, unit: str, lang: str) -> str | None:
     return f"{number} {many}"
 
 
+def format_total(total: float, field: Field, lang: str) -> str:
+    """A total (like a week's) in the friendliest unit: 240 minutes reads "4 ساعات".
+
+    Minutes of an hour or more become hours (one decimal at most: "2.5 ساعة");
+    anything else is counted like format_amount.
+    """
+    if field.unit == "minutes" and total >= 60:
+        hours = round(total / 60, 1)
+        return count_phrase(hours, "hours", lang) or format_number(hours)
+    return format_amount(total, field, lang)
+
+
 def format_amount(value: float, field: Field, lang: str) -> str:
     """A number of a field, where the field's NAME is already on screen next to it.
 

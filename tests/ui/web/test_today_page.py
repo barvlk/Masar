@@ -502,3 +502,58 @@ def test_goal_from_today_needs_the_csrf_token(client: TestClient) -> None:
     del client.headers["X-CSRF-Token"]
     response = client.post("/today/goal", data={"_category": "Study", "goal": "60"})
     assert response.status_code == 403
+
+
+# ---------------- improvement 4: this week's line on the card ----------------
+
+
+def test_week_total_on_the_card(client: TestClient) -> None:
+    add("120")
+    add("120")
+    assert "الأسبوع: 4 ساعات" in client.get("/today").text
+
+
+def test_no_week_line_before_any_entry(client: TestClient) -> None:
+    assert "الأسبوع:" not in client.get("/today").text
+
+
+def test_week_line_for_a_path_without_a_number_counts_days(client: TestClient) -> None:
+    fields = categories.fields_from_labels([("المزاج", "scale", None)])
+    categories.add_custom_category("ali", "مزاجي", fields)
+    entries.add_entry("ali", "مزاجي", {"field_1": "4"})
+    assert "الأسبوع: يوم واحد" in client.get("/today").text
+
+
+# ---------------- improvement 6: the quote, for screen readers ----------------
+
+
+def test_quote_says_what_pressing_does_without_hiding_the_quote(client: TestClient) -> None:
+    html = client.get("/today/quote", params={"n": 0}).text
+    assert '<span class="visually-hidden"> · اقتباس جديد</span>' in html
+    assert "aria-label" not in html  # it would REPLACE the quote for screen readers
+    assert 'class="quote__text"' in html
+
+
+# ---------------- improvement 7: nothing jumps, nothing covers the cards ----------------
+
+
+def _css_block(css: str, selector: str) -> str:
+    start = css.index(f"\n{selector} {{") + 1
+    return css[start : css.index("}", start)]
+
+
+def test_window_grows_downward_and_keeps_scrollbar_space() -> None:
+    from tracker.ui.web.templating import STATIC_DIR
+
+    css = (STATIC_DIR / "css" / "components.css").read_text(encoding="utf-8")
+    sheet = _css_block(css, ".sheet")
+    assert "margin-block: 8vh auto" in sheet  # anchored near the top, not centered
+    assert "scrollbar-gutter: stable" in sheet
+
+
+def test_toasts_sit_at_the_top() -> None:
+    from tracker.ui.web.templating import STATIC_DIR
+
+    css = (STATIC_DIR / "css" / "components.css").read_text(encoding="utf-8")
+    toasts = _css_block(css, ".toasts")
+    assert "inset-block-start" in toasts and "inset-block-end" not in toasts
