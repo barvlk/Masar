@@ -23,6 +23,11 @@ USERS_FILE: Final[Path] = DATA_DIR / "users.json"
 # Each user gets their own folder inside this one: data/users/<username>/
 USERS_DIR: Final[Path] = DATA_DIR / "users"
 
+# The database (Phase 3). A SQLite file inside data/ (git-ignored, like all user data)
+# while developing; on the server, the MASAR_DATABASE_URL environment variable points
+# to Postgres instead (see storage/database.py).
+DATABASE_FILE: Final[Path] = DATA_DIR / "masar.db"
+
 # ---------------- Account rules ----------------
 
 USERNAME_MIN_LENGTH: Final[int] = 3

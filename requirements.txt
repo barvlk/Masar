@@ -35,5 +35,9 @@ python-multipart>=0.0.20
 # Signs the session cookie (used by Starlette's SessionMiddleware), so it can't be forged.
 itsdangerous>=2.2
 
+# The database: tables described in Python, SQL written for SQLite now and Postgres later,
+# with every user value sent as a bound parameter (no SQL injection).
+sqlalchemy>=2.0
+
 # Used by FastAPI's TestClient: tests call the app like a browser, without a real server.
 httpx>=0.28
