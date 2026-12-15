@@ -4,12 +4,14 @@ mistyped one, and resetting a forgotten password."""
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from support.users import PASSWORD, email_of, new_account
+from support.users import PASSWORD, email_of, new_account, username_of
 
 from tracker import config
 from tracker.auth import accounts, sessions
 
 START = datetime(2026, 12, 15, 12, 0, tzinfo=UTC)
+
+
 NEW_PASSWORD = "Recovered789"
 
 
@@ -151,7 +153,7 @@ def test_reset_logs_out_everywhere_and_clears_the_lock(ali: str) -> None:
             accounts.login("ali", "Wrong12345", now=START)
     token, _ = accounts.password_reset_token(email_of("ali"), now=START)
     accounts.reset_password(token, NEW_PASSWORD, now=START)
-    assert sessions.session_username(session, now=START) is None
+    assert username_of(session, now=START) is None
     assert accounts.login("ali", NEW_PASSWORD, now=START) == "ali"  # not locked any more
 
 
@@ -168,4 +170,4 @@ def test_reset_touches_only_its_own_account(ali: str) -> None:
     token, _ = accounts.password_reset_token(email_of("ali"), now=START)
     accounts.reset_password(token, NEW_PASSWORD, now=START)
     assert accounts.login("sara", "HerSecret123") == "sara"
-    assert sessions.session_username(sara_session, now=START) == "sara"
+    assert username_of(sara_session, now=START) == "sara"

@@ -1,7 +1,11 @@
-"""Reading and writing data files: JSON (settings, accounts), CSV (entries), ZIP (export).
+"""Files on disk. The app's data lives in the database (storage/database.py); files are for:
 
-This is the only module that opens files. The rest of the app asks it to load
-or save data, so switching to a database later (Phase 3) only changes the storage folder.
+- writing what the user takes away: the export ZIP, chart PNGs;
+- each user's folder, data/users/<username>/ (later: uploaded background images, D7),
+  with the guard that keeps every path inside it, and deleting it with the account;
+- READING the JSON and CSV files from before the database, to move them in (C5).
+
+This is the only module that opens files, so the safety rules for files live here.
 """
 
 import csv
@@ -13,7 +17,7 @@ import tempfile
 import zipfile
 from collections.abc import Callable, Sequence
 from pathlib import Path
-from typing import Any, BinaryIO, TextIO
+from typing import Any, BinaryIO
 
 from tracker import config
 
@@ -64,9 +68,9 @@ def _user_dir(username: str) -> Path:
 def read_json(path: Path) -> dict[str, Any]:
     """Load a JSON file and return its contents as a dict.
 
-    A missing file returns an empty dict, because "no data yet" is normal
-    the first time the app runs. A damaged file raises json.JSONDecodeError
-    on purpose: returning {} would let the next save wipe all the real data.
+    A missing file returns an empty dict ("no data there"). A damaged file raises
+    json.JSONDecodeError on purpose: moving "nothing" into the database would
+    silently lose the real data.
     """
     if not path.exists():
         return {}
@@ -74,26 +78,16 @@ def read_json(path: Path) -> dict[str, Any]:
         return json.load(file)
 
 
-def write_json(path: Path, data: dict[str, Any]) -> None:
-    """Save a dict to a JSON file safely, creating its folder if needed."""
-
-    def dump(file: TextIO) -> None:
-        # ensure_ascii=False keeps Arabic readable in the file instead of \u escape codes.
-        json.dump(data, file, ensure_ascii=False, indent=2)
-
-    _atomic_write(path, dump)
-
-
 def read_csv(path: Path, columns: Sequence[str]) -> list[dict[str, str]]:
     """Load a CSV file as a list of rows, each row a dict of column -> text.
 
     A missing file returns []. A file whose header or rows don't match `columns`
-    raises ValueError: stopping is safer than working on (and re-saving) damaged data.
+    raises ValueError: stopping is safer than moving damaged data into the database.
     """
     if not path.exists():
         return []
 
-    # newline="" lets the csv module handle line endings itself (see write_csv).
+    # newline="" lets the csv module handle line endings itself (a cell may hold one).
     # utf-8-sig also reads files that Excel saved with a hidden BOM mark at the start.
     with path.open(encoding="utf-8-sig", newline="") as file:
         reader = csv.DictReader(file)
@@ -109,29 +103,6 @@ def read_csv(path: Path, columns: Sequence[str]) -> list[dict[str, str]]:
     return rows
 
 
-def write_csv(path: Path, columns: Sequence[str], rows: list[dict[str, str]]) -> None:
-    """Save rows to a CSV file safely, replacing the whole file.
-
-    Every row must have exactly `columns` as keys, and every value must already be
-    text (converting values is the caller's job). Checked before touching the disk.
-    """
-    expected = set(columns)
-    for index, row in enumerate(rows):
-        if set(row) != expected:
-            raise ValueError(f"Row {index} must have exactly these columns: {list(columns)}")
-        if not all(isinstance(value, str) for value in row.values()):
-            raise TypeError(f"Row {index}: every value must be a str")
-
-    def dump(file: TextIO) -> None:
-        writer = csv.DictWriter(file, fieldnames=list(columns))
-        writer.writeheader()
-        writer.writerows(rows)
-
-    # newline="" stops Python adding its own line ending on top of the one csv writes,
-    # which on Windows would leave an empty line between every row.
-    _atomic_write(path, dump, newline="")
-
-
 def write_zip(path: Path, files: dict[str, str]) -> None:
     """Save several text files into one ZIP archive, safely (all-or-nothing).
 
@@ -144,25 +115,20 @@ def write_zip(path: Path, files: dict[str, str]) -> None:
             for name, text in files.items():
                 archive.writestr(name, text.encode("utf-8"))
 
-    _atomic_write(path, dump, binary=True)
+    _atomic_write(path, dump)
 
 
 def write_bytes(path: Path, data: bytes) -> None:
     """Save raw bytes (e.g. a PNG chart) safely: all-or-nothing, folder created if needed."""
-    _atomic_write(path, lambda file: file.write(data), binary=True)
+    _atomic_write(path, lambda file: file.write(data))
 
 
-def _atomic_write(
-    path: Path,
-    write_contents: Callable[[Any], None],
-    newline: str | None = None,
-    binary: bool = False,
-) -> None:
+def _atomic_write(path: Path, write_contents: Callable[[BinaryIO], Any]) -> None:
     """Write a file all-or-nothing: fill a temp file, then swap it in with os.replace.
 
     If anything fails midway, the old file stays complete and the temp file is removed.
-    Creates the folder if needed. Shared by write_json, write_csv, write_zip and write_bytes.
-    `binary=True` opens the file for bytes (a ZIP or a PNG isn't text).
+    Creates the folder if needed. Shared by write_zip and write_bytes (both bytes:
+    a ZIP or a PNG isn't text).
     """
     path.parent.mkdir(parents=True, exist_ok=True)
 
@@ -170,11 +136,7 @@ def _atomic_write(
     # (all-or-nothing) when both files are on the same drive.
     fd, temp_name = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".tmp")
     try:
-        if binary:
-            file = os.fdopen(fd, "wb")
-        else:
-            file = os.fdopen(fd, "w", encoding="utf-8", newline=newline)
-        with file:
+        with os.fdopen(fd, "wb") as file:
             write_contents(file)
         os.replace(temp_name, path)
     except BaseException:

@@ -12,7 +12,7 @@ from datetime import UTC, datetime
 
 from sqlalchemy import update
 
-from tracker.auth import accounts
+from tracker.auth import accounts, sessions
 from tracker.storage import database
 
 PASSWORD = "MySecret123"
@@ -48,3 +48,9 @@ def make_accounts(*names: str) -> None:
             accounts.account_summary(name)
         except accounts.AccountError:  # no such account yet
             new_account(name)
+
+
+def username_of(token: object, now: datetime | None = None) -> str | None:
+    """Who this session token belongs to, or None (a shorter way to ask session_account)."""
+    account = sessions.session_account(token, now)
+    return account.username if account else None

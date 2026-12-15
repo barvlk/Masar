@@ -5,7 +5,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 from sqlalchemy import func, select
-from support.users import new_account
+from support.users import new_account, username_of
 
 from tracker import config
 from tracker.auth import accounts, sessions
@@ -47,13 +47,13 @@ def last_seen(token: str) -> datetime:
 
 
 def test_a_new_session_belongs_to_its_user(token: str) -> None:
-    assert sessions.session_username(token, now=START) == "ali"
+    assert username_of(token, now=START) == "ali"
 
 
 def test_the_name_is_normalized(ali: str) -> None:
     """ " ALI " is the same account as "ali", like everywhere else."""
     token = sessions.start_session(" ALI ", now=START)
-    assert sessions.session_username(token, now=START) == "ali"
+    assert username_of(token, now=START) == "ali"
 
 
 def test_each_login_gets_a_different_long_token(ali: str) -> None:
@@ -80,14 +80,14 @@ def test_no_session_for_an_account_that_does_not_exist() -> None:
 @pytest.mark.parametrize("junk", [None, "", "made-up-token", 42, ["list"]])
 def test_junk_tokens_belong_to_nobody(token: str, junk: object) -> None:
     """Whatever is in the cookie, only a real live token gets a user."""
-    assert sessions.session_username(junk, now=START) is None
+    assert username_of(junk, now=START) is None
 
 
 def test_two_users_never_mix(token: str) -> None:
     new_account("sara", "HerSecret123")
     sara_token = sessions.start_session("sara", now=START)
-    assert sessions.session_username(token, now=START) == "ali"
-    assert sessions.session_username(sara_token, now=START) == "sara"
+    assert username_of(token, now=START) == "ali"
+    assert username_of(sara_token, now=START) == "sara"
 
 
 # ---------------- timeouts ----------------
@@ -95,9 +95,9 @@ def test_two_users_never_mix(token: str) -> None:
 
 def test_idle_timeout_ends_the_session(token: str) -> None:
     almost = START + timedelta(days=config.SESSION_IDLE_DAYS) - timedelta(minutes=1)
-    assert sessions.session_username(token, now=almost) == "ali"
+    assert username_of(token, now=almost) == "ali"
     idle = almost + timedelta(days=config.SESSION_IDLE_DAYS)
-    assert sessions.session_username(token, now=idle) is None
+    assert username_of(token, now=idle) is None
     assert session_count() == 0  # the expired row was deleted when found
 
 
@@ -106,7 +106,7 @@ def test_using_the_session_keeps_it_alive(token: str) -> None:
     now = START
     for _ in range(3):
         now += timedelta(days=20)
-        assert sessions.session_username(token, now=now) == "ali"
+        assert username_of(token, now=now) == "ali"
 
 
 def test_even_a_busy_session_ends_after_the_total_limit(token: str) -> None:
@@ -114,20 +114,17 @@ def test_even_a_busy_session_ends_after_the_total_limit(token: str) -> None:
     now = START
     while now < START + timedelta(days=config.SESSION_MAX_DAYS - 1):
         now += timedelta(days=1)
-        assert sessions.session_username(token, now=now) == "ali"
-    assert (
-        sessions.session_username(token, now=START + timedelta(days=config.SESSION_MAX_DAYS))
-        is None
-    )
+        assert username_of(token, now=now) == "ali"
+    assert username_of(token, now=START + timedelta(days=config.SESSION_MAX_DAYS)) is None
 
 
 def test_last_seen_is_saved_only_every_few_minutes(token: str) -> None:
     """Not a database write on every page: once per TOUCH_EVERY is enough."""
     soon = START + sessions.TOUCH_EVERY - timedelta(seconds=1)
-    sessions.session_username(token, now=soon)
+    username_of(token, now=soon)
     assert last_seen(token) == START
     later = START + sessions.TOUCH_EVERY
-    sessions.session_username(token, now=later)
+    username_of(token, now=later)
     assert last_seen(token) == later
 
 
@@ -145,27 +142,27 @@ def test_logout_ends_only_that_session(token: str) -> None:
     """Logging out on the laptop keeps the phone logged in."""
     phone = sessions.start_session("ali", now=START)
     sessions.end_session(token)
-    assert sessions.session_username(token, now=START) is None
-    assert sessions.session_username(phone, now=START) == "ali"
+    assert username_of(token, now=START) is None
+    assert username_of(phone, now=START) == "ali"
 
 
 @pytest.mark.parametrize("junk", [None, "", "made-up-token"])
 def test_ending_a_junk_session_is_harmless(token: str, junk: object) -> None:
     sessions.end_session(junk)
-    assert sessions.session_username(token, now=START) == "ali"
+    assert username_of(token, now=START) == "ali"
 
 
 def test_changing_the_password_logs_out_everywhere(token: str) -> None:
     """Whoever got in with the old password is out as soon as it changes."""
     accounts.change_password("ali", PASSWORD, "BrandNew456")
-    assert sessions.session_username(token, now=START) is None
+    assert username_of(token, now=START) is None
 
 
 def test_a_password_reset_logs_out_everywhere(token: str) -> None:
     """Someone who stole the old password is out the moment the owner resets it by email."""
     reset_token, _address = accounts.password_reset_token("ali@example.com", now=START)
     accounts.reset_password(reset_token, "Recovered789", now=START)
-    assert sessions.session_username(token, now=START) is None
+    assert username_of(token, now=START) is None
 
 
 def test_the_session_says_if_the_email_is_confirmed(ali: str) -> None:
@@ -181,7 +178,7 @@ def test_other_users_stay_logged_in_after_a_password_change(token: str) -> None:
     new_account("sara", "HerSecret123")
     sara_token = sessions.start_session("sara", now=START)
     accounts.change_password("ali", PASSWORD, "BrandNew456")
-    assert sessions.session_username(sara_token, now=START) == "sara"
+    assert username_of(sara_token, now=START) == "sara"
 
 
 def test_deleting_the_account_deletes_its_sessions(token: str) -> None:

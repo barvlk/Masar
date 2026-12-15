@@ -59,12 +59,6 @@ class SessionAccount:
     email_verified: bool
 
 
-def session_username(token: object, now: datetime | None = None) -> str | None:
-    """Return the username this token belongs to, or None if it's not a live session."""
-    account = session_account(token, now)
-    return account.username if account else None
-
-
 def session_account(token: object, now: datetime | None = None) -> SessionAccount | None:
     """Return who this token belongs to (and if their email is verified), or None.
 
