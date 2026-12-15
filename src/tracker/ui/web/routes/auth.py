@@ -19,7 +19,7 @@ from tracker.ui.web.templating import lang_for, templates
 
 router = APIRouter()
 
-HOME_PATH = "/design"  # "اليوم" until step D6 builds the real page
+HOME_PATH = "/today"
 # The sign-up fields that are sent back into the form after a mistake. Never the passwords.
 SIGNUP_FIELDS = ("display_name", "age", "gender", "username")
 GENDER_CHOICES = config.GENDERS  # shown as t("gender.male") / t("gender.female")

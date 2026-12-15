@@ -29,6 +29,29 @@
           <li class="chip" title="{{ field.type }}">{{ icon(field.icon) }}{{ field.title }}</li>
           {% endfor %}
         </ul>
+        {% if card.can_have_goal %}
+        {# The daily goal: shown, and changed in a small fold. Empty + save = no goal. #}
+        <details class="goal-editor">
+          <summary class="goal-editor__summary">
+            {{ icon("target") }}
+            <span>{{ t("goal.daily_value", goal=card.goal_text) if card.goal else t("goal.none") }}</span>
+            <span class="goal-editor__action">{{ t("goal.edit") if card.goal else t("goal.add") }}</span>
+          </summary>
+          <form class="goal-editor__form" hx-post="/categories/goal"
+                hx-target="#categories-body" hx-swap="outerHTML">
+            <input type="hidden" name="name" value="{{ card.name }}">
+            <input class="input goal-editor__input" name="goal" value="{{ card.goal }}" dir="ltr"
+                   inputmode="decimal" aria-label="{{ t("goal.daily") }}" placeholder="120">
+            <span class="muted">{{ card.goal_unit }} {{ t("goal.per_day") }}</span>
+            <button class="btn btn--primary btn--small" type="submit">{{ t("save") }}</button>
+            {% if card.goal %}
+            <button class="btn btn--ghost btn--small" type="button"
+                    hx-post="/categories/goal" hx-vals='{{ {"name": card.name, "goal": ""} | tojson }}'
+                    hx-target="#categories-body" hx-swap="outerHTML">{{ t("goal.remove") }}</button>
+            {% endif %}
+          </form>
+        </details>
+        {% endif %}
       </article>
       {% endfor %}
     </div>

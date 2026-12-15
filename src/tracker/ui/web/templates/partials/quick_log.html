@@ -1,13 +1,27 @@
-{# The quick-log window's content. Only the MAIN field is open, as buttons:
-   tap a value, tap "save", done. Everything else waits under "more details".
-   Text boxes come pre-filled with the last value typed (core/quick_log.last_text_values). #}
-<form class="quick-log" hx-post="/design/log/{{ key }}" hx-target="#card-{{ key }}" hx-swap="outerHTML">
+{# The quick-log window, for adding (from the card's "+") or editing (from today's list).
+   Only the MAIN field is open, as buttons: tap a value, tap "save", done. The rest waits
+   under "more details". Adding fills text boxes from the last entry; editing shows the
+   entry's own values only.
+   data-needs-value: app.js keeps "save" disabled until there is a value. Adding ("main"):
+   the main field is required, since a remembered subject alone shouldn't enable save.
+   Editing ("any"): any value counts. The server checks again anyway: the button is for
+   comfort, not for safety. #}
+<form class="quick-log" hx-post="{{ action }}" hx-target="{{ target }}" hx-swap="{{ swap }}"
+      data-needs-value="{{ 'any' if editing else 'main' }}">
+  {% if not editing %}
+  {# Which path this is for. Its name may be Arabic or have spaces, so it travels in the
+     form (escaped like any value), never inside the URL path. #}
+  <input type="hidden" name="_category" value="{{ category_name }}">
+  {% endif %}
   <header class="quick-log__header">
-    <h2 class="card__title">{{ icon(icon_name) }}{{ title }}</h2>
+    {% if editing %}
+    <button class="btn btn--ghost btn--icon" type="button" aria-label="{{ t("entries.back") }}"
+            hx-get="/today/entries?category={{ category_name | urlencode }}"
+            hx-target="#log-dialog-body" hx-swap="innerHTML">{{ icon("chevron-right" if dir == "rtl" else "chevron-left") }}</button>
+    {% endif %}
+    <h2 class="card__title">{{ icon(icon_name) }}{{ t("quicklog.edit_title", name=title) if editing else title }}</h2>
     <button class="btn btn--ghost btn--icon" type="button" data-close-dialog aria-label="{{ t("close") }}">{{ icon("x") }}</button>
   </header>
-
-  {% if error %}<p class="form-error" role="alert">{{ error }}</p>{% endif %}
 
   <fieldset class="quick-log__main">
     <legend class="field__label">{{ main.label }}{% if main.unit %} ({{ main.unit }}){% endif %}</legend>
@@ -24,16 +38,22 @@
       {% endif %}
     </div>
     {% if allow_other %}
+    {# dir="ltr": a number reads left to right even on an Arabic page (so "-3" isn't shown as "3-"). #}
     <input class="input quick-log__other" name="{{ main.name }}__other" value="{{ other_text }}"
-           inputmode="decimal" placeholder="{{ t("quicklog.other_placeholder") }}" aria-label="{{ main.label }}: {{ t("quicklog.other") }}">
+           dir="ltr" inputmode="decimal" placeholder="{{ t("quicklog.other_placeholder") }}"
+           aria-label="{{ main.label }}: {{ t("quicklog.other") }}">
     {% endif %}
     {% else %}
-    <input class="input" name="{{ main.name }}" value="{{ main.value }}" maxlength="200">
+    <input class="input" name="{{ main.name }}" value="{{ main.value }}" maxlength="200"
+           {% if main.type == "number" %}dir="ltr" inputmode="decimal"{% endif %}>
     {% endif %}
+    {# The message sits right under the field it is about. #}
+    {% if error %}<p class="form-error field-error" role="alert">{{ error }}</p>{% endif %}
   </fieldset>
 
   {% if more %}
-  <details class="more">
+  {# Open by itself when editing an entry that has values in here. #}
+  <details class="more"{% if editing and more | selectattr("value") | list %} open{% endif %}>
     <summary class="more__toggle">{{ t("quicklog.more") }}</summary>
     <div class="more__body">
       {% for field in more %}
@@ -52,7 +72,7 @@
       <label class="field">
         <span class="field__label">{{ field.label }}{% if field.unit %} ({{ field.unit }}){% endif %}</span>
         <input class="input" name="{{ field.name }}" value="{{ field.value }}" maxlength="200"
-               {% if field.type == "number" %}inputmode="decimal"{% endif %}>
+               {% if field.type == "number" %}dir="ltr" inputmode="decimal"{% endif %}>
       </label>
       {% endif %}
       {% endfor %}
@@ -60,5 +80,7 @@
   </details>
   {% endif %}
 
-  <button class="btn btn--primary quick-log__save" type="submit">{{ icon("check") }}{{ t("save") }}</button>
+  {# Disabled from the start when adding with nothing chosen: no flash of an enabled button. #}
+  <button class="btn btn--primary quick-log__save" type="submit" data-save
+          {%- if not editing and not main.value and not other_text %} disabled{% endif %}>{{ icon("check") }}{{ t("save") }}</button>
 </form>

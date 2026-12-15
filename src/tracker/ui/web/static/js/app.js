@@ -65,11 +65,15 @@ function setupSettingsForm() {
     updateSaveBar();
   });
 
-  // "تراجع": the browser resets the fields AFTER this event, so we wait one tick.
+  // "Undo": the browser resets the fields AFTER this event, so we wait one tick.
+  // Going back to the old text size changes the height of everything, which made the
+  // page jump: we remember where the page was and put it back there.
   form.addEventListener("reset", function () {
+    var scrollTop = window.scrollY;
     setTimeout(function () {
       preview();
       updateSaveBar();
+      window.scrollTo({ top: scrollTop, behavior: "instant" });
     }, 0);
   });
 
@@ -203,6 +207,52 @@ window.addEventListener("pageshow", function (event) {
     var button = form.querySelector("[type=submit]");
     if (button) button.disabled = false;
   });
+});
+
+// ---------- "Save" waits for a value (quick log) ----------
+// A form marked data-needs-value keeps its save button disabled until it has a value:
+// "main" = the main field (adding), "any" = any field (editing).
+// Comfort only: the server refuses an empty entry anyway.
+function updateSaveButton(form) {
+  var button = form.querySelector("[data-save]");
+  if (!button) return;
+  var scope = form.dataset.needsValue === "main" ? form.querySelector(".quick-log__main") : form;
+  var inputs = scope.querySelectorAll("input, select, textarea");
+  var filled = Array.prototype.some.call(inputs, function (input) {
+    if (input.type === "hidden" || input.tagName === "BUTTON") return false;
+    if (input.type === "radio" || input.type === "checkbox") {
+      // "other" alone isn't a value: its number box must be filled too.
+      return input.checked && input.value !== "other";
+    }
+    return input.value.trim() !== "";
+  });
+  button.disabled = !filled;
+}
+
+document.addEventListener("input", function (event) {
+  var form = event.target.closest("[data-needs-value]");
+  if (form) updateSaveButton(form);
+});
+document.addEventListener("change", function (event) {
+  var form = event.target.closest("[data-needs-value]");
+  if (form) updateSaveButton(form);
+});
+// When HTMX puts a new window in, set its button right away (an edit starts filled).
+document.addEventListener("htmx:afterSwap", function (event) {
+  event.detail.target.querySelectorAll("[data-needs-value]").forEach(updateSaveButton);
+});
+
+// ---------- A fixed mistake clears its message at once ----------
+// A box marked aria-invalid (red) loses the mark and its message as soon as it is
+// typed in, instead of keeping an old error on screen until the next save.
+document.addEventListener("input", function (event) {
+  var box = event.target;
+  if (box.getAttribute("aria-invalid") !== "true") return;
+  box.removeAttribute("aria-invalid");
+  var messageId = box.getAttribute("aria-describedby");
+  var message = messageId && document.getElementById(messageId);
+  if (message) message.remove();
+  box.removeAttribute("aria-describedby");
 });
 
 // ---------- Toasts remove themselves after fading out ----------

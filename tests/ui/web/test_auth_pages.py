@@ -39,7 +39,7 @@ def signup(
 # ---------------- private pages ----------------
 
 
-@pytest.mark.parametrize("path", ["/design", "/settings", "/design/log/study"])
+@pytest.mark.parametrize("path", ["/today", "/settings", "/categories"])
 def test_private_pages_send_visitors_to_login(path: str) -> None:
     response = make_client().get(path, follow_redirects=False)
     assert response.status_code == 303
@@ -48,13 +48,13 @@ def test_private_pages_send_visitors_to_login(path: str) -> None:
 
 def test_htmx_request_without_session_moves_the_whole_window() -> None:
     """HTMX would put the login page inside a card; HX-Redirect reloads the page instead."""
-    response = make_client().get("/design/log/study", headers={"HX-Request": "true"})
+    response = make_client().get("/today/log?category=Study", headers={"HX-Request": "true"})
     assert response.headers["HX-Redirect"] == "/login"
 
 
 def test_front_door_depends_on_the_session(client: TestClient) -> None:
     assert make_client().get("/", follow_redirects=False).headers["location"] == "/login"
-    assert client.get("/", follow_redirects=False).headers["location"] == "/design"
+    assert client.get("/", follow_redirects=False).headers["location"] == "/today"
 
 
 # ---------------- sign up ----------------
@@ -154,18 +154,18 @@ def test_typed_profile_is_kept_after_a_mistake(anon: TestClient) -> None:
 
 def test_welcome_appears_once_after_signup(anon: TestClient) -> None:
     signup(anon, display_name="سارة")
-    first = anon.get("/design").text
+    first = anon.get("/today").text
     assert "أهلًا سارة!" in first
-    assert "أهلًا سارة!" not in anon.get("/design").text  # only once
+    assert "أهلًا سارة!" not in anon.get("/today").text  # only once
 
 
 def test_no_welcome_after_a_normal_login(client: TestClient) -> None:
-    assert 'class="welcome"' not in client.get("/design").text
+    assert 'class="welcome"' not in client.get("/today").text
 
 
 def test_sidebar_shows_the_display_name_not_the_login_name(anon: TestClient) -> None:
     signup(anon, username="sara_99", display_name="سارة")
-    html = anon.get("/design").text
+    html = anon.get("/today").text
     assert '<span class="muted">سارة</span>' in html
     assert "sara_99" not in html
 
@@ -182,7 +182,7 @@ def test_login_page_invites_new_people(anon: TestClient) -> None:
 
 def test_login_goes_home(anon: TestClient, ali: str) -> None:
     response = anon.post("/login", data={"username": "ali", "password": PASSWORD})
-    assert response.url.path == "/design"
+    assert response.url.path == "/today"
 
 
 def test_login_failure_never_reveals_if_the_name_exists(anon: TestClient, ali: str) -> None:
@@ -239,7 +239,7 @@ def test_deleted_account_ends_the_session(client: TestClient) -> None:
 
 
 def test_sidebar_has_a_logout_form(client: TestClient) -> None:
-    assert 'action="/logout"' in client.get("/design").text
+    assert 'action="/logout"' in client.get("/today").text
 
 
 # ---------------- CSRF ----------------
@@ -250,7 +250,7 @@ def test_sidebar_has_a_logout_form(client: TestClient) -> None:
     [
         ("/logout", {}),
         ("/settings/appearance", {"theme": "light"}),
-        ("/design/log/study", {"duration": "45"}),
+        ("/today/log", {"_category": "Study", "duration": "45"}),
     ],
 )
 def test_changing_requests_without_the_token_are_refused(
@@ -277,7 +277,7 @@ def test_token_in_the_form_field_works(ali: str) -> None:
     browser = make_client()
     token = csrf_from(browser.get("/login").text)
     data = {"username": "ali", "password": PASSWORD, "csrf_token": token}
-    assert browser.post("/login", data=data).url.path == "/design"
+    assert browser.post("/login", data=data).url.path == "/today"
 
 
 def test_login_gives_a_new_token(ali: str) -> None:

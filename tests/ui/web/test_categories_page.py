@@ -154,16 +154,37 @@ def test_custom_category_with_arabic_fields(client: TestClient) -> None:
     ]
 
 
-def test_empty_rows_are_ignored(client: TestClient) -> None:
-    custom(client, "قراءتي", ("الصفحات", "number", ""), ("", "text", ""))
-    assert len(categories.get_category("ali", "قراءتي").fields) == 1
+def test_row_without_a_name_gets_its_own_message(client: TestClient) -> None:
+    """Bug 3: an empty field name used to say "a path needs 1-10 fields", which was wrong:
+    the field is there, only its name is missing. Now the row itself says so."""
+    response = custom(client, "قراءتي", ("الصفحات", "number", ""), ("", "text", ""))
+    assert "اكتب اسم الحقل، أو شيل الحقل." in response.text
+    assert "المسار يحتاج" not in response.text
+    # The empty box (the 2nd row) is the red one, pointing at its own message.
+    assert 'aria-invalid="true" aria-describedby="row-error-2"' in response.text
+    assert 'id="row-error-2"' in response.text
+    assert 'value="الصفحات"' in response.text  # the good row is kept as typed
+    with pytest.raises(categories.CategoryError):
+        categories.get_category("ali", "قراءتي")  # nothing was saved
 
 
-def test_custom_mistake_comes_back_into_the_window(client: TestClient) -> None:
+def test_only_the_wrong_row_is_marked(client: TestClient) -> None:
+    response = custom(client, "قراءتي", ("الصفحات", "number", ""), ("", "text", ""))
+    assert response.text.count('aria-invalid="true"') == 1
+
+
+def test_missing_path_name_is_marked_on_the_name(client: TestClient) -> None:
     response = custom(client, "", ("الألم", "scale", ""))
     assert response.headers["HX-Retarget"] == "#category-dialog-body"
-    assert "اسم المسار من 1 إلى" in response.text
+    assert "اكتب اسم المسار." in response.text
+    assert 'aria-describedby="name-error"' in response.text
     assert 'value="الألم"' in response.text  # what was typed is kept
+
+
+def test_whole_path_problems_still_show_at_the_top(client: TestClient) -> None:
+    """A duplicate name is about the path, not one box: it stays at the top."""
+    response = custom(client, "Study", ("x", "text", ""))
+    assert "عندك مسار اسمه مذاكرة." in response.text
 
 
 def test_two_fields_with_one_name_are_refused(client: TestClient) -> None:
@@ -206,7 +227,7 @@ def test_unknown_category_is_an_error_not_a_crash(client: TestClient) -> None:
 def test_i_never_see_or_change_someone_elses_categories(client: TestClient) -> None:
     accounts.create_account("sara", PASSWORD)
     categories.add_template("sara", "Gym")
-    assert "جيم</h3>" not in client.get("/categories").text
+    assert "النادي</h3>" not in client.get("/categories").text
     client.post("/categories/archive", data={"name": "Gym"})
     assert [c.name for c in categories.list_categories("sara")] == ["Gym"]
 
@@ -236,3 +257,51 @@ def test_english_search_and_messages(client: TestClient) -> None:
     assert "<strong>Sleep</strong>" in html
     added = client.post("/categories/templates", data={"name": "Study"}).text
     assert "You already have a path named Study." in added
+
+
+# ---------------- daily goals ----------------
+
+
+def test_tile_offers_a_daily_goal_for_number_paths(client: TestClient) -> None:
+    html = client.get("/categories").text
+    assert "بدون هدف يومي" in html
+    assert 'hx-post="/categories/goal"' in html
+
+
+def test_set_a_goal(client: TestClient) -> None:
+    response = client.post("/categories/goal", data={"name": "Study", "goal": "120"})
+    assert "الهدف اليومي: 120 دقيقة" in response.text
+    assert "انحفظ الهدف" in response.text
+    assert categories.get_category("ali", "Study").daily_goal == 120.0
+
+
+def test_remove_a_goal(client: TestClient) -> None:
+    categories.set_daily_goal("ali", "Study", "120")
+    response = client.post("/categories/goal", data={"name": "Study", "goal": ""})
+    assert "انشال الهدف" in response.text
+    assert categories.get_category("ali", "Study").daily_goal is None
+
+
+def test_bad_goal_shows_an_arabic_message(client: TestClient) -> None:
+    response = client.post("/categories/goal", data={"name": "Study", "goal": "-5"})
+    assert "الهدف رقم أكبر من 0" in response.text
+
+
+def test_no_goal_line_for_a_path_without_a_number(client: TestClient) -> None:
+    custom(client, "مزاجي", ("المزاج", "scale", ""))
+    html = client.get("/categories").text
+    tile = html[html.index("مزاجي</h3>") :]
+    tile = tile[: tile.index("</article>")]
+    assert "goal-editor" not in tile
+
+
+def test_cannot_set_someone_elses_goal(client: TestClient) -> None:
+    accounts.create_account("sara", PASSWORD)
+    categories.add_template("sara", "Gym")
+    client.post("/categories/goal", data={"name": "Gym", "goal": "60"})
+    assert categories.get_category("sara", "Gym").daily_goal is None
+
+
+def test_goal_needs_the_csrf_token(client: TestClient) -> None:
+    del client.headers["X-CSRF-Token"]
+    assert client.post("/categories/goal", data={"name": "Study", "goal": "1"}).status_code == 403

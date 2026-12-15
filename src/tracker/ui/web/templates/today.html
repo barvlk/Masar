@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{# Today: the quote, your week, and your paths. Every number comes from your own entries. #}
+
+{% block title %}{{ t("today.title") }} · {{ t("app.name") }}{% endblock %}
+
+{% block content %}
+  <header class="page-header">
+    <div>
+      <h1 class="page-header__title">{{ t("today.title") }}</h1>
+      <p class="muted" data-today-date></p>
+    </div>
+  </header>
+
+  {# Right after sign-up only: the welcome line. It fades out by itself after 30 s. #}
+  {% if welcome %}
+  <section class="welcome" role="status">
+    <p class="welcome__title">{{ t("welcome.title", name=display_name) }}</p>
+    <p class="muted">{{ t("welcome.text") }}</p>
+  </section>
+  {% endif %}
+
+  {# Today's quote, straight on the page. The same all day; tap it for another. #}
+  {% include "partials/quote.html" %}
+
+  {% include "partials/week_path.html" %}
+
+  <section aria-labelledby="paths-title">
+    <h2 class="section-title" id="paths-title">{{ t("today.my_categories") }}</h2>
+    {% if cards %}
+    <div class="grid">
+      {% for card in cards %}
+      {% include "partials/today_card.html" %}
+      {% endfor %}
+    </div>
+    {% else %}
+    <div class="empty">
+      <span class="icon-badge icon-badge--big">{{ icon("sparkles") }}</span>
+      <p><strong>{{ t("categories.empty") }}</strong></p>
+      <p class="muted">{{ t("today.empty_text") }}</p>
+      <a class="btn btn--primary" href="/categories">{{ icon("plus") }}{{ t("categories.add") }}</a>
+    </div>
+    {% endif %}
+  </section>
+
+  {# The quick-log window. <dialog> is built into the browser: showModal() opens it on top,
+     dims the page behind, keeps keyboard focus inside, and Esc closes it. #}
+  <dialog class="sheet" id="log-dialog" aria-label="{{ t("quicklog.aria") }}">
+    <div id="log-dialog-body"></div>
+  </dialog>
+{% endblock %}

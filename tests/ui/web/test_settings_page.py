@@ -185,3 +185,23 @@ def test_english_error_messages(anon: TestClient) -> None:
     use_appearance(anon, Appearance(language="en"))
     response = anon.post("/login", data={"username": "ghost", "password": "Wrong1234"})
     assert "Wrong username or password." in response.text
+
+
+# ---------------- bug 4: the save bar never covers a setting ----------------
+
+
+def test_save_bar_sits_in_the_page_and_takes_no_space_when_hidden() -> None:
+    """It used to float (sticky) over the language choice, and to keep an empty gap."""
+    from tracker.ui.web.templating import STATIC_DIR
+
+    css = (STATIC_DIR / "css" / "components.css").read_text(encoding="utf-8")
+    block = css[css.index(".save-bar {") : css.index("}", css.index(".save-bar {"))]
+    assert "display: none" in block
+    assert "sticky" not in block and "fixed" not in block
+
+
+def test_save_bar_comes_right_after_the_options(client: TestClient) -> None:
+    html = client.get("/settings").text
+    # Right under the appearance options, and before the account card.
+    account = html.index('<h2 class="section-title">الحساب</h2>')
+    assert html.index('name="language"') < html.index("data-save-bar") < account

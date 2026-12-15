@@ -1,0 +1,413 @@
+"""The Today page (/today): today's quote, your week, and your paths with a quick log.
+
+Everything here is the logged-in user's REAL data: their categories ("paths"), their
+entries, their time zone. All the rules live in core/ and algorithms/; this file only
+gathers what the page shows and turns the quick-log form into an entries.add_entry call.
+
+The quick log, in two taps: "+" on a card opens a small window (GET /today/log); pick a
+value, press save (POST /today/log). The answer replaces that one card, refreshes the
+week drawing (out of band), shows a toast, and closes the window. No page reload.
+"""
+
+import hashlib
+from datetime import date
+
+from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.responses import HTMLResponse
+
+from tracker.algorithms import streaks
+from tracker.core import categories, entries, goals, quick_log, quotes
+from tracker.core.categories import CategoryError
+from tracker.core.entries import Entry, EntryError
+from tracker.core.templates import Category, Field
+from tracker.core.validation import FieldValue, ValidationError, parse_value
+from tracker.ui.web import auth, labels, week_view
+from tracker.ui.web.formatting import count_phrase, format_amount, format_number, format_value
+from tracker.ui.web.templating import lang_for, templates
+
+router = APIRouter(prefix="/today")
+
+CurrentUser = Depends(auth.current_user)
+OTHER = "other"  # the value of the "other number" button
+CATEGORY_FIELD = "_category"  # hidden field; can't clash: field keys start with a letter
+
+
+@router.get("", response_class=HTMLResponse)
+def today_page(request: Request, username: str = CurrentUser) -> HTMLResponse:
+    """The full page."""
+    lang = lang_for(request)
+    day = entries.today(username)
+    all_entries = entries.list_entries(username)
+    paths = categories.list_categories(username)
+    text, offset = quotes.quote_for(day, lang)
+    return templates.TemplateResponse(
+        request,
+        "today.html",
+        {
+            "active_nav": "today",
+            "welcome": auth.take_welcome(request),  # True once, right after sign-up
+            "quote": text,
+            "next_n": offset + 1,
+            **week_view.build_week(_logged_days(all_entries, paths), day, lang),
+            "cards": [_card(path, all_entries, day, lang) for path in paths],
+        },
+    )
+
+
+@router.get("/quote", response_class=HTMLResponse)
+def next_quote(request: Request, n: int = 0, username: str = CurrentUser) -> HTMLResponse:
+    """Only the quote, for quote number `n` after today's (tap = next)."""
+    text, offset = quotes.quote_for(entries.today(username), lang_for(request), n)
+    context = {"quote": text, "next_n": offset + 1}
+    return templates.TemplateResponse(request, "partials/quote.html", context)
+
+
+@router.get("/log", response_class=HTMLResponse)
+def log_form(request: Request, category: str = "", username: str = CurrentUser) -> HTMLResponse:
+    """The quick-log window for one of the user's paths."""
+    path = _users_path(username, category)
+    return _form(request, username, path, {})
+
+
+@router.post("/log", response_class=HTMLResponse)
+async def log_save(request: Request, username: str = CurrentUser) -> HTMLResponse:
+    """Check and save the quick log, then answer with the new card, week and a toast.
+
+    On a mistake, the same window comes back with a message and what was typed
+    (HX-Retarget / HX-Reswap put it in the window instead of on the card).
+    """
+    lang = lang_for(request)
+    form = await request.form()
+    raw = {name: str(value) for name, value in form.items()}
+    path = _users_path(username, raw.pop(CATEGORY_FIELD, ""))
+    try:
+        values = _read_values(path, raw, lang)
+        entries.add_entry(username, path.name, values)
+    except (ValidationError, EntryError) as error:
+        response = _form(request, username, path, raw, error=str(error))
+        response.headers["HX-Retarget"] = "#log-dialog-body"
+        response.headers["HX-Reswap"] = "innerHTML"
+        return response
+
+    day = entries.today(username)
+    all_entries = entries.list_entries(username)
+    paths = categories.list_categories(username)
+    context = {
+        "card": _card(path, all_entries, day, lang),
+        "message": labels.t("saved", lang),
+        "with_toast": True,
+        "week_oob": True,  # the week drawing is redrawn too: today may now be "done"
+        **week_view.build_week(_logged_days(all_entries, paths), day, lang),
+    }
+    response = templates.TemplateResponse(request, "partials/today_card.html", context)
+    response.headers["HX-Trigger"] = "log-saved"
+    return response
+
+
+# ---------------- today's entries: list, edit, delete ----------------
+
+
+@router.get("/entries", response_class=HTMLResponse)
+def day_entries(request: Request, category: str = "", username: str = CurrentUser) -> HTMLResponse:
+    """The list of today's entries for one path, each with "edit" and "delete"."""
+    return _entries_list(request, username, _users_path(username, category))
+
+
+@router.get("/entries/{entry_id}/edit", response_class=HTMLResponse)
+def edit_form(request: Request, entry_id: str, username: str = CurrentUser) -> HTMLResponse:
+    """The quick-log window, filled with one entry's current values."""
+    entry, path = _users_entry(username, entry_id)
+    return _form(request, username, path, _raw_from_entry(path, entry), entry_id=entry.entry_id)
+
+
+@router.post("/entries/{entry_id}/edit", response_class=HTMLResponse)
+async def edit_save(request: Request, entry_id: str, username: str = CurrentUser) -> HTMLResponse:
+    """Save the edited values. What the form sends IS the entry: an emptied field is removed.
+
+    On success, the window shows the updated list, and the card and week are redrawn.
+    """
+    entry, path = _users_entry(username, entry_id)
+    lang = lang_for(request)
+    form = await request.form()
+    raw = {name: str(value) for name, value in form.items() if name != CATEGORY_FIELD}
+    try:
+        values = _read_values(path, raw, lang)
+        entries.update_entry(username, entry.entry_id, values, replace=True)
+    except (ValidationError, EntryError) as error:
+        return _form(request, username, path, raw, error=str(error), entry_id=entry.entry_id)
+    return _entries_list(request, username, path, message=labels.t("entries.updated", lang))
+
+
+@router.post("/entries/{entry_id}/delete", response_class=HTMLResponse)
+def delete(request: Request, entry_id: str, username: str = CurrentUser) -> HTMLResponse:
+    """Delete one entry (the page asks to confirm first), then redraw list, card and week."""
+    entry, path = _users_entry(username, entry_id)
+    entries.delete_entry(username, entry.entry_id)
+    return _entries_list(
+        request, username, path, message=labels.t("entries.deleted", lang_for(request))
+    )
+
+
+# ---------------- helpers ----------------
+
+
+def _users_entry(username: str, entry_id: str) -> tuple[Entry, Category]:
+    """One of THIS user's entries, with its path, or a 404.
+
+    Security: entries.get_entry reads only this user's own file, so an id taken from
+    someone else's data is simply not found. The entry's path must also be one of the
+    user's ACTIVE paths (archived ones are read-only here).
+    """
+    try:
+        entry = entries.get_entry(username, entry_id)
+    except EntryError:
+        raise HTTPException(status_code=404) from None
+    return entry, _users_path(username, entry.category)
+
+
+def _entries_list(
+    request: Request, username: str, path: Category, message: str | None = None
+) -> HTMLResponse:
+    """Today's entries of one path. With `message` (after an edit or delete), the answer
+    also carries the redrawn card, week and a toast, swapped "out of band"."""
+    lang = lang_for(request)
+    day = entries.today(username)
+    all_entries = entries.list_entries(username)
+    todays = [e for e in all_entries if e.category == path.name and e.date == day]
+    context: dict[str, object] = {
+        "category_name": path.name,
+        "title": labels.category_name(path.name, lang),
+        "icon_name": labels.CATEGORY_ICONS.get(path.name, labels.DEFAULT_CATEGORY_ICON),
+        "rows": [{"id": e.entry_id, "summary": _entry_summary(path, e, lang)} for e in todays],
+        "refresh": message is not None,
+    }
+    if message is not None:
+        paths = categories.list_categories(username)
+        context |= {
+            "card": _card(path, all_entries, day, lang),
+            "card_oob": True,
+            "message": message,
+            "with_toast": True,
+            "week_oob": True,
+            **week_view.build_week(_logged_days(all_entries, paths), day, lang),
+        }
+    return templates.TemplateResponse(request, "partials/day_entries.html", context)
+
+
+def _entry_summary(path: Category, entry: Entry, lang: str) -> str:
+    """One entry in one line: "المدة: 45 دقيقة · المادة: رياضيات", in the path's field order."""
+    parts = [
+        f"{labels.field_title(field, lang)}: {_after_label(entry.values[field.name], field, lang)}"
+        for field in path.fields
+        if field.name in entry.values
+    ]
+    return " · ".join(parts)
+
+
+def _raw_from_entry(path: Category, entry: Entry) -> dict[str, str]:
+    """An entry's values the way the form sends them, so the edit window starts filled.
+
+    The main number shows as its preset button when it is one (45), else as "other"
+    with the number typed in (37).
+    """
+    main = quick_log.main_field(path)
+    presets = {_form_value(value) for value in quick_log.preset_values(main)}
+    raw: dict[str, str] = {}
+    for name, value in entry.values.items():
+        text = entries.value_to_text(value)
+        if name == main.name and main.type == "number" and text not in presets:
+            raw[name] = OTHER
+            raw[f"{name}__other"] = text
+        else:
+            raw[name] = text
+    return raw
+
+
+def _users_path(username: str, name: str) -> Category:
+    """One of THIS user's active paths, or a 404. Others' paths can never be reached:
+    the lookup only reads this user's own file."""
+    try:
+        return categories.get_category(username, name)
+    except CategoryError:
+        raise HTTPException(status_code=404) from None
+
+
+def _read_values(path: Category, raw: dict[str, str], lang: str) -> dict[str, str]:
+    """Turn the form into the typed text of each field, checked first for a clear message.
+
+    The main field's buttons send its value under the field's own name, or "other",
+    in which case the typed number comes in "<name>__other". entries.add_entry checks
+    everything again: this first check only exists to name the field in the message.
+    """
+    main = quick_log.main_field(path)
+    if raw.get(main.name) == OTHER:
+        raw = {**raw, main.name: raw.get(f"{main.name}__other", "")}
+    values: dict[str, str] = {}
+    for field in path.fields:
+        text = raw.get(field.name, "").strip()
+        if not text:
+            continue
+        try:
+            parse_value(field.type, text)
+        except ValidationError:
+            message = labels.t("quicklog.bad_value", lang, field=labels.field_title(field, lang))
+            raise ValidationError(message) from None
+        values[field.name] = text
+    if not values:
+        raise ValidationError(labels.t("quicklog.need_value", lang))
+    return values
+
+
+def _form(
+    request: Request,
+    username: str,
+    path: Category,
+    raw: dict[str, str],
+    error: str | None = None,
+    entry_id: str | None = None,
+) -> HTMLResponse:
+    """The quick-log window, already decided and labeled (see core/quick_log.py).
+
+    With `entry_id` it edits that entry: it posts to the edit route, answers into the
+    window (the updated list), and fills nothing from memory (the entry's own values only).
+    """
+    lang = lang_for(request)
+    main = quick_log.main_field(path)
+    editing = entry_id is not None
+    remembered = (
+        {}
+        if editing
+        else quick_log.last_text_values(entries.list_entries(username, path.name), path)
+    )
+    chosen = raw.get(main.name, "")
+    context = {
+        "editing": editing,
+        "action": f"/today/entries/{entry_id}/edit" if editing else "/today/log",
+        "target": "#log-dialog-body" if editing else f"#{card_id(path.name)}",
+        "swap": "innerHTML" if editing else "outerHTML",
+        "category_name": path.name,  # sent back in a hidden field
+        "card_id": card_id(path.name),
+        "title": labels.category_name(path.name, lang),
+        "icon_name": labels.CATEGORY_ICONS.get(path.name, labels.DEFAULT_CATEGORY_ICON),
+        "main": _field_context(main, chosen, remembered, lang),
+        "presets": [
+            {"value": _form_value(value), "label": _after_label(value, main, lang)}
+            for value in quick_log.preset_values(main)
+        ],
+        "allow_other": main.type == "number",
+        "other_chosen": chosen == OTHER,
+        "other_text": raw.get(f"{main.name}__other", ""),
+        "more": [
+            _field_context(field, raw.get(field.name, ""), remembered, lang)
+            for field in quick_log.other_fields(path)
+            if not _replaced_by_goal(field, path)
+        ],
+        "error": error,
+    }
+    return templates.TemplateResponse(request, "partials/quick_log.html", context)
+
+
+def _field_context(field: Field, typed: str, remembered: dict[str, str], lang: str) -> dict:
+    """Label, type, choices and current value of one field."""
+    return {
+        "name": field.name,
+        "type": field.type,
+        "label": labels.field_title(field, lang),
+        "unit": labels.unit_label(field.unit, lang),
+        # What to show in the box: what was just typed, else the remembered text.
+        "value": typed or remembered.get(field.name, ""),
+        "choices": [
+            {"value": _form_value(value), "label": format_value(value, field, lang)}
+            for value in quick_log.preset_values(field)
+            if field.type in ("scale", "yes/no")
+        ],
+    }
+
+
+def _card(path: Category, all_entries: list[Entry], day: date, lang: str) -> dict:
+    """One path's card: name, icon, what was logged today, and the current streak."""
+    own = [entry for entry in all_entries if entry.category == path.name]
+    today_entries = [entry for entry in own if entry.date == day]
+    main = quick_log.main_field(path)
+    amounts = [entry.values[main.name] for entry in today_entries if main.name in entry.values]
+    if not today_entries:
+        summary = labels.t("quicklog.nothing_today", lang)
+    elif main.type == "number" and amounts:
+        total = sum(float(amount) for amount in amounts)
+        if main.unit is not None and count_phrase(total, main.unit, lang) is None:
+            # A unit the user typed: name the field ("اليوم، الصفحات: 20"), see count_phrase.
+            label = labels.field_title(main, lang)
+            summary = labels.t(
+                "quicklog.today_labeled", lang, label=label, amount=format_number(total)
+            )
+        else:
+            summary = labels.t("quicklog.today", lang, value=format_amount(total, main, lang))
+    else:
+        times = count_phrase(len(today_entries), "time", lang)
+        summary = labels.t("quicklog.times", lang, times=times)
+    streak = streaks.current_streak((entry.date for entry in own), day)
+    progress = goals.daily_progress(path, today_entries, day)
+    return {
+        "id": card_id(path.name),
+        "name": path.name,
+        "title": labels.category_name(path.name, lang),
+        "icon_name": labels.CATEGORY_ICONS.get(path.name, labels.DEFAULT_CATEGORY_ICON),
+        "summary": summary,
+        "logged_today": bool(today_entries),
+        "today_count": len(today_entries),
+        "streak": streak,
+        "streak_text": count_phrase(streak, "day", lang),
+        # A daily goal only makes sense for a number main field ("120 minutes a day").
+        "can_have_goal": main.type == "number",
+        "goal": _goal_context(progress, main, lang),
+    }
+
+
+def card_id(name: str) -> str:
+    """A safe HTML id for a path's card. Names can be Arabic or have spaces, so the id
+    is a short fingerprint of the name: always valid, and the same for the same name."""
+    return "card-" + hashlib.md5(name.encode("utf-8"), usedforsecurity=False).hexdigest()[:10]
+
+
+def _logged_days(all_entries: list[Entry], paths: list[Category]) -> set[date]:
+    """The days with at least one entry in an active path (archived ones don't count)."""
+    active = {path.name for path in paths}
+    return {entry.date for entry in all_entries if entry.category in active}
+
+
+def _goal_context(progress: goals.GoalProgress | None, main: Field, lang: str) -> dict | None:
+    """Today's progress toward the goal, ready to draw, or None without a goal."""
+    if progress is None:
+        return None
+    return {
+        "done": progress.done,
+        "goal": progress.goal,
+        "reached": progress.reached,
+        # "45 من 120 دقيقة": the unit once, at the end.
+        "text": labels.t(
+            "goal.progress",
+            lang,
+            done=format_number(progress.done),
+            goal=format_amount(progress.goal, main, lang),
+        ),
+    }
+
+
+def _replaced_by_goal(field: Field, path: Category) -> bool:
+    """The old manual "goal met?" question (goal_met) is hidden once the path has a
+    daily goal: the goal is computed now, asking it too would only contradict it."""
+    return field.name == "goal_met" and field.type == "yes/no" and path.daily_goal is not None
+
+
+def _after_label(value: FieldValue, field: Field, lang: str) -> str:
+    """A value shown right after its field's name: numbers without repeating the name."""
+    if isinstance(value, (int, float)) and not isinstance(value, bool) and field.type == "number":
+        return format_amount(value, field, lang)
+    return format_value(value, field, lang)
+
+
+def _form_value(value: FieldValue) -> str:
+    """How a preset travels in the form: the same text parse_value() reads back."""
+    if isinstance(value, bool):  # bool first: True is also an int in Python
+        return "yes" if value else "no"
+    return str(value)

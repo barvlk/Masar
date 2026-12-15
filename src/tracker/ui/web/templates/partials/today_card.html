@@ -1,0 +1,38 @@
+{# One path on the Today page. Returned alone after a quick log: HTMX replaces the old
+   card (same id) with this one. The toast and the week drawing ride along in the same
+   answer and are swapped "out of band" (hx-swap-oob) into their own places. #}
+<article class="card category-card swap-in" id="{{ card.id }}"
+         {%- if card_oob | default(false) %} hx-swap-oob="true"{% endif %}>
+  <div class="card__header">
+    <h3 class="card__title"><span class="icon-badge">{{ icon(card.icon_name) }}</span>{{ card.title }}</h3>
+    <button class="btn btn--primary btn--icon" type="button" aria-label="{{ t("quicklog.button", name=card.title) }}"
+            hx-get="/today/log?category={{ card.name | urlencode }}" hx-target="#log-dialog-body" hx-swap="innerHTML">
+      {{ icon("plus") }}
+    </button>
+  </div>
+  {# The summary is a button: it opens today's entries, to fix or delete one. #}
+  <button class="card-link" type="button"
+          hx-get="/today/entries?category={{ card.name | urlencode }}" hx-target="#log-dialog-body" hx-swap="innerHTML">
+    <span class="{{ 'category-card__summary' if card.logged_today else 'muted' }}">{{ card.summary }}</span>
+    {% if card.today_count %}<span class="card-link__more">{{ icon("list") }}{{ t("entries.open") }}</span>{% endif %}
+  </button>
+  {# The daily goal: a bar toward it, and a check once it is reached. Computed from
+     today's entries, never asked. Without a goal: a quiet link to set one. #}
+  {% if card.goal %}
+  <div class="goal{% if card.goal.reached %} goal--reached{% endif %}">
+    <progress class="goal__bar" value="{{ card.goal.done }}" max="{{ card.goal.goal }}">{{ card.goal.text }}</progress>
+    <p class="goal__text">
+      {% if card.goal.reached %}{{ icon("check") }}{{ t("goal.reached") }} · {% else %}{{ icon("target") }}{% endif %}{{ card.goal.text }}
+    </p>
+  </div>
+  {% elif card.can_have_goal %}
+  <a class="goal__set" href="/categories">{{ icon("target") }}{{ t("goal.set_hint") }}</a>
+  {% endif %}
+  {% if card.streak %}
+  <p class="streak">{{ icon("flame") }}{{ t("today.streak", days=card.streak_text) }}</p>
+  {% endif %}
+</article>
+{% if with_toast | default(false) %}
+<div hx-swap-oob="beforeend:#toasts">{% include "partials/toast.html" %}</div>
+{% endif %}
+{% if week_oob | default(false) %}{% include "partials/week_path.html" %}{% endif %}

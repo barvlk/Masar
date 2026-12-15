@@ -7,19 +7,27 @@
       <div class="sidebar__brand">{{ icon("flame") }} {{ t("app.name") }}</div>
       <ul class="nav">
         {# active_nav comes from the route: the key of the page we are on.
-           "#" = a page that doesn't exist yet. "اليوم" shows the design page until step D6. #}
+           href None = a page that isn't built yet: shown faded with a "soon" badge, and
+           NOT a link (a link to "#" did nothing, so the site looked broken). #}
         {% for key, icon_name, href in [
-          ("today", "sun", "/design"),
+          ("today", "sun", "/today"),
           ("categories", "layout-grid", "/categories"),
-          ("library", "library-big", "#"),
-          ("reports", "chart-line", "#"),
-          ("friends", "users", "#"),
+          ("library", "library-big", None),
+          ("reports", "chart-line", None),
+          ("friends", "users", None),
           ("settings", "settings", "/settings"),
         ] %}
         <li>
+          {% if href %}
           <a class="nav__link" href="{{ href }}" {% if key == active_nav %}aria-current="page"{% endif %}>
             {{ icon(icon_name) }}<span>{{ t("nav." ~ key) }}</span>
           </a>
+          {% else %}
+          <span class="nav__link nav__link--soon" aria-disabled="true">
+            {{ icon(icon_name) }}<span>{{ t("nav." ~ key) }}</span>
+            <span class="soon-badge">{{ t("nav.soon") }}</span>
+          </span>
+          {% endif %}
         </li>
         {% endfor %}
       </ul>

@@ -3,7 +3,7 @@
 import pytest
 
 from tracker.core.templates import Field
-from tracker.ui.web.formatting import format_number, format_value
+from tracker.ui.web.formatting import count_phrase, format_amount, format_number, format_value
 
 MINUTES = Field("duration", "number", "minutes")
 
@@ -37,8 +37,11 @@ def test_number_without_a_unit() -> None:
     assert format_value(3.0, Field("pages_read", "number"), "en") == "3"
 
 
-def test_users_own_unit_is_kept() -> None:
-    assert format_value(2.0, Field("x", "number", "حبة"), "en") == "2 حبة"
+def test_a_unit_the_user_typed_is_shown_safely() -> None:
+    """We can't know the plural of a unit the user typed ("2 حبة"?), so the field is named."""
+    pills = Field("field_1", "number", "حبة", "عدد الحبوب")
+    assert format_value(2.0, pills, "ar") == "عدد الحبوب: 2"
+    assert format_amount(2.0, pills, "ar") == "2"  # where the name is already on screen
 
 
 def test_yes_no_in_each_language() -> None:
@@ -49,3 +52,59 @@ def test_yes_no_in_each_language() -> None:
 
 def test_users_own_text_is_never_changed() -> None:
     assert format_value("CS50", Field("subject", "text"), "ar") == "CS50"
+
+
+# ---------------- count_phrase: the number and the counted noun ----------------
+
+
+@pytest.mark.parametrize(
+    ("count", "unit", "expected"),
+    [
+        # days (masculine)
+        (1, "day", "يوم واحد"),
+        (2, "day", "يومين"),
+        (3, "day", "3 أيام"),
+        (10, "day", "10 أيام"),
+        (11, "day", "11 يوم"),
+        (30, "day", "30 يوم"),
+        # minutes (feminine: "واحدة")
+        (1, "minutes", "دقيقة واحدة"),
+        (2, "minutes", "دقيقتين"),
+        (5, "minutes", "5 دقائق"),
+        (45, "minutes", "45 دقيقة"),
+        # others
+        (2, "cups", "كوبين"),
+        (3, "cups", "3 أكواب"),
+        (1, "time", "مرة واحدة"),
+        (2, "time", "مرتين"),
+        (4, "time", "4 مرات"),
+        (7, "hours", "7 ساعات"),
+        (2, "pages", "صفحتين"),
+        (1, "steps", "خطوة واحدة"),
+        (1000, "steps", "1,000 خطوة"),
+        # zero and fractions use the singular
+        (0, "minutes", "0 دقيقة"),
+        (7.5, "hours", "7.5 ساعة"),
+        (2.5, "cups", "2.5 كوب"),
+    ],
+)
+def test_arabic_count_phrases(count: float, unit: str, expected: str) -> None:
+    assert count_phrase(count, unit, "ar") == expected
+
+
+@pytest.mark.parametrize(
+    ("count", "unit", "expected"),
+    [(1, "day", "1 day"), (2, "day", "2 days"), (45, "minutes", "45 min"), (1, "cups", "1 cup")],
+)
+def test_english_count_phrases(count: float, unit: str, expected: str) -> None:
+    assert count_phrase(count, unit, "en") == expected
+
+
+def test_unknown_unit_has_no_phrase() -> None:
+    assert count_phrase(2, "حبة", "ar") is None
+
+
+def test_known_units_in_values() -> None:
+    cups = Field("cups", "number", "cups")
+    assert format_value(2.0, cups, "ar") == "كوبين"
+    assert format_value(1.0, MINUTES, "ar") == "دقيقة واحدة"

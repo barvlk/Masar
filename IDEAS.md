@@ -3,6 +3,17 @@
 Ideas we'll consider later, so they don't distract from the current phase.
 For each one: the idea, which phase it fits, and how complex it is.
 
+## Connect other apps (steps and more)
+- **Idea:** Let steps (and similar numbers) come in automatically instead of being typed. Ways, easiest first:
+  1. **A phone shortcut** (Apple Shortcuts on iPhone, an automation app such as Tasker on Android) reads today's steps from the phone's health app every night and posts them to Masar with a personal token. Recommended: no mobile app needed, works on both phones.
+  2. **File import:** upload an export from a health app.
+  3. **Direct web APIs** with OAuth (Fitbit, Garmin, Strava...), synced by the server.
+  4. Apple Health / Android Health Connect store data ON the phone, with no web API: reaching them directly needs a real mobile app.
+- **What it needs:** a public HTTPS server (after deploy, F13). A personal API token per user, stored hashed like a password, that the user can revoke. It may only ADD entries (no read, no delete), so a leaked token does little harm. Rate limits. Token auth instead of the cookie, so no CSRF on that endpoint. The saving itself is unchanged: it calls `entries.add_entry`, like the quick log (the "Walking" template already has a `steps` field).
+- **Privacy:** steps are health data: opt-in only, clearly explained, and the token can be revoked at any time.
+- **Phase:** after deployment (end of Phase 3, or Phase 5).
+- **Complexity:** medium for the shortcut route; high for direct OAuth integrations.
+
 ## More templates, suggested by profile and name
 - **Idea:** Add templates such as period tracking, reading, fasting and water. Order the suggestions by the profile's age and gender (e.g. period tracking is suggested to women, but anyone can find it by search). Typing a name like "دورة" or "قراءة" offers the matching template before building a custom one.
 - **Phase:** 3, with the categories page (D8), or right after it.

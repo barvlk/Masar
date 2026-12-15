@@ -43,6 +43,7 @@ TEXTS: dict[str, tuple[str, str]] = {
     "nav.reports": ("التقارير", "Reports"),
     "nav.friends": ("الأصحاب", "Friends"),
     "nav.settings": ("الإعدادات", "Settings"),
+    "nav.soon": ("قريبًا", "Soon"),
     # ---- today ----
     "today.title": ("اليوم", "Today"),
     "today.page_title": ("نظام التصميم", "Design system"),
@@ -58,6 +59,11 @@ TEXTS: dict[str, tuple[str, str]] = {
         "Logged {done} of {total} days this week",
     ),
     "today.my_categories": ("مساراتي", "My paths"),
+    "today.streak": ("سلسلة {days}", "Streak: {days}"),
+    "today.empty_text": (
+        "أضف أول مسار، وابدأ تسجّل يومك بضغطتين.",
+        "Add your first path and start logging your day in two taps.",
+    ),
     "quicklog.aria": ("تسجيل سريع", "Quick log"),
     "quicklog.button": ("تسجيل: {name}", "Log: {name}"),
     "quicklog.other": ("رقم آخر", "Other number"),
@@ -65,11 +71,38 @@ TEXTS: dict[str, tuple[str, str]] = {
     "quicklog.more": ("تفاصيل أكثر", "More details"),
     "quicklog.nothing_today": ("ما سجّلت اليوم", "Nothing logged today"),
     "quicklog.today": ("اليوم: {value}", "Today: {value}"),
-    "quicklog.times": ("سجّلت {count} مرة", "Logged {count} times"),
+    "quicklog.times": ("سجّلت {times}", "Logged {times}"),
+    "quicklog.today_labeled": ("اليوم، {label}: {amount}", "Today, {label}: {amount}"),
     "quicklog.need_value": (
         "اختر قيمة أو عبّ حقل واحد على الأقل.",
         "Pick a value or fill in at least one field.",
     ),
+    "quicklog.edit_title": ("تعديل: {name}", "Edit: {name}"),
+    "goal.progress": ("{done} من {goal}", "{done} of {goal}"),
+    "goal.reached": ("حققت هدف اليوم", "Goal reached"),
+    "goal.set_hint": ("حدد هدف يومي", "Set a daily goal"),
+    "goal.daily": ("الهدف اليومي", "Daily goal"),
+    "goal.daily_value": ("الهدف اليومي: {goal}", "Daily goal: {goal}"),
+    "goal.none": ("بدون هدف يومي", "No daily goal"),
+    "goal.edit": ("تعديل الهدف", "Edit goal"),
+    "goal.add": ("حدد هدف", "Set a goal"),
+    "goal.remove": ("شيل الهدف", "Remove goal"),
+    "goal.per_day": ("باليوم", "per day"),
+    "goal.saved": ("انحفظ الهدف", "Goal saved"),
+    "goal.removed": ("انشال الهدف", "Goal removed"),
+    "entries.title": ("تسجيلات اليوم: {name}", "Today's entries: {name}"),
+    "entries.open": ("تسجيلات اليوم", "Today's entries"),
+    "entries.none": ("ما فيه تسجيلات اليوم.", "No entries today."),
+    "entries.log_now": ("سجّل الحين", "Log now"),
+    "entries.edit": ("تعديل", "Edit"),
+    "entries.delete": ("حذف", "Delete"),
+    "entries.delete_confirm": (
+        "تحذف هذا التسجيل؟ ما تقدر ترجّعه.",
+        "Delete this entry? This can't be undone.",
+    ),
+    "entries.deleted": ("انحذف التسجيل", "Entry deleted"),
+    "entries.updated": ("انحفظ التعديل", "Changes saved"),
+    "entries.back": ("رجوع", "Back"),
     "quicklog.bad_value": ("قيمة غير صحيحة في: {field}", "Invalid value in: {field}"),
     "buttons.title": ("الأزرار", "Buttons"),
     "buttons.new_category": ("مسار جديد", "New path"),
@@ -100,7 +133,7 @@ TEXTS: dict[str, tuple[str, str]] = {
     # ---- account pages ----
     "auth.features.log": ("سجّل بضغطتين.", "Log in two taps."),
     "auth.features.log_text": (
-        "مذاكرة، جيم، نوم… أي شي يهمك.",
+        "مذاكرة، نادي، نوم… أي شي يهمك.",
         "Study, gym, sleep… anything you care about.",
     ),
     "auth.features.streak": ("سلسلة أيامك تحفّزك.", "Your streak keeps you going."),
@@ -245,6 +278,11 @@ TEXTS: dict[str, tuple[str, str]] = {
         "أول حقل رقمي يطلع لك في التسجيل السريع بأزرار جاهزة.",
         "The first number field shows up in the quick log with ready-made buttons.",
     ),
+    "builder.name_missing": ("اكتب اسم المسار.", "Type a name for the path."),
+    "builder.field_name_missing": (
+        "اكتب اسم الحقل، أو شيل الحقل.",
+        "Type a field name, or remove the field.",
+    ),
     "builder.submit": ("أضف المسار", "Add path"),
 }
 
@@ -252,7 +290,7 @@ TEXTS: dict[str, tuple[str, str]] = {
 
 CATEGORY_NAMES: dict[str, tuple[str, str]] = {
     "Study": ("مذاكرة", "Study"),
-    "Gym": ("جيم", "Gym"),
+    "Gym": ("النادي", "Gym"),
     "Sleep": ("نوم", "Sleep"),
     "Courses": ("دورات", "Courses"),
     "Gaming": ("لعب", "Gaming"),
@@ -329,6 +367,22 @@ UNIT_LABELS: dict[str, tuple[str, str]] = {
     "pages": ("صفحة", "pages"),
     "cups": ("كوب", "cups"),
     "steps": ("خطوة", "steps"),
+}
+
+
+# How to count things, for formatting.count_phrase.
+# Arabic: (one, two, three-to-ten, eleven-and-more, feminine?). "يوم واحد" but
+# "دقيقة واحدة": the word for "one" follows the noun's gender.
+# English: (one, many). Minutes and hours stay short ("45 min", "7.5 h").
+COUNT_FORMS: dict[str, dict[str, tuple]] = {
+    "day": {"ar": ("يوم", "يومين", "أيام", "يوم", False), "en": ("day", "days")},
+    "time": {"ar": ("مرة", "مرتين", "مرات", "مرة", True), "en": ("time", "times")},
+    "minutes": {"ar": ("دقيقة", "دقيقتين", "دقائق", "دقيقة", True), "en": ("min", "min")},
+    "hours": {"ar": ("ساعة", "ساعتين", "ساعات", "ساعة", True), "en": ("h", "h")},
+    "lessons": {"ar": ("درس", "درسين", "دروس", "درس", False), "en": ("lesson", "lessons")},
+    "pages": {"ar": ("صفحة", "صفحتين", "صفحات", "صفحة", True), "en": ("page", "pages")},
+    "cups": {"ar": ("كوب", "كوبين", "أكواب", "كوب", False), "en": ("cup", "cups")},
+    "steps": {"ar": ("خطوة", "خطوتين", "خطوات", "خطوة", True), "en": ("step", "steps")},
 }
 
 
@@ -433,6 +487,8 @@ _CATEGORY_MESSAGES_AR = (
         f"كل حقل يحتاج اسم من 1 إلى {config.FIELD_NAME_MAX_LENGTH} حرف.",
     ),
     (categories.FIELD_LABEL_DUPLICATE_ERROR, "فيه حقلين بنفس الاسم: {name}."),
+    (categories.GOAL_NEEDS_NUMBER_ERROR, "الهدف اليومي لمسار حقله الأساسي رقم."),
+    (categories.GOAL_VALUE_ERROR, f"الهدف رقم أكبر من 0، وبحد أقصى {config.NUMBER_MAX:,}."),
     (categories.FIELD_TYPE_ERROR, "اختر نوع كل حقل."),
     (
         categories.FIELD_UNIT_ERROR,

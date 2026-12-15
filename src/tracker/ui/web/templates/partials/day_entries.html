@@ -1,0 +1,32 @@
+{# Today's entries for one path, inside the quick-log window: each with "edit" and
+   "delete" (delete asks first). After an edit or a delete (refresh), the same answer
+   carries the redrawn card, week and a toast, swapped "out of band" into the page. #}
+<div class="day-entries">
+  <header class="quick-log__header">
+    <h2 class="card__title">{{ icon(icon_name) }}{{ t("entries.title", name=title) }}</h2>
+    <button class="btn btn--ghost btn--icon" type="button" data-close-dialog aria-label="{{ t("close") }}">{{ icon("x") }}</button>
+  </header>
+
+  {% if rows %}
+  <ul class="entry-list">
+    {% for row in rows %}
+    <li class="entry-list__item">
+      <span class="entry-list__text">{{ row.summary }}</span>
+      <button class="btn btn--ghost btn--icon" type="button" aria-label="{{ t("entries.edit") }}"
+              hx-get="/today/entries/{{ row.id }}/edit" hx-target="#log-dialog-body" hx-swap="innerHTML">{{ icon("pencil") }}</button>
+      <button class="btn btn--ghost btn--icon entry-list__delete" type="button" aria-label="{{ t("entries.delete") }}"
+              hx-post="/today/entries/{{ row.id }}/delete" hx-confirm="{{ t("entries.delete_confirm") }}"
+              hx-target="#log-dialog-body" hx-swap="innerHTML">{{ icon("trash-2") }}</button>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="muted">{{ t("entries.none") }}</p>
+  {% endif %}
+
+  <button class="btn btn--secondary quick-log__save" type="button"
+          hx-get="/today/log?category={{ category_name | urlencode }}" hx-target="#log-dialog-body" hx-swap="innerHTML">
+    {{ icon("plus") }}{{ t("entries.log_now") }}
+  </button>
+</div>
+{% if refresh %}{% include "partials/today_card.html" %}{% endif %}

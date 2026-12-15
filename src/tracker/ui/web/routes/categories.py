@@ -17,11 +17,12 @@ from fastapi import APIRouter, Depends, Request
 from fastapi.responses import HTMLResponse
 
 from tracker import config
-from tracker.core import categories, profile, suggestions
+from tracker.core import categories, profile, quick_log, suggestions
 from tracker.core import templates as category_templates
 from tracker.core.categories import CategoryError
 from tracker.core.templates import Category, Field
 from tracker.ui.web import auth, labels
+from tracker.ui.web.formatting import format_amount, format_number
 from tracker.ui.web.templating import lang_for, templates
 
 router = APIRouter(prefix="/categories")
@@ -66,7 +67,7 @@ async def add_template(request: Request, username: str = CurrentUser) -> HTMLRes
 @router.get("/custom", response_class=HTMLResponse)
 def custom_form(request: Request, name: str = "", username: str = CurrentUser) -> HTMLResponse:
     """The "build your own category" window, with the searched name already filled in."""
-    context = {"name": name[: config.CATEGORY_NAME_MAX_LENGTH], "rows": [("", "number", "")]}
+    context = {"name": name[: config.CATEGORY_NAME_MAX_LENGTH], "rows": [("", "number", "", None)]}
     return _builder(request, context)
 
 
@@ -76,7 +77,10 @@ async def add_custom(request: Request, username: str = CurrentUser) -> HTMLRespo
 
     The form sends one label, type and unit per field row, in order (getlist keeps
     them lined up). A unit is kept for number fields only, whatever the form sent.
+    Each row is checked on its own first, so a row with an empty name gets ITS OWN
+    message ("type a field name") on that row, instead of a vague count error.
     """
+    lang = lang_for(request)
     form = await request.form()
     name = str(form.get("name", ""))
     rows = list(
@@ -87,30 +91,40 @@ async def add_custom(request: Request, username: str = CurrentUser) -> HTMLRespo
             strict=False,  # a tampered form may send uneven lists: extra values are dropped
         )
     )
+    name_error = None if name.strip() else labels.t("builder.name_missing", lang)
+    row_errors = [
+        None if label.strip() else labels.t("builder.field_name_missing", lang)
+        for label, _type, _unit in rows
+    ]
+    if name_error or any(row_errors):
+        return _builder_again(request, name, rows, row_errors, name_error=name_error)
+
     specs = [
         (label, field_type, unit if field_type == "number" else None)
         for label, field_type, unit in rows
-        if label.strip()  # an empty row is ignored, not an error
     ]
     try:
         fields = categories.fields_from_labels(specs)
         added = categories.add_custom_category(username, name, fields)
     except CategoryError as error:
-        response = _builder(
-            request,
-            {
-                "name": name,
-                "rows": rows or [("", "number", "")],
-                "error": _error(error, request),
-            },
-        )
-        response.headers["HX-Retarget"] = "#category-dialog-body"
-        response.headers["HX-Reswap"] = "innerHTML"
-        return response
+        return _builder_again(request, name, rows, row_errors, error=_error(error, request))
     toast = labels.t("categories.added", lang_for(request), name=added.name)
     response = _body(request, username, toast=toast)
     response.headers["HX-Trigger"] = "close-dialog"
     return response
+
+
+@router.post("/goal", response_class=HTMLResponse)
+async def set_goal(request: Request, username: str = CurrentUser) -> HTMLResponse:
+    """Set or remove (empty goal) a path's daily goal, then redraw the body + a toast."""
+    form = await request.form()
+    goal = str(form.get("goal", ""))
+    try:
+        changed = categories.set_daily_goal(username, str(form.get("name", "")), goal)
+    except CategoryError as error:
+        return _body(request, username, error=_error(error, request))
+    key = "goal.saved" if changed.daily_goal is not None else "goal.removed"
+    return _body(request, username, toast=labels.t(key, lang_for(request)))
 
 
 @router.post("/archive", response_class=HTMLResponse)
@@ -165,6 +179,7 @@ def _builder(request: Request, context: dict) -> HTMLResponse:
     """The custom-category window."""
     full = {
         "error": None,
+        "name_error": None,
         "field_types": [
             (value, labels.field_type_label(value, lang_for(request)))
             for value in labels.FIELD_TYPES
@@ -175,6 +190,30 @@ def _builder(request: Request, context: dict) -> HTMLResponse:
         **context,
     }
     return templates.TemplateResponse(request, "partials/category_builder.html", full)
+
+
+def _builder_again(
+    request: Request,
+    name: str,
+    rows: list[tuple[str, str, str]],
+    row_errors: list[str | None],
+    name_error: str | None = None,
+    error: str | None = None,
+) -> HTMLResponse:
+    """The custom-category window again, with what was typed and each message in place:
+    under the name, under the row it is about, or (for the whole path) at the top.
+    HX-Retarget puts it back in the window instead of on the page body."""
+    typed_rows = [(*row, row_error) for row, row_error in zip(rows, row_errors, strict=True)]
+    context = {
+        "name": name,
+        "name_error": name_error,
+        "rows": typed_rows or [("", "number", "", None)],
+        "error": error,
+    }
+    response = _builder(request, context)
+    response.headers["HX-Retarget"] = "#category-dialog-body"
+    response.headers["HX-Reswap"] = "innerHTML"
+    return response
 
 
 def _body_context(username: str, lang: str) -> dict:
@@ -214,6 +253,20 @@ def _card(category: Category, lang: str) -> dict:
         "title": _title(category, lang),
         "icon": labels.CATEGORY_ICONS.get(category.name, labels.DEFAULT_CATEGORY_ICON),
         "fields": [_field_chip(field, lang) for field in category.fields],
+        **_goal_fields(category, lang),
+    }
+
+
+def _goal_fields(category: Category, lang: str) -> dict:
+    """What the goal line of a tile needs. Only paths whose main field is a number can
+    have a daily goal ("120 minutes a day"); for the others the line isn't shown."""
+    main = quick_log.main_field(category)
+    goal = category.daily_goal
+    return {
+        "can_have_goal": main.type == "number",
+        "goal": format_number(goal) if goal is not None else "",
+        "goal_text": format_amount(goal, main, lang) if goal is not None else "",
+        "goal_unit": labels.unit_label(main.unit, lang),
     }
 
 

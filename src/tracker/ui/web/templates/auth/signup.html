@@ -30,7 +30,7 @@
       <label class="field">
         <span class="field__label">{{ t("signup.age") }}</span>
         {# text, not type="number": it accepts Arabic digits too, and the server checks the range. #}
-        <input class="input" name="age" value="{{ form.age }}" inputmode="numeric" maxlength="3" required>
+        <input class="input" name="age" value="{{ form.age }}" dir="ltr" inputmode="numeric" maxlength="3" required>
       </label>
       <div class="field">
         <span class="field__label" id="gender-label">{{ t("signup.gender") }}</span>

@@ -20,7 +20,7 @@ from jinja2.runtime import Context
 from markupsafe import Markup
 
 from tracker import config
-from tracker.core import profile
+from tracker.core import entries, profile
 from tracker.ui.web import appearance, auth, csrf, formatting, labels
 
 WEB_DIR = Path(__file__).resolve().parent
@@ -131,8 +131,8 @@ def _appearance_processor(request: Request) -> dict[str, Any]:
         "appearance": chosen,
         "lang": chosen.language,
         "dir": labels.DIRECTIONS[chosen.language],  # "rtl" for Arabic, "ltr" for English
-        # The time zone is the default for now; step D6 uses the logged-in user's own.
-        "timezone": config.DEFAULT_TIMEZONE,
+        # The sidebar clock shows the user's own time zone (Riyadh until they change it).
+        "timezone": entries.get_timezone(user) if user else config.DEFAULT_TIMEZONE,
         "csrf_token": csrf.csrf_token(request),  # every form and HTMX request needs it
         "user": user,
         # The name we greet the user with (their chosen name, or the username).

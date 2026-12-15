@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{# The design workbench: every component, in both themes, before any real page is built. #}
+{# The design workbench: components on their own, to check the look (not in the menu). #}
 
 {% block title %}{{ t("today.page_title") }} · {{ t("app.name") }}{% endblock %}
 
@@ -12,36 +12,7 @@
     </div>
   </header>
 
-  {# Right after sign-up only: the welcome line, above the week path. It fades out by
-     itself after 30 seconds (CSS), and app.js removes it then. #}
-  {% if welcome %}
-  <section class="welcome" role="status">
-    <p class="welcome__title">{{ t("welcome.title", name=display_name) }}</p>
-    <p class="muted">{{ t("welcome.text") }}</p>
-  </section>
-  {% endif %}
-
-  {# Today's quote, written straight on the page (no card). Tap it for another one. #}
-  {% include "partials/quote.html" %}
-
   {% include "partials/week_path.html" %}
-
-  {# ---------- Category cards: the + opens the quick-log window ---------- #}
-  <section>
-    <h2 class="section-title">{{ t("today.my_categories") }}</h2>
-    <div class="grid">
-      {% for card in cards %}
-      {% include "partials/category_card.html" %}
-      {% endfor %}
-    </div>
-  </section>
-
-  {# The quick-log window. <dialog> is built into the browser: showModal() opens it on top,
-     dims the page behind, keeps keyboard focus inside, and Esc closes it.
-     HTMX fills #log-dialog-body; app.js opens and closes the dialog. #}
-  <dialog class="sheet" id="log-dialog" aria-label="{{ t("quicklog.aria") }}">
-    <div id="log-dialog-body"></div>
-  </dialog>
 
   {# ---------- Buttons ---------- #}
   <section class="card">

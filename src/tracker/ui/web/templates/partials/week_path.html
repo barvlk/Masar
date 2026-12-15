@@ -2,7 +2,10 @@
    lights up only between two logged days, so a broken streak is seen at a glance.
    Shapes are SVG; colors come from CSS classes; day names are HTML so they stay
    readable on a phone (SVG text would shrink with the drawing). #}
-<section class="card week-path" aria-labelledby="week-path-title">
+{# week_oob: after a quick log, this same section rides along in the answer and HTMX
+   swaps it "out of band" by its id, so today's dot lights up without a reload. #}
+<section class="card week-path" id="week-path" aria-labelledby="week-path-title"
+         {%- if week_oob | default(false) %} hx-swap-oob="true"{% endif %}>
   <div class="card__header">
     <h2 class="card__title" id="week-path-title">{{ t("week.title") }}</h2>
     <span class="muted">{{ t("week.count", done=week_logged_days | num, total=7 | num) }}</span>

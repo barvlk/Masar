@@ -1,8 +1,8 @@
 {# Today's quote, written straight on the page: no card, no background, no attribution.
-   The whole quote is a button: tapping it asks /design/quote for the next one, and
+   The whole quote is a button: tapping it asks /today/quote for the next one, and
    HTMX replaces this element (outerHTML) with the answer, which is this same template.
    A real <button> (not a clickable <p>) so the keyboard and screen readers can use it too. #}
 <button class="quote swap-in" id="quote" type="button"
-        hx-get="/design/quote?n={{ next_n }}" hx-target="this" hx-swap="outerHTML">
+        hx-get="/today/quote?n={{ next_n }}" hx-target="this" hx-swap="outerHTML">
   <span class="quote__text">{{ quote }}</span>
 </button>

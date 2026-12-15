@@ -77,3 +77,8 @@ def _placeholders(text: str) -> list[str]:
     import string
 
     return [name for _, name, _, _ in string.Formatter().parse(text) if name]
+
+
+def test_gym_is_called_the_club_in_arabic() -> None:
+    """The user's wording: "النادي", not "جيم"."""
+    assert labels.category_name("Gym", "ar") == "النادي"
