@@ -49,6 +49,8 @@ FIELD_LABEL_ERROR = (
     "without control characters."
 )
 FIELD_LABEL_DUPLICATE_ERROR = "Two fields can't both be called {name}."
+GOAL_NEEDS_NUMBER_ERROR = "A daily goal needs a path whose main field is a number."
+GOAL_VALUE_ERROR = f"The daily goal must be a number above 0 and at most {config.NUMBER_MAX:,}."
 
 _FIELD_NAME_REGEX = re.compile(r"[a-z][a-z0-9_]*")
 
@@ -131,6 +133,36 @@ def fields_from_labels(specs: list[tuple[str, str, str | None]]) -> list[Field]:
     return fields
 
 
+def set_daily_goal(username: str, name: str, goal: str) -> Category:
+    """Set (or, with an empty `goal`, remove) the daily goal of one of the user's paths.
+
+    The goal is for the path's MAIN field (core/quick_log.main_field), which must be a
+    number: "120 minutes a day" makes sense, "4 out of 5 focus a day" doesn't.
+    `goal` is the typed text, so Arabic digits work too. Returns the updated path.
+    """
+    # Imported here: quick_log imports entries, which imports this module (a cycle).
+    from tracker.core import quick_log, validation
+
+    data = _load(username)
+    item = _find(data, name)
+    if item is None or item.get("archived", False):
+        raise CategoryError(CATEGORY_NOT_FOUND_ERROR.format(name=name.strip()))
+    if goal.strip():
+        if quick_log.main_field(_category_from_dict(item)).type != "number":
+            raise CategoryError(GOAL_NEEDS_NUMBER_ERROR)
+        try:
+            value = float(validation.parse_value("number", goal))
+        except validation.ValidationError:
+            raise CategoryError(GOAL_VALUE_ERROR) from None
+        if value <= 0:
+            raise CategoryError(GOAL_VALUE_ERROR)
+        item["daily_goal"] = value
+    else:
+        item.pop("daily_goal", None)  # no goal: the key is simply not there
+    file_storage.write_json(_config_path(username), data)
+    return _category_from_dict(item)
+
+
 def archive_category(username: str, name: str) -> Category:
     """Hide a category from daily use without deleting it or its entries. Return it."""
     return _set_archived(username, name, archived=True)
@@ -208,7 +240,7 @@ def _category_from_dict(item: dict[str, Any]) -> Category:
     fields = tuple(Field(**field) for field in item["fields"])
     # .get with a default: files saved before archiving existed have no "archived" key,
     # and they must keep working (backward compatibility).
-    return Category(item["name"], fields, item.get("archived", False))
+    return Category(item["name"], fields, item.get("archived", False), item.get("daily_goal"))
 
 
 def _clean_field(field: Field) -> Field:

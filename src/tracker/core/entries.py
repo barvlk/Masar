@@ -127,10 +127,28 @@ def list_entries(username: str, category_name: str | None = None) -> list[Entry]
     return entries
 
 
-def update_entry(username: str, entry_id: str, raw_values: dict[str, str]) -> Entry:
-    """Change some values of an existing entry. Return the updated Entry.
+def get_entry(username: str, entry_id: str) -> Entry:
+    """Return one of THIS user's entries by id, or raise EntryError.
 
-    Fields left empty keep their old value. The date and category don't change.
+    Only the user's own file is read, so another user's entry id is simply "not found":
+    nobody can see or change someone else's entry by guessing its id.
+    """
+    rows = [row for row in _read_rows(username) if row["entry_id"] == entry_id]
+    if not rows:
+        raise EntryError(ENTRY_NOT_FOUND_ERROR)
+    return _rows_to_entries(username, rows)[0]
+
+
+def update_entry(
+    username: str, entry_id: str, raw_values: dict[str, str], replace: bool = False
+) -> Entry:
+    """Change the values of an existing entry. Return the updated Entry.
+
+    replace=False (the CLI): fields left empty keep their old value ("press Enter to keep").
+    replace=True (the web form): the form shows every value, so what is sent IS the
+    entry: a field left empty is removed. At least one value must remain (to remove
+    everything, delete the entry instead).
+    The date and category never change.
     """
     rows = _read_rows(username)
     old_rows = [row for row in rows if row["entry_id"] == entry_id]
@@ -141,11 +159,15 @@ def update_entry(username: str, entry_id: str, raw_values: dict[str, str]) -> En
     # Fixing an old entry is fine even if its category was archived since.
     category = categories.get_category(username, old_entry.category, include_archived=True)
     changes = _parse_values(category, raw_values)
-    if not changes:
+    if replace:
+        if not changes:
+            raise EntryError(EMPTY_ENTRY_ERROR)
+        merged = changes
+    elif not changes:
         return old_entry  # Nothing typed: nothing to save.
-
-    # Keep the category's field order: old values first, then any changes on top.
-    merged = {**old_entry.values, **changes}
+    else:
+        # Keep the category's field order: old values first, then any changes on top.
+        merged = {**old_entry.values, **changes}
     ordered = {f.name: merged[f.name] for f in category.fields if f.name in merged}
     new_entry = Entry(old_entry.entry_id, old_entry.date, old_entry.category, ordered)
 

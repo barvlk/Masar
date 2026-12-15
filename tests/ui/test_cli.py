@@ -93,12 +93,12 @@ def test_invalid_menu_choices_are_asked_again() -> None:
 def test_log_an_entry_end_to_end(ali: str) -> None:
     """A wrong value is re-asked at once; skipped fields are left out."""
     console = run_session(
-        [*LOGIN, MENU_LOG, "1", "", "Calculus", "abc", "45", "", "y", *LOGOUT_QUIT]
+        [*LOGIN, MENU_LOG, "1", "", "Calculus", "abc", "45", "", *LOGOUT_QUIT]
         # log entry, Study, today, subject, bad duration, good duration, skip focus, goal y
     )
     assert "Enter a number, like 45 or 7.5." in console.screen
     [entry] = entries.list_entries("ali")
-    assert entry.values == {"subject": "Calculus", "duration": 45.0, "goal_met": True}
+    assert entry.values == {"subject": "Calculus", "duration": 45.0}
     assert entry.date == entries.today("ali")
 
 

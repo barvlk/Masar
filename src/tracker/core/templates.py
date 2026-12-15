@@ -36,6 +36,10 @@ class Category:
     fields: tuple[Field, ...]  # A tuple, not a list, so it can't be changed either
     # Archived = hidden from daily use but kept, so old entries still read correctly.
     archived: bool = False
+    # A daily target for the MAIN field, when it is a number (e.g. 120 minutes of study).
+    # Whether it is reached is computed from the entries (core/goals.py), never asked.
+    # None = no goal. Files saved before goals existed have no key and load as None.
+    daily_goal: float | None = None
 
 
 # Every activity uses the same "duration" field in minutes, so Phase 2 can compare
@@ -49,7 +53,7 @@ _TEMPLATES: tuple[Category, ...] = (
             Field("subject", "text"),
             _DURATION,
             Field("focus", "scale"),
-            Field("goal_met", "yes/no"),
+            # No "goal met?" question any more: set a daily goal and it is computed.
         ),
     ),
     Category(

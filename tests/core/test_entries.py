@@ -3,9 +3,11 @@
 conftest.py points the data folder at a temporary folder for every test.
 """
 
+import re
 from datetime import UTC, date, datetime, timedelta
 
 import pytest
+from support.old_study import add_study_with_yes_no
 
 from tracker.core import categories, entries
 from tracker.core.categories import CategoryError
@@ -20,7 +22,7 @@ RIYADH_TODAY = date(2026, 12, 15)
 @pytest.fixture(autouse=True)
 def ali_categories() -> None:
     """Every test starts with user 'ali' having the Study and Sleep templates."""
-    categories.add_template("ali", "Study")
+    add_study_with_yes_no("ali")  # Study with its yes/no field, see tests/support
     categories.add_template("ali", "Sleep")
 
 
@@ -259,3 +261,38 @@ def test_old_entries_of_archived_category_can_be_fixed_or_deleted() -> None:
     assert fixed.values["hours"] == 8.0
     entries.delete_entry("ali", old.entry_id)
     assert entries.list_entries("ali") == []
+
+
+# ---------------- get_entry / update_entry(replace=True) (web edit) ----------------
+
+
+def test_get_entry_returns_my_entry() -> None:
+    entry = add_study("45", subject="Math")
+    assert entries.get_entry("ali", entry.entry_id) == entry
+
+
+def test_get_entry_of_another_user_is_not_found() -> None:
+    """An id from someone else's file is simply unknown in mine."""
+    entry = add_study("45")
+    with pytest.raises(EntryError):
+        entries.get_entry("sara", entry.entry_id)
+
+
+def test_replace_clears_fields_left_empty() -> None:
+    entry = add_study("45", subject="Math")
+    updated = entries.update_entry("ali", entry.entry_id, {"duration": "30"}, replace=True)
+    assert updated.values == {"duration": 30.0}
+    assert entries.get_entry("ali", entry.entry_id).values == {"duration": 30.0}
+
+
+def test_replace_needs_at_least_one_value() -> None:
+    entry = add_study("45")
+    with pytest.raises(EntryError, match=re.escape(entries.EMPTY_ENTRY_ERROR)):
+        entries.update_entry("ali", entry.entry_id, {}, replace=True)
+
+
+def test_without_replace_empty_still_keeps_the_old_value() -> None:
+    """The CLI's "press Enter to keep" is unchanged."""
+    entry = add_study("45", subject="Math")
+    updated = entries.update_entry("ali", entry.entry_id, {"duration": "30"})
+    assert updated.values == {"subject": "Math", "duration": 30.0}

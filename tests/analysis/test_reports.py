@@ -10,6 +10,7 @@ Calendar used here (weeks start on Sunday):
 from datetime import UTC, date, datetime, timedelta
 
 import pytest
+from support.old_study import add_study_with_yes_no
 
 from tracker import config
 from tracker.analysis import reports
@@ -26,7 +27,7 @@ WEEK_BEFORE = date(2026, 11, 29)
 @pytest.fixture(autouse=True)
 def ali_categories() -> None:
     """Every test starts with user 'ali' having Study and Sleep, in that order."""
-    categories.add_template("ali", "Study")
+    add_study_with_yes_no("ali")  # Study with its yes/no field, see tests/support
     categories.add_template("ali", "Sleep")
 
 
@@ -250,7 +251,7 @@ def test_correlation_with_no_data() -> None:
 
 
 def test_another_users_entries_never_appear() -> None:
-    categories.add_template("sara", "Study")
+    add_study_with_yes_no("sara")
     log("Study", date(2026, 12, 7), user="sara", duration="500")
     assert field("Study", "duration").value is None
     sara = reports.build_weekly_report("sara", now=NOW)

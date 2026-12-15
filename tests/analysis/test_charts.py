@@ -10,6 +10,7 @@ from datetime import UTC, date, datetime, timedelta
 import pytest
 from matplotlib.axes import Axes
 from matplotlib.figure import Figure
+from support.old_study import add_study_with_yes_no
 
 from tracker.analysis import charts
 from tracker.analysis.charts import ChartError
@@ -25,7 +26,8 @@ FIRST_DAY = TODAY - timedelta(days=29)  # the 30-day period starts here
 @pytest.fixture(autouse=True)
 def ali_categories() -> None:
     """Every test starts with user 'ali' having Study, Sleep and Gym."""
-    for template in ("Study", "Sleep", "Gym"):
+    add_study_with_yes_no("ali")  # Study with its yes/no field, see tests/support
+    for template in ("Sleep", "Gym"):
         categories.add_template("ali", template)
 
 

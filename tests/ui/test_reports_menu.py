@@ -9,6 +9,7 @@ from pathlib import Path
 
 import pytest
 from support.cli_session import LOGIN, LOGOUT_QUIT, MENU_REPORTS, PASSWORD, run_session
+from support.old_study import add_study_with_yes_no
 
 from tracker import config
 from tracker.algorithms import stats
@@ -45,6 +46,14 @@ def log(day: date, category: str = "Study", **values: str) -> None:
 def saved_charts(folder: Path) -> list[Path]:
     """Every file in `folder` (charts are the only thing saved there)."""
     return sorted(folder.iterdir()) if folder.exists() else []
+
+
+@pytest.fixture
+def ali() -> str:
+    """Here 'ali' has a Study path WITH its yes/no field, to check how yes/no is reported."""
+    accounts.create_account("ali", PASSWORD)
+    add_study_with_yes_no("ali")
+    return "ali"
 
 
 # ---------------- weekly report ----------------

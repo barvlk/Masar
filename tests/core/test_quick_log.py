@@ -50,7 +50,7 @@ def test_a_category_without_fields_is_an_error() -> None:
 
 
 def test_other_fields_keep_their_order_without_the_main_one() -> None:
-    assert [field.name for field in other_fields(STUDY)] == ["subject", "focus", "goal_met"]
+    assert [field.name for field in other_fields(STUDY)] == ["subject", "focus"]
 
 
 # ---------------- preset_values ----------------
