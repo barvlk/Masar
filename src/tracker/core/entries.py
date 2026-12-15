@@ -1,18 +1,22 @@
 """Daily entries: add, list, edit and delete what the user logged.
 
-Saved in data/users/<username>/entries.csv in Long Format, one row per field:
-    entry_id, date,       category, field,    value
-    3f2a...,  2026-12-14, Study,    duration, 45
-    3f2a...,  2026-12-14, Study,    focus,    4
-All rows of one entry share the same entry_id.
+Saved in the database, in two tables (storage/database.py):
+    entries        one row per entry:  id, user_id, category_id, date, created_at
+    entry_values   one row per filled field: entry_id, field_id, and the value
+Numbers, 1-5 scores and yes/no (1 or 0) go in value_number, text in value_text.
+
+Every query filters on the user, so nobody can read or change someone else's entry,
+even by guessing its id. The public functions are the same as when entries lived in
+entries.csv, so the pages, the CLI and the reports didn't change.
 """
 
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
+from typing import Any
 from uuid import uuid4
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from sqlalchemy import select, update
+from sqlalchemy import ColumnElement, Connection, Row, delete, insert, select, update
 
 from tracker import config
 from tracker.auth import rules
@@ -20,8 +24,8 @@ from tracker.core import categories
 from tracker.core.templates import Category
 from tracker.core.validation import FieldValue, ValidationError, parse_value
 from tracker.storage import database as db
-from tracker.storage import file_storage
 
+# Legacy: where entries were saved before the database. Only the C5 move reads it.
 ENTRIES_FILENAME = "entries.csv"
 
 EMPTY_ENTRY_ERROR = "Fill in at least one field."
@@ -119,12 +123,29 @@ def add_entry(
     if entry_date > current_day:
         raise EntryError(FUTURE_DATE_ERROR)
 
-    # uuid4 is random and practically never repeats, so we don't need to read the
-    # file to find "the next number", and a deleted id is never reused.
+    # uuid4 is random and practically never repeats, so we don't need to ask the
+    # database for "the next number", and a deleted id is never reused.
     entry = Entry(uuid4().hex, entry_date, category.name, values)
-    rows = _read_rows(username)
-    rows.extend(_entry_to_rows(entry))
-    _write_rows(username, rows)
+    # ONE transaction: the entry and all its values are saved together, or nothing is.
+    with db.get_engine().begin() as conn:
+        user_id = _user_id(conn, username)
+        path = conn.execute(
+            select(db.categories.c.id).where(
+                db.categories.c.user_id == user_id, db.categories.c.name == category.name
+            )
+        ).scalar_one()
+        conn.execute(
+            insert(db.entries).values(
+                id=entry.entry_id,
+                user_id=user_id,
+                category_id=path,
+                date=entry.date,
+                # The real clock, not `now` (which only pins "today" in tests): it
+                # orders entries of the same day, newest added first.
+                created_at=datetime.now(UTC),
+            )
+        )
+        _save_values(conn, entry.entry_id, path, entry.values)
     return entry
 
 
@@ -133,28 +154,24 @@ def list_entries(username: str, category_name: str | None = None) -> list[Entry]
 
     Pass `category_name` to get only that category's entries (case is ignored).
     """
-    entries = _rows_to_entries(username, _read_rows(username))
+    conditions = []
     if category_name is not None:
-        wanted = category_name.strip().casefold()
-        entries = [entry for entry in entries if entry.category.casefold() == wanted]
-
-    # The file is in the order entries were added. Reversing it puts the newest first;
-    # sort() is stable, so entries with the same date keep that newest-first order.
-    entries.reverse()
-    entries.sort(key=lambda entry: entry.date, reverse=True)
-    return entries
+        conditions.append(db.categories.c.name_key == category_name.strip().casefold())
+    with db.get_engine().connect() as conn:
+        return _load_entries(conn, username, *conditions)
 
 
 def get_entry(username: str, entry_id: str) -> Entry:
     """Return one of THIS user's entries by id, or raise EntryError.
 
-    Only the user's own file is read, so another user's entry id is simply "not found":
-    nobody can see or change someone else's entry by guessing its id.
+    The query asks for this id AND this user, so another user's entry id is simply
+    "not found": nobody can see or change someone else's entry by guessing its id.
     """
-    rows = [row for row in _read_rows(username) if row["entry_id"] == entry_id]
-    if not rows:
+    with db.get_engine().connect() as conn:
+        found = _load_entries(conn, username, db.entries.c.id == entry_id)
+    if not found:
         raise EntryError(ENTRY_NOT_FOUND_ERROR)
-    return _rows_to_entries(username, rows)[0]
+    return found[0]
 
 
 def update_entry(
@@ -168,12 +185,7 @@ def update_entry(
     everything, delete the entry instead).
     The date and category never change.
     """
-    rows = _read_rows(username)
-    old_rows = [row for row in rows if row["entry_id"] == entry_id]
-    if not old_rows:
-        raise EntryError(ENTRY_NOT_FOUND_ERROR)
-
-    old_entry = _rows_to_entries(username, old_rows)[0]
+    old_entry = get_entry(username, entry_id)
     # Fixing an old entry is fine even if its category was archived since.
     category = categories.get_category(username, old_entry.category, include_archived=True)
     changes = _parse_values(category, raw_values)
@@ -189,28 +201,55 @@ def update_entry(
     ordered = {f.name: merged[f.name] for f in category.fields if f.name in merged}
     new_entry = Entry(old_entry.entry_id, old_entry.date, old_entry.category, ordered)
 
-    # Put the new rows where the old ones were, so the file keeps its order.
-    position = rows.index(old_rows[0])
-    others = [row for row in rows if row["entry_id"] != entry_id]
-    others[position:position] = _entry_to_rows(new_entry)
-    _write_rows(username, others)
+    # ONE transaction: the old values are replaced by the new ones, never half of each.
+    with db.get_engine().begin() as conn:
+        path = conn.execute(
+            select(db.entries.c.category_id).where(
+                db.entries.c.id == entry_id, db.entries.c.user_id == _user_id(conn, username)
+            )
+        ).scalar_one_or_none()
+        if path is None:  # deleted a moment ago (another tab)
+            raise EntryError(ENTRY_NOT_FOUND_ERROR)
+        conn.execute(delete(db.entry_values).where(db.entry_values.c.entry_id == entry_id))
+        _save_values(conn, entry_id, path, new_entry.values)
     return new_entry
 
 
 def delete_entry(username: str, entry_id: str) -> None:
-    """Delete every row of one entry. Other entries are untouched.
+    """Delete one entry. Its values go with it (ON DELETE CASCADE); others are untouched.
 
     This is a real delete: an entry is usually removed because it was a typo.
     (Categories are archived instead, so old reports stay correct.)
     """
-    rows = _read_rows(username)
-    remaining = [row for row in rows if row["entry_id"] != entry_id]
-    if len(remaining) == len(rows):
+    with db.get_engine().begin() as conn:
+        deleted = conn.execute(
+            delete(db.entries).where(
+                db.entries.c.id == entry_id, db.entries.c.user_id == _user_id(conn, username)
+            )
+        )
+    if deleted.rowcount != 1:
         raise EntryError(ENTRY_NOT_FOUND_ERROR)
-    _write_rows(username, remaining)
 
 
-# ---------------- converting values to and from text ----------------
+def export_rows(username: str) -> list[dict[str, str]]:
+    """All the user's entries as Long Format rows (config.ENTRY_COLUMNS), oldest first.
+
+    The same shape entries.csv had, so the exported file didn't change.
+    """
+    return [
+        {
+            "entry_id": entry.entry_id,
+            "date": entry.date.isoformat(),
+            "category": entry.category,
+            "field": field_name,
+            "value": value_to_text(value),
+        }
+        for entry in reversed(list_entries(username))
+        for field_name, value in entry.values.items()
+    ]
+
+
+# ---------------- typed values and text ----------------
 
 
 def _parse_values(category: Category, raw_values: dict[str, str]) -> dict[str, FieldValue]:
@@ -237,7 +276,7 @@ def _parse_values(category: Category, raw_values: dict[str, str]) -> dict[str, F
 def value_to_text(value: FieldValue) -> str:
     """Turn a value into text: True -> "yes", 45.0 -> "45".
 
-    Used for the CSV and for showing values on screen, so both always match.
+    Used for the exported CSV and for showing values on screen, so both always match.
     """
     # bool must be checked first: in Python, True is also an int (True == 1).
     if isinstance(value, bool):
@@ -247,78 +286,97 @@ def value_to_text(value: FieldValue) -> str:
     return str(value)
 
 
-def _text_to_value(field_type: str, text: str) -> FieldValue:
-    """Turn saved CSV text back into its Python type, based on the field type.
+# ---------------- the database ----------------
 
-    This trusts the file (it was checked when saved), so it doesn't re-apply the rules:
-    an old value stays readable even if a rule, like the text limit, changes later.
+
+def _user_id(conn: Connection, username: str) -> int | None:
+    """The id of this account, or None if there is no such account.
+
+    A malformed name ("../sara") raises ValueError: it can only come from a bug or an
+    attack, and both should be noticed (same rule as core/categories.py).
     """
-    if field_type == "number":
-        return float(text)
-    if field_type == "scale":
-        return int(text)
-    if field_type == "yes/no":
-        return text == "yes"
-    return text
+    name = rules.normalize_username(username)
+    if rules.validate_username(name):
+        raise ValueError(f"Invalid username: {username!r}")
+    return conn.execute(
+        select(db.users.c.id).where(db.users.c.username == name)
+    ).scalar_one_or_none()
 
 
-# ---------------- rows <-> entries ----------------
+def _load_entries(conn: Connection, username: str, *conditions: ColumnElement[bool]) -> list[Entry]:
+    """This user's entries (matching `conditions`), newest first, in ONE query.
 
-
-def _entry_to_rows(entry: Entry) -> list[dict[str, str]]:
-    """Split one Entry into Long Format rows: one row per filled field."""
-    return [
-        {
-            "entry_id": entry.entry_id,
-            "date": entry.date.isoformat(),
-            "category": entry.category,
-            "field": field_name,
-            "value": value_to_text(value),
-        }
-        for field_name, value in entry.values.items()
-    ]
-
-
-def _rows_to_entries(username: str, rows: list[dict[str, str]]) -> list[Entry]:
-    """Group rows by entry_id back into Entry objects, in file order."""
-    field_types = _field_types(username)
-    grouped: dict[str, Entry] = {}  # dicts keep insertion order, so file order is kept
-
-    for row in rows:
-        entry = grouped.get(row["entry_id"])
+    The query returns one row per value; rows of the same entry come together
+    (the ORDER BY groups them), and are put back together into Entry objects.
+    """
+    entries, values, fields, paths = db.entries.c, db.entry_values.c, db.fields.c, db.categories.c
+    query = (
+        select(
+            entries.id,
+            entries.date,
+            paths.name.label("category"),
+            fields.key,
+            fields.type,
+            values.value_number,
+            values.value_text,
+        )
+        .join(db.categories, paths.id == entries.category_id)
+        .join(db.entry_values, values.entry_id == entries.id)
+        .join(db.fields, fields.id == values.field_id)
+        # The user filter is what keeps users apart: only this user's rows can match.
+        .where(entries.user_id == _user_id(conn, username), *conditions)
+        # Newest date first, then newest added; id last, so ties always come out the same.
+        # Inside one entry: the category's own field order.
+        .order_by(entries.date.desc(), entries.created_at.desc(), entries.id, fields.position)
+    )
+    grouped: dict[str, Entry] = {}  # dicts keep insertion order, so the ORDER BY is kept
+    for row in conn.execute(query):
+        entry = grouped.get(row.id)
         if entry is None:
-            entry = Entry(row["entry_id"], date.fromisoformat(row["date"]), row["category"], {})
-            grouped[row["entry_id"]] = entry
-        # If the field type is unknown, keep the raw text rather than failing.
-        field_type = field_types.get((row["category"], row["field"]), "text")
-        entry.values[row["field"]] = _text_to_value(field_type, row["value"])
-
+            entry = grouped[row.id] = Entry(row.id, row.date, row.category, {})
+        entry.values[row.key] = _from_database(row)
     return list(grouped.values())
 
 
-def _field_types(username: str) -> dict[tuple[str, str], str]:
-    """Map (category name, field name) -> field type, for all the user's categories.
-
-    Archived categories are included on purpose: without them, old entries of an
-    archived category would come back as text ("60") instead of numbers (60.0).
-    """
-    return {
-        (category.name, field.name): field.type
-        for category in categories.list_categories(username, include_archived=True)
-        for field in category.fields
+def _save_values(
+    conn: Connection, entry_id: str, category_id: int, values: dict[str, FieldValue]
+) -> None:
+    """Insert one entry_values row per value (field names -> this path's field ids)."""
+    field_ids = {
+        row.key: row.id
+        for row in conn.execute(
+            select(db.fields.c.key, db.fields.c.id).where(db.fields.c.category_id == category_id)
+        )
     }
+    # A list of dicts: one INSERT statement sent with many rows ("executemany").
+    conn.execute(
+        insert(db.entry_values),
+        [
+            {"entry_id": entry_id, "field_id": field_ids[name], **_to_database(value)}
+            for name, value in values.items()
+        ],
+    )
 
 
-# ---------------- files ----------------
+def _to_database(value: FieldValue) -> dict[str, float | str | None]:
+    """Which column a value goes in: text in value_text, everything else in value_number."""
+    if isinstance(value, str):
+        return {"value_number": None, "value_text": value}
+    # bool before the rest: True is also an int in Python. yes/no is stored as 1 or 0,
+    # so the database can count "how many days yes" with a simple SUM.
+    return {"value_number": float(value), "value_text": None}
 
 
-def _read_rows(username: str) -> list[dict[str, str]]:
-    """Load all rows of this user's entries.csv ([] if there are none yet)."""
-    path = file_storage.user_file(username, ENTRIES_FILENAME)
-    return file_storage.read_csv(path, config.ENTRY_COLUMNS)
+def _from_database(row: Row[Any]) -> FieldValue:
+    """Turn a saved value back into its Python type, based on the field type.
 
-
-def _write_rows(username: str, rows: list[dict[str, str]]) -> None:
-    """Save all rows of this user's entries.csv, replacing the old file safely."""
-    path = file_storage.user_file(username, ENTRIES_FILENAME)
-    file_storage.write_csv(path, config.ENTRY_COLUMNS, rows)
+    This trusts the database (the value was checked when saved), so it doesn't re-apply
+    the rules: an old value stays readable even if a rule, like the text limit, changes.
+    """
+    if row.type == "text":
+        return row.value_text
+    if row.type == "scale":
+        return int(row.value_number)
+    if row.type == "yes/no":
+        return row.value_number == 1
+    return float(row.value_number)

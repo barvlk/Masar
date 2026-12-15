@@ -1,19 +1,21 @@
 """Tests for core/entries.py: logging, listing, editing and deleting entries.
 
-conftest.py points the data folder at a temporary folder for every test.
+conftest.py gives every test its own empty database (in a temporary folder).
 """
 
 import re
 from datetime import UTC, date, datetime, timedelta
 
 import pytest
+from sqlalchemy import func, insert, select
+from sqlalchemy.exc import IntegrityError
 from support.old_study import add_study_with_yes_no
 from support.users import make_accounts
 
 from tracker.core import categories, entries
 from tracker.core.categories import CategoryError
 from tracker.core.entries import EntryError
-from tracker.storage import file_storage
+from tracker.storage import database as db
 
 # 21:30 in London (UTC) on Dec 14 is already 00:30 on Dec 15 in Riyadh (UTC+3).
 NOW = datetime(2026, 12, 14, 21, 30, tzinfo=UTC)
@@ -78,7 +80,7 @@ def test_unknown_time_zone_is_refused(bad: str) -> None:
 
 
 def test_added_entry_comes_back_with_the_right_types() -> None:
-    """Saved as text in the CSV, read back as float / int / bool / str."""
+    """Saved as numbers or text in the database, read back as float / int / bool / str."""
     added = add_study("45", focus="4", goal_met="yes", subject=" Calculus ")
     [loaded] = entries.list_entries("ali")
     assert loaded == added
@@ -86,13 +88,106 @@ def test_added_entry_comes_back_with_the_right_types() -> None:
     assert loaded.date == RIYADH_TODAY
 
 
-def test_csv_stores_clean_text_in_long_format() -> None:
-    """One row per filled field; 45.0 -> "45", True -> "yes"."""
-    entry = add_study("45", goal_met="y")
-    path = file_storage.user_file("ali", entries.ENTRIES_FILENAME)
-    rows = file_storage.read_csv(path, ("entry_id", "date", "category", "field", "value"))
-    assert [(r["field"], r["value"]) for r in rows] == [("duration", "45"), ("goal_met", "yes")]
-    assert {r["entry_id"] for r in rows} == {entry.entry_id}
+def saved_values() -> list[tuple[float | None, str | None]]:
+    """Every saved (value_number, value_text) pair, read straight from the database."""
+    with db.get_engine().connect() as conn:
+        rows = conn.execute(select(db.entry_values.c.value_number, db.entry_values.c.value_text))
+        return sorted((tuple(row) for row in rows), key=str)
+
+
+def table_size(table: object) -> int:
+    with db.get_engine().connect() as conn:
+        return conn.execute(select(func.count()).select_from(table)).scalar_one()
+
+
+def test_one_row_per_filled_field_numbers_and_text_apart() -> None:
+    """yes/no is saved as 1 or 0 and numbers as numbers, so the database can add them up."""
+    add_study("45", focus="4", goal_met="no", subject="Math")
+    assert saved_values() == sorted(
+        [(45.0, None), (4.0, None), (0.0, None), (None, "Math")], key=str
+    )
+    assert table_size(db.entries) == 1
+
+
+def test_yes_and_no_come_back_as_true_and_false() -> None:
+    """True is saved as 1.0: it must come back as True, not as the number 1.0."""
+    yes = add_study("45", goal_met="yes")
+    no = add_study("45", goal_met="no")
+    assert entries.get_entry("ali", yes.entry_id).values["goal_met"] is True
+    assert entries.get_entry("ali", no.entry_id).values["goal_met"] is False
+
+
+def test_the_database_refuses_a_value_with_two_kinds() -> None:
+    """The exactly_one_value rule lives in the database itself."""
+    entry = add_study("45")
+    with db.get_engine().connect() as conn:
+        field = conn.execute(select(db.fields.c.id).where(db.fields.c.key == "focus")).scalar()
+    with pytest.raises(IntegrityError), db.get_engine().begin() as conn:
+        conn.execute(
+            insert(db.entry_values).values(
+                entry_id=entry.entry_id, field_id=field, value_number=3, value_text="3"
+            )
+        )
+
+
+def test_a_failed_save_leaves_nothing_half_saved(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The entry and its values are ONE transaction: an error in the middle undoes both."""
+
+    def broken(*_args: object) -> None:
+        raise RuntimeError("the disk is full")
+
+    monkeypatch.setattr(entries, "_save_values", broken)
+    with pytest.raises(RuntimeError):
+        add_study("45")
+    assert table_size(db.entries) == 0
+
+
+def test_export_rows_keep_the_old_csv_shape() -> None:
+    """Oldest first, one row per field, 45.0 -> "45" and True -> "yes", like entries.csv was."""
+    first = add_study("45", goal_met="y")
+    second = entries.add_entry("ali", "Sleep", {"hours": "7.5"}, now=NOW)
+    assert entries.export_rows("ali") == [
+        {
+            "entry_id": first.entry_id,
+            "date": "2026-12-15",
+            "category": "Study",
+            "field": "duration",
+            "value": "45",
+        },
+        {
+            "entry_id": first.entry_id,
+            "date": "2026-12-15",
+            "category": "Study",
+            "field": "goal_met",
+            "value": "yes",
+        },
+        {
+            "entry_id": second.entry_id,
+            "date": "2026-12-15",
+            "category": "Sleep",
+            "field": "hours",
+            "value": "7.5",
+        },
+    ]
+
+
+def test_deleting_the_account_deletes_its_entries() -> None:
+    """One delete of the user row, and the database removes entries and values (CASCADE)."""
+    add_study("45", focus="4")
+    with db.get_engine().begin() as conn:
+        conn.execute(db.users.delete().where(db.users.c.username == "ali"))
+    assert table_size(db.entries) == 0
+    assert table_size(db.entry_values) == 0
+
+
+def test_a_missing_account_has_no_entries() -> None:
+    assert entries.list_entries("nobody") == []
+
+
+def test_a_malformed_username_is_refused_loudly() -> None:
+    """ "../sara" can only come from a bug or an attack: an error, not just "nothing"."""
+    with pytest.raises(ValueError):
+        entries.list_entries("../sara")
 
 
 def test_skipped_fields_are_not_saved() -> None:
@@ -174,7 +269,7 @@ def test_list_is_newest_first_and_can_filter_by_category() -> None:
 
 
 def test_users_cannot_see_or_change_each_others_entries() -> None:
-    """sara's file doesn't contain ali's entry, so she can't list, edit or delete it."""
+    """Every query asks for the user too, so sara can't list, edit or delete ali's entry."""
     entry = add_study("45")
     assert entries.list_entries("sara") == []
     with pytest.raises(EntryError, match="No entry found"):
@@ -287,7 +382,7 @@ def test_get_entry_returns_my_entry() -> None:
 
 
 def test_get_entry_of_another_user_is_not_found() -> None:
-    """An id from someone else's file is simply unknown in mine."""
+    """An id of someone else's entry is simply unknown for me."""
     entry = add_study("45")
     with pytest.raises(EntryError):
         entries.get_entry("sara", entry.entry_id)

@@ -16,7 +16,7 @@ from support.users import email_of, new_account
 
 from tracker import config
 from tracker.auth import accounts
-from tracker.core import categories, entries
+from tracker.core import categories, entries, resources
 from tracker.storage import database as db
 from tracker.storage import file_storage
 
@@ -366,9 +366,11 @@ def test_account_summary_of_unknown_user_raises() -> None:
 
 
 def give_data(name: str) -> Path:
-    """Give the user a path (database) and an entry (still a file), and return the folder."""
+    """Give the user a path and an entry (database) and a resource (still a file, until
+    C4b-6), and return the user's folder."""
     categories.add_template(name, "Study")
     entries.add_entry(name, "Study", {"duration": "30"})
+    resources.add_resource(name, "Study", "Calculus videos")
     folder = config.USERS_DIR / name
     assert folder.is_dir()
     return folder
@@ -382,6 +384,7 @@ def test_delete_removes_the_folder_and_the_account(ali: str) -> None:
     assert not folder.exists()
     assert "ali" not in usernames()
     assert emails() == {}
+    assert entries.list_entries("ali") == []  # gone with the account (CASCADE)
     assert "ali" not in attempts()
     with pytest.raises(accounts.LoginError):
         accounts.login("ali", PASSWORD)
