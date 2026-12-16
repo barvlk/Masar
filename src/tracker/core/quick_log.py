@@ -11,6 +11,7 @@ No web code here: the web page asks these functions and only draws the answers.
 from collections import Counter
 from collections.abc import Iterable, Mapping
 
+from tracker.core import units
 from tracker.core.entries import Entry
 from tracker.core.templates import Category, Field
 from tracker.core.validation import FieldValue
@@ -83,7 +84,14 @@ def personal_presets(field: Field, history: Iterable[Entry]) -> tuple[FieldValue
     defaults = preset_values(field)
     if field.type != "number":
         return defaults
-    past = [entry.values[field.name] for entry in history if field.name in entry.values]
+    past = [
+        entry.values[field.name]
+        for entry in history
+        if field.name in entry.values
+        # An old value the rules refuse today (a 0 from before, 30 hours) never
+        # becomes a button: pressing it would only bring an error.
+        and units.in_range(float(entry.values[field.name]), field.unit)
+    ]
     if len(past) < MIN_HISTORY:
         return defaults
     # Counter.most_common: the values sorted by how often they appear (ties: first seen).

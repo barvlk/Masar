@@ -43,10 +43,32 @@ def test_empty_removes_the_goal() -> None:
     assert categories.get_category("ali", "Study").daily_goal is None
 
 
-@pytest.mark.parametrize("bad", ["0", "-5", "abc", "1e9", "2000000"])
+@pytest.mark.parametrize("bad", ["0", "-5", "abc", "1e9", "2000000", "1441"])
 def test_bad_goals_are_refused(bad: str) -> None:
-    with pytest.raises(CategoryError, match=re.escape(categories.GOAL_VALUE_ERROR)):
+    """Study counts minutes: a goal above a whole day (1,440) is refused too."""
+    with pytest.raises(categories.GoalValueError, match="at most 1,440") as caught:
         categories.set_daily_goal("ali", "Study", bad)
+    assert caught.value.maximum == 1440
+    assert caught.value.unit == "minutes"
+
+
+def test_a_goal_error_is_still_a_category_error() -> None:
+    """Callers that only know CategoryError keep working."""
+    with pytest.raises(CategoryError):
+        categories.set_daily_goal("ali", "Study", "0")
+
+
+@pytest.mark.parametrize(
+    ("goal", "ok"), [("24", True), ("8.5", True), ("24.5", False), ("30", False)]
+)
+def test_a_sleep_goal_follows_the_hours_limit(goal: str, ok: bool) -> None:
+    """The bug: a daily sleep goal of 30 hours was accepted."""
+    categories.add_template("ali", "Sleep")
+    if ok:
+        assert categories.set_daily_goal("ali", "Sleep", goal).daily_goal == float(goal)
+    else:
+        with pytest.raises(categories.GoalValueError, match="at most 24"):
+            categories.set_daily_goal("ali", "Sleep", goal)
 
 
 def test_a_path_without_a_number_main_field_has_no_goal() -> None:

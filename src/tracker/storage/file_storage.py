@@ -1,7 +1,7 @@
 """Files on disk. The app's data lives in the database (storage/database.py); files are for:
 
 - writing what the user takes away: the export ZIP, chart PNGs;
-- each user's folder, data/users/<username>/ (their uploaded background picture),
+- each user's folder, data/users/<username>/,
   with the guard that keeps every path inside it, and deleting it with the account;
 - READING the JSON and CSV files from before the database, to move them in (C5).
 
@@ -103,19 +103,17 @@ def read_csv(path: Path, columns: Sequence[str]) -> list[dict[str, str]]:
     return rows
 
 
-def write_zip(path: Path, files: dict[str, str | bytes]) -> None:
-    """Save several files into one ZIP archive, safely (all-or-nothing).
+def write_zip(path: Path, files: dict[str, str]) -> None:
+    """Save several text files into one ZIP archive, safely (all-or-nothing).
 
-    `files` maps the name inside the ZIP (e.g. "entries.csv") to its content:
-    text (saved as UTF-8) or bytes (saved as they are, e.g. a picture).
+    `files` maps the name inside the ZIP (e.g. "entries.csv") to its text content.
     """
 
     def dump(file: BinaryIO) -> None:
         # ZIP_DEFLATED compresses the files; the default (ZIP_STORED) doesn't.
         with zipfile.ZipFile(file, "w", compression=zipfile.ZIP_DEFLATED) as archive:
-            for name, content in files.items():
-                data = content.encode("utf-8") if isinstance(content, str) else content
-                archive.writestr(name, data)
+            for name, text in files.items():
+                archive.writestr(name, text.encode("utf-8"))
 
     _atomic_write(path, dump)
 
@@ -123,16 +121,6 @@ def write_zip(path: Path, files: dict[str, str | bytes]) -> None:
 def write_bytes(path: Path, data: bytes) -> None:
     """Save raw bytes (e.g. a PNG chart) safely: all-or-nothing, folder created if needed."""
     _atomic_write(path, lambda file: file.write(data))
-
-
-def read_bytes(path: Path) -> bytes:
-    """Return a file's raw bytes (e.g. the uploaded background, for the export ZIP)."""
-    return path.read_bytes()
-
-
-def delete_file(path: Path) -> None:
-    """Delete one file. A file that is already gone is fine (nothing to do)."""
-    path.unlink(missing_ok=True)
 
 
 def _atomic_write(path: Path, write_contents: Callable[[BinaryIO], Any]) -> None:

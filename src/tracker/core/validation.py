@@ -11,13 +11,16 @@ import re
 from collections.abc import Callable
 
 from tracker import config
+from tracker.core import units
 
 FieldValue = float | int | bool | str
 
 REQUIRED_ERROR = "A value is required."
 NUMBER_ERROR = "Enter a number, like 45 or 7.5."
 NEGATIVE_ERROR = "The number can't be negative."
-NUMBER_TOO_BIG_ERROR = f"The number can be at most {config.NUMBER_MAX:,}."
+ZERO_ERROR = "The number must be above 0."  # time units: 0 minutes isn't an activity
+# Filled with the field's own limit (24 for hours, 1,440 for minutes...): see core/units.py.
+NUMBER_TOO_BIG_ERROR = "The number can be at most {maximum}."
 SCALE_ERROR = f"Enter a whole number from {config.SCALE_MIN} to {config.SCALE_MAX}."
 YES_NO_ERROR = "Enter yes or no (y/n)."
 TEXT_TOO_LONG_ERROR = f"Text can be at most {config.TEXT_MAX_LENGTH} characters."
@@ -37,10 +40,12 @@ class ValidationError(Exception):
     """Raised when a typed value doesn't fit its field. The message is safe to show the user."""
 
 
-def parse_value(field_type: str, raw: str) -> FieldValue:
+def parse_value(field_type: str, raw: str, unit: str | None = None) -> FieldValue:
     """Check `raw` against `field_type` and return it converted to the right Python type.
 
     number -> float, scale -> int, yes/no -> bool, text -> str.
+    `unit` (numbers only) sets the largest value: 24 for hours, 1,440 for minutes, and
+    config.NUMBER_MAX for a unit we don't know or no unit (core/units.py).
     Raises ValidationError if the value is wrong, and ValueError if `field_type`
     itself is unknown (that is a bug in our code, not a user mistake).
     """
@@ -51,11 +56,19 @@ def parse_value(field_type: str, raw: str) -> FieldValue:
     text = raw.strip()
     if not text:
         raise ValidationError(REQUIRED_ERROR)
+    if field_type == "number":
+        # The only type with a limit that depends on the field, so it gets it here.
+        return _parse_number(text, units.max_for(unit), units.allows_zero(unit))
     return parser(text)
 
 
-def _parse_number(text: str) -> float:
-    """Return a non-negative float up to NUMBER_MAX. Accepts Arabic digits like "٧٫٥"."""
+def format_limit(number: float) -> str:
+    """A limit for a message: 1440.0 -> "1,440", 7.5 -> "7.5"."""
+    return f"{number:,.0f}" if number == int(number) else f"{number:,}"
+
+
+def _parse_number(text: str, maximum: float = config.NUMBER_MAX, allow_zero: bool = True) -> float:
+    """Return a float from 0 (or above 0) to `maximum`. Accepts Arabic digits like "٧٫٥"."""
     if not _NUMBER_PATTERN.fullmatch(text):
         raise ValidationError(NUMBER_ERROR)
 
@@ -64,11 +77,13 @@ def _parse_number(text: str) -> float:
     number = float(text.replace("٫", "."))
     if number < 0:
         raise ValidationError(NEGATIVE_ERROR)
+    if number == 0 and not allow_zero:
+        raise ValidationError(ZERO_ERROR)
     # Without a maximum, two values like 1e308 add up to inf, and every total and
     # average in the reports breaks. A very long run of digits also becomes inf
-    # inside float(), and this check catches that too (inf > NUMBER_MAX).
-    if number > config.NUMBER_MAX:
-        raise ValidationError(NUMBER_TOO_BIG_ERROR)
+    # inside float(), and this check catches that too (inf > any maximum).
+    if number > maximum:
+        raise ValidationError(NUMBER_TOO_BIG_ERROR.format(maximum=format_limit(maximum)))
     return number
 
 

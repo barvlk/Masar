@@ -67,9 +67,6 @@ SIGNUP_RATE_LIMIT: Final[tuple[int, int]] = (5, 60 * 60)
 EMAIL_IP_RATE_LIMIT: Final[tuple[int, int]] = (10, 60 * 60)
 EMAIL_ADDRESS_RATE_LIMIT: Final[tuple[int, int]] = (3, 60 * 60)
 
-# Background uploads per account: redrawing a picture is heavy work for the server.
-UPLOAD_RATE_LIMIT: Final[tuple[int, int]] = (10, 60 * 60)
-
 # ---------------- Email ----------------
 
 # The longest address the email standards allow (RFC 5321).
@@ -102,6 +99,23 @@ SCALE_MAX: Final[int] = 5
 # Largest value a number field accepts. Far above any real daily value (minutes, pages,
 # steps), but small enough that adding up years of entries can never overflow to inf.
 NUMBER_MAX: Final[int] = 1_000_000
+
+# The largest sensible value for ONE entry (and for a daily goal), per unit. A field
+# whose unit isn't here (a unit the user typed, like "km") gets NUMBER_MAX.
+# core/units.py reads these; nothing else should repeat the numbers.
+UNIT_MAX: Final[dict[str, int]] = {
+    "minutes": 24 * 60,  # a whole day
+    "hours": 24,
+    "lessons": 100,
+    "pages": 2_000,
+    "cups": 50,
+    "steps": 150_000,  # about a 100 km walk: more is not a day, it's a typo
+}
+# Units of TIME: a day has only 24 hours, so for these the TOTAL of one field over
+# one day is checked too (20 hours of sleep + another 10 the same day is refused).
+# They must also be ABOVE 0: "0 minutes of study" isn't studying, yet it would count
+# the day in the streak and in "your week".
+TIME_UNITS: Final[frozenset[str]] = frozenset({"minutes", "hours"})
 # Profile (set at sign-up): the name we call the user by, their age and gender.
 # Age and gender let later steps suggest categories; they are never shown to anyone else.
 DISPLAY_NAME_MAX_LENGTH: Final[int] = 30

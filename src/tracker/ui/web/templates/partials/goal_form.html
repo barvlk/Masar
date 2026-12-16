@@ -14,7 +14,7 @@
     <span class="field__label">{{ t("goal.daily") }}</span>
     <span class="goal-form__row">
       <input class="input goal-form__input" name="goal" value="{{ value }}" dir="ltr" inputmode="decimal"
-             placeholder="120" autofocus
+             {% if example %}placeholder="{{ example }}"{% endif %} autofocus
              {%- if error %} aria-invalid="true" aria-describedby="goal-error"{% endif %}>
       <span class="muted">{{ unit }} {{ t("goal.per_day") }}</span>
     </span>

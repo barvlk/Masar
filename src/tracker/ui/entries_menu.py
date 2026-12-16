@@ -93,7 +93,7 @@ def ask_field_values(
             if not raw.strip():
                 break  # Skipped (or kept).
             try:
-                parse_value(field.type, raw)
+                parse_value(field.type, raw, field.unit)  # the unit sets the limit
             except ValidationError as error:
                 console.show(str(error))
                 continue

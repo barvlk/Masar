@@ -1,0 +1,72 @@
+"""What a field's unit means for its numbers: the largest sensible value, and whether it is time.
+
+A template field stores a unit KEY ("hours"). A path the user built stores the unit as
+they typed it ("ساعات", "hrs", "Minutes"). unit_key() turns both into the same key, so
+"30 hours of sleep" is refused whichever way the unit was written.
+The limits themselves live in config.UNIT_MAX (one place only).
+"""
+
+from tracker import config
+
+# What people type for the units we know -> our key. Compared after strip + casefold,
+# so "Hours", " hours " and "HOURS" all match. Arabic spellings with and without hamza/ta
+# marbuta, because people type both.
+_ALIASES: dict[str, str] = {
+    **dict.fromkeys(("hours", "hour", "hrs", "hr", "h", "ساعة", "ساعه", "ساعات", "س"), "hours"),
+    **dict.fromkeys(
+        ("minutes", "minute", "mins", "min", "دقيقة", "دقيقه", "دقائق", "دقايق", "د"), "minutes"
+    ),
+    **dict.fromkeys(("lessons", "lesson", "درس", "دروس"), "lessons"),
+    **dict.fromkeys(("pages", "page", "صفحة", "صفحه", "صفحات"), "pages"),
+    **dict.fromkeys(("cups", "cup", "كوب", "أكواب", "اكواب"), "cups"),
+    **dict.fromkeys(("steps", "step", "خطوة", "خطوه", "خطوات"), "steps"),
+}
+
+# A typical daily goal per unit, shown as the example in the goal box (placeholder).
+_GOAL_EXAMPLES: dict[str, int] = {
+    "minutes": 120,
+    "hours": 8,
+    "lessons": 2,
+    "pages": 20,
+    "cups": 8,
+    "steps": 8_000,
+}
+
+
+def unit_key(unit: str | None) -> str | None:
+    """Return our key for `unit` ("ساعات" -> "hours"), or None if we don't know it."""
+    if unit is None:
+        return None
+    return _ALIASES.get(unit.strip().casefold())
+
+
+def max_for(unit: str | None) -> float:
+    """The largest value one entry (or a daily goal) may have in this unit."""
+    key = unit_key(unit)
+    # An unknown unit (or none) still has the general ceiling, so totals never overflow.
+    return config.UNIT_MAX.get(key, config.NUMBER_MAX) if key else config.NUMBER_MAX
+
+
+def is_time(unit: str | None) -> bool:
+    """True for hours and minutes: their daily TOTAL can't pass the limit either."""
+    return unit_key(unit) in config.TIME_UNITS
+
+
+def allows_zero(unit: str | None) -> bool:
+    """False for time units (0 minutes isn't an activity); True for the rest.
+
+    A unit the user made up may well mean "0 is the goal" (0 cigarettes, 0 sodas).
+    """
+    return not is_time(unit)
+
+
+def in_range(number: float, unit: str | None) -> bool:
+    """True if `number` is a value this unit accepts (the same rules as validation)."""
+    smallest_ok = number >= 0 if allows_zero(unit) else number > 0
+    return smallest_ok and number <= max_for(unit)
+
+
+def goal_example(unit: str | None) -> int | None:
+    """A typical daily goal in this unit (for the placeholder), or None if unknown."""
+    key = unit_key(unit)
+    return _GOAL_EXAMPLES.get(key) if key else None

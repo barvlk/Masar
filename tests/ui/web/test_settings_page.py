@@ -4,10 +4,12 @@ import re
 
 import pytest
 from fastapi.testclient import TestClient
+from support.users import new_account
 from support.web_client import log_in, make_client, use_appearance
 
 from tracker.core import profile, user_settings
-from tracker.ui.web import appearance
+from tracker.ui.web import accents, appearance, csrf
+from tracker.ui.web.app import MAX_REQUEST_BYTES
 from tracker.ui.web.appearance import Appearance
 
 CHOICES = {"theme": "light", "font_scale": "1.125", "language": "ar"}
@@ -265,3 +267,73 @@ def test_one_gap_between_the_big_blocks() -> None:
     for selector in (".content {", ".categories {", ".settings {"):
         block = css[css.index(f"\n{selector}") : css.index("}", css.index(f"\n{selector}"))]
         assert "gap: var(--section-gap)" in block, selector
+
+
+# ---------------- accent color: amber or one of 8 ----------------
+
+
+def test_settings_show_the_9_swatches_with_amber_chosen(client: TestClient) -> None:
+    html = client.get("/settings").text
+    assert html.count('name="accent"') == len(accents.NAMES) == 9
+    assert re.search(r'value="amber"\s+checked', html)
+    for name in accents.NAMES:
+        assert f'id="accent-{name}"' in html
+
+
+def test_picking_a_color_saves_it_and_paints_every_page(client: TestClient) -> None:
+    client.post("/settings/appearance", data={**CHOICES, "accent": "blue"})
+    assert user_settings.get_accent("ali") == "blue"
+    blue = accents.accents_for_choice("blue")
+    assert blue is not None
+    for page in ("/today", "/settings", "/categories"):
+        html = client.get(page).text
+        assert f"--accent: {blue.dark.accent}" in html
+        assert f"--accent: {blue.light.accent}" in html
+    assert re.search(r'value="blue"\s+checked', client.get("/settings").text)
+
+
+def test_amber_replaces_nothing(client: TestClient) -> None:
+    """The theme's own colors: no override in <style> at all."""
+    client.post("/settings/appearance", data={**CHOICES, "accent": "amber"})
+    assert "--accent:" not in client.get("/today").text
+
+
+@pytest.mark.parametrize("tampered", ["gold", "#FF0000", "red; } body { display: none", ""])
+def test_a_tampered_color_name_is_ignored(client: TestClient, tampered: str) -> None:
+    client.post("/settings/appearance", data={**CHOICES, "accent": "green"})
+    response = client.post("/settings/appearance", data={**CHOICES, "accent": tampered})
+    assert response.status_code == 200  # the rest of the look is still saved
+    assert user_settings.get_accent("ali") == "green"
+
+
+def test_one_user_s_color_is_not_another_s(client: TestClient) -> None:
+    client.post("/settings/appearance", data={**CHOICES, "accent": "pink"})
+    new_account("sara", "HerSecret123")
+    sara = make_client()
+    log_in(sara, "sara", "HerSecret123")
+    assert user_settings.get_accent("sara") == "amber"
+    assert "--accent:" not in sara.get("/today").text
+
+
+def test_saving_a_color_needs_the_csrf_token(client: TestClient) -> None:
+    del client.headers[csrf.HEADER]
+    response = client.post("/settings/appearance", data={**CHOICES, "accent": "blue"})
+    assert response.status_code == 403
+    assert user_settings.get_accent("ali") == "amber"
+
+
+# ---------------- huge requests are refused before reading them ----------------
+
+
+def test_a_body_over_the_limit_is_refused(client: TestClient) -> None:
+    big = "x" * (MAX_REQUEST_BYTES + 1)
+    response = client.post("/settings/appearance", data={**CHOICES, "padding": big})
+    assert response.status_code == 413
+
+
+def test_a_body_without_a_size_is_refused(client: TestClient) -> None:
+    def pieces():  # a generator: httpx sends it in chunks, with no Content-Length
+        yield b"theme=dark"
+
+    response = client.post("/settings/appearance", content=pieces())
+    assert response.status_code == 411

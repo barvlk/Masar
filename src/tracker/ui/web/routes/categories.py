@@ -17,7 +17,7 @@ from fastapi import APIRouter, Depends, Request
 from fastapi.responses import HTMLResponse
 
 from tracker import config
-from tracker.core import categories, profile, quick_log, suggestions
+from tracker.core import categories, profile, quick_log, suggestions, units
 from tracker.core import templates as category_templates
 from tracker.core.categories import CategoryError
 from tracker.core.templates import Category, Field
@@ -267,6 +267,8 @@ def _goal_fields(category: Category, lang: str) -> dict:
         "goal": format_number(goal) if goal is not None else "",
         "goal_text": format_amount(goal, main, lang) if goal is not None else "",
         "goal_unit": labels.unit_label(main.unit, lang),
+        # The example in the empty box follows the unit (8 hours, 120 minutes...).
+        "goal_example": units.goal_example(main.unit),
     }
 
 
@@ -291,6 +293,8 @@ def _field_chip(field: Field, lang: str) -> dict:
 
 def _error(error: CategoryError, request: Request) -> str:
     """A message from core/categories.py, in the visitor's language."""
+    if isinstance(error, categories.GoalValueError):
+        return labels.goal_message(error, lang_for(request))  # says the allowed range
     return labels.category_message(str(error), lang_for(request))
 
 

@@ -284,7 +284,22 @@ def test_remove_a_goal(client: TestClient) -> None:
 
 def test_bad_goal_shows_an_arabic_message(client: TestClient) -> None:
     response = client.post("/categories/goal", data={"name": "Study", "goal": "-5"})
-    assert "الهدف رقم أكبر من 0" in response.text
+    assert "الهدف لازم يكون أكبر من 0 وبحد أقصى 1,440 دقيقة" in response.text
+
+
+def test_a_sleep_goal_above_24_hours_is_refused(client: TestClient) -> None:
+    categories.add_template("ali", "Sleep")
+    response = client.post("/categories/goal", data={"name": "Sleep", "goal": "30"})
+    assert "وبحد أقصى 24 ساعة" in response.text
+    assert categories.get_category("ali", "Sleep").daily_goal is None
+
+
+def test_the_goal_example_follows_the_unit(client: TestClient) -> None:
+    """The bug: Sleep's goal box suggested "120", copied from Study's minutes."""
+    categories.add_template("ali", "Sleep")
+    html = client.get("/categories").text
+    assert 'placeholder="120"' in html  # Study: minutes
+    assert 'placeholder="8"' in html  # Sleep: hours
 
 
 def test_no_goal_line_for_a_path_without_a_number(client: TestClient) -> None:

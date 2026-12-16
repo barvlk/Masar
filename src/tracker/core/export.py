@@ -2,7 +2,7 @@
 
 "The account belongs to the user": they can take everything out at any time.
 The ZIP holds entries.csv and resources.csv (ready for Excel), settings.json,
-account.json, profile.json, README.txt and the uploaded background picture (if any).
+account.json, profile.json and README.txt.
 The password hash is never exported.
 """
 
@@ -15,7 +15,7 @@ from pathlib import Path
 
 from tracker import config
 from tracker.auth import accounts
-from tracker.core import backgrounds, categories, entries, profile, resources
+from tracker.core import categories, entries, profile, resources
 from tracker.storage import file_storage
 
 # Excel and LibreOffice run a cell as a formula if it starts with one of these
@@ -37,7 +37,6 @@ settings.json  Your categories (active and archived), their fields, and your tim
 account.json   Your username, your email (and whether it is confirmed), when the account
                was created, and when this export was made.
 profile.json   The name you chose, your birth year and gender (empty if never set).
-background.webp  The background picture you uploaded (only if you have one).
 
 Your password is NOT in this export, on purpose.
 """
@@ -57,7 +56,7 @@ def export_user_data(
     name = summary["username"]  # normalized, and known to be a valid username
 
     account_info = {**summary, "exported_at": now.isoformat()}
-    files: dict[str, str | bytes] = {
+    files = {
         "entries.csv": _to_csv(entries.export_rows(name), config.ENTRY_COLUMNS),
         "resources.csv": _to_csv(resources.export_rows(name), config.RESOURCE_COLUMNS),
         "settings.json": _to_json(_settings(name)),
@@ -65,9 +64,6 @@ def export_user_data(
         "profile.json": _to_json(_profile(name)),
         "README.txt": README_TEXT,
     }
-    picture = backgrounds.uploaded_file(name)
-    if picture is not None:
-        files["background.webp"] = file_storage.read_bytes(picture)
     path = destination_dir / f"masar-export-{name}-{now:%Y%m%d-%H%M%S}.zip"
     file_storage.write_zip(path, files)
     return path

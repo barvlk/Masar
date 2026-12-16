@@ -41,11 +41,6 @@ For each one: the idea, which phase it fits, and how complex it is.
 - **Phase:** 3, step F13 (deploy) at the latest.
 - **Complexity:** Low.
 
-## Sidebar with a pattern or picture
-- **Idea:** The reference image has a soft pattern/picture behind the sidebar. Add it as a setting with the backgrounds (step D7), using the same overlay so the nav text stays readable.
-- **Phase:** 3, step D7.
-- **Complexity:** Low.
-
 ## Per-field min/max for numbers
 - **Idea:** Let a custom number field set its own range, e.g. "weight change" from -10 to 10, or "sleep hours" from 0 to 24. Right now every number must be 0 or more, with no upper limit.
 - **Phase:** Late Phase 1 (custom categories) or Phase 3 (the `fields` table can hold `min_value` and `max_value` columns).
@@ -85,14 +80,9 @@ For each one: the idea, which phase it fits, and how complex it is.
 - **Phase:** 3, when the Arabic web interface is built. The CLI and the templates are in English, so it only shows with Arabic custom names today.
 - **Complexity:** Low to medium.
 
-## Card color from the background picture
-- **Idea:** CLAUDE.md says the card color can come from the background too, not only the accent.
-- **Why later:** cards already sit half see-through on top of the dimmed picture, so they pick up its color by themselves. The accent is what really changes the look. `palette.py` already gives every main color, so this is easy to add if the cards look out of place.
-- **Phase:** 3 (D7-4, the settings screen) or Phase 5 polish.
-- **Complexity:** Low.
+## Picture backgrounds (dropped 2026-12-16, kept here in case)
+- **Idea:** a background picture behind the pages (gallery, own upload, daily), with the accent color taken from it by K-Means.
+- **Status:** built (upload, K-Means, accent from the picture) and then removed at the user's request: he didn't like it. The page keeps the theme's plain ink/beige background; the accent is amber or one of 8 calm colors.
+- **If it comes back:** the code is in git history: K-Means `4e5d831`, accent from a picture `f0bdae6`, upload `62e8d4c`, accent modes `a58c93d`.
+- **Complexity:** Medium (mostly restoring and reviewing old code).
 
-## Daily background from an online photo API
-- **Idea:** the "automatic daily" background from Unsplash or Pexels instead of our local gallery.
-- **Why later:** needs an API key, sends a request to an outside site on every new day, and fails without internet. The local gallery rotation does the same job for now. (Unsplash also blocks plain automated downloads.)
-- **Phase:** after deploy (F13), if the local gallery feels small.
-- **Complexity:** Medium.

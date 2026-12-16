@@ -83,8 +83,68 @@ def test_edge_number_forms_are_accepted(raw: str) -> None:
 @pytest.mark.parametrize("raw", ["1000000.5", "99999999", "9" * 400])
 def test_numbers_above_the_maximum_are_rejected(raw: str) -> None:
     """Huge values are refused with a clear message (400 nines would even become inf)."""
-    with pytest.raises(ValidationError, match=re.escape(validation.NUMBER_TOO_BIG_ERROR)):
+    with pytest.raises(ValidationError, match="at most 1,000,000"):
         parse_value("number", raw)
+
+
+# ---------------- limits per unit (core/units.py) ----------------
+
+
+@pytest.mark.parametrize(
+    ("unit", "raw"),
+    [("hours", "0.5"), ("hours", "24"), ("hours", "7.5"), ("hours", "٢٤"), ("minutes", "1440")],
+)
+def test_decimals_and_the_exact_limit_are_accepted(unit: str, raw: str) -> None:
+    assert 0 < parse_value("number", raw, unit) <= config.UNIT_MAX[unit]
+
+
+@pytest.mark.parametrize("unit", ["hours", "minutes", "دقايق", "ساعات"])
+@pytest.mark.parametrize("raw", ["0", "0.0", "٠", ".0"])
+def test_zero_time_is_refused(unit: str, raw: str) -> None:
+    """The bug: "0 minutes of study" was saved and counted the day in the streak."""
+    with pytest.raises(ValidationError, match=re.escape(validation.ZERO_ERROR)):
+        parse_value("number", raw, unit)
+
+
+@pytest.mark.parametrize("unit", ["cups", "pages", "km", None])
+def test_zero_is_fine_for_units_that_aren_t_time(unit: str | None) -> None:
+    """0 cigarettes or 0 cups can be a real answer."""
+    assert parse_value("number", "0", unit) == 0
+
+
+@pytest.mark.parametrize(
+    ("unit", "raw", "shown"),
+    [("hours", "30", "24"), ("hours", "24.01", "24"), ("minutes", "2000", "1,440")],
+)
+def test_above_the_unit_limit_is_refused_with_the_limit(unit: str, raw: str, shown: str) -> None:
+    with pytest.raises(ValidationError, match=f"at most {shown}"):
+        parse_value("number", raw, unit)
+
+
+@pytest.mark.parametrize("unit", ["ساعات", " Hours ", "hrs", "ساعه"])
+def test_typed_units_get_the_same_limit(unit: str) -> None:
+    """A path the user built may write the unit any way: hours are still at most 24."""
+    with pytest.raises(ValidationError, match="at most 24"):
+        parse_value("number", "30", unit)
+
+
+@pytest.mark.parametrize("unit", ["hours", "minutes"])
+def test_negative_and_text_are_still_refused_with_a_unit(unit: str) -> None:
+    with pytest.raises(ValidationError, match=re.escape(validation.NEGATIVE_ERROR)):
+        parse_value("number", "-1", unit)
+    with pytest.raises(ValidationError, match=re.escape(validation.NUMBER_ERROR)):
+        parse_value("number", "eight", unit)
+
+
+def test_an_unknown_unit_keeps_the_general_ceiling() -> None:
+    assert parse_value("number", "5000", "km") == 5000
+    with pytest.raises(ValidationError, match="at most 1,000,000"):
+        parse_value("number", "1000001", "km")
+
+
+@pytest.mark.parametrize(("number", "shown"), [(24, "24"), (1440.0, "1,440"), (7.5, "7.5")])
+def test_format_limit(number: float, shown: str) -> None:
+    assert validation.format_limit(number) == shown
 
 
 def test_two_maximum_values_still_add_up_to_a_real_number() -> None:

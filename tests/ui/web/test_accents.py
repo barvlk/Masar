@@ -1,12 +1,19 @@
-"""Tests for ui/web/accents.py: accent colors made from one base color, for both themes."""
+"""Tests for ui/web/accents.py: amber or one of 8 calm colors, fitted to both themes."""
 
 import colorsys
 import re
 
 import pytest
 
-from tracker.algorithms.contrast import AA_LARGE_TEXT, AA_NORMAL_TEXT, contrast_ratio, parse_hex
-from tracker.algorithms.palette import to_hex
+from tracker.algorithms.contrast import (
+    AA_LARGE_TEXT,
+    AA_NORMAL_TEXT,
+    contrast_ratio,
+    parse_hex,
+    to_hex,
+)
+from tracker.storage import database
+from tracker.ui.web import accents
 from tracker.ui.web.accents import THEME_COLORS, ThemeAccent, accents_from
 from tracker.ui.web.templating import STATIC_DIR
 
@@ -45,11 +52,8 @@ def test_theme_colors_are_the_same_as_in_theme_css(theme: str) -> None:
         assert in_css[name] == value, f"{theme}: --{name}"
 
 
-@pytest.mark.parametrize("base", wheel())
-def test_every_color_passes_every_theme_pair(base: str) -> None:
+def assert_passes_every_pair(made: accents.Accents) -> None:
     """The same pairs tests/ui/web/test_theme.py checks for theme.css itself."""
-    made = accents_from(base)
-    assert made is not None
     for theme, accent in (("dark", made.dark), ("light", made.light)):
         colors = THEME_COLORS[theme]
         for page in ("bg", "surface", "surface-2"):
@@ -57,6 +61,54 @@ def test_every_color_passes_every_theme_pair(base: str) -> None:
         assert contrast_ratio(colors["on-accent"], accent.accent) >= AA_NORMAL_TEXT
         assert contrast_ratio(colors["text"], accent.accent_soft) >= AA_NORMAL_TEXT
         assert contrast_ratio(accent.accent_text, accent.accent_soft) >= AA_LARGE_TEXT
+
+
+@pytest.mark.parametrize("base", wheel())
+def test_every_color_passes_every_theme_pair(base: str) -> None:
+    """Not only our 8: ANY base color works, so changing a choice later is safe."""
+    made = accents_from(base)
+    assert made is not None
+    assert_passes_every_pair(made)
+
+
+# ---------------- the 9 choices ----------------
+
+
+def test_the_names_are_the_ones_the_database_accepts() -> None:
+    """accents.py and the CHECK in database.py must list the same names."""
+    assert accents.NAMES == database.ACCENT_NAMES
+    assert accents.NAMES[0] == accents.DEFAULT == "amber"
+    assert len(accents.CHOICES) == 8
+
+
+@pytest.mark.parametrize("name", list(accents.CHOICES))
+def test_each_choice_passes_every_pair(name: str) -> None:
+    made = accents.accents_for_choice(name)
+    assert made is not None
+    assert_passes_every_pair(made)
+
+
+def test_the_choices_look_different_from_each_other() -> None:
+    """8 different colors on screen, not two that look the same."""
+    fills = [accents.accents_for_choice(name).dark.accent for name in accents.CHOICES]  # type: ignore[union-attr]
+    assert len(set(fills)) == len(fills)
+
+
+@pytest.mark.parametrize("theme", ["dark", "light"])
+def test_amber_is_the_theme_s_own_colors(theme: str) -> None:
+    """The amber swatch shows exactly what theme.css draws when nothing is replaced."""
+    own = getattr(accents.THEME_OWN, theme)
+    in_css = css_colors(theme)
+    assert (own.accent, own.accent_text, own.accent_soft) == (
+        in_css["accent"],
+        in_css["accent-text"],
+        in_css["accent-soft"],
+    )
+
+
+@pytest.mark.parametrize("name", ["amber", "", "gold", "#FF0000", "BLUE"])
+def test_amber_or_an_unknown_name_replaces_nothing(name: str) -> None:
+    assert accents.accents_for_choice(name) is None
 
 
 def _hue(color: str) -> float:

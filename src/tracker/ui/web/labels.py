@@ -15,7 +15,7 @@ import re
 
 from tracker import config
 from tracker.auth import accounts, rules
-from tracker.core import categories, profile
+from tracker.core import categories, profile, validation
 from tracker.core.templates import Field
 
 LANGUAGES = ("ar", "en")
@@ -114,6 +114,37 @@ TEXTS: dict[str, tuple[str, str]] = {
     "entries.undone": ("اتلغى التسجيل", "Entry undone"),
     "entries.back": ("رجوع", "Back"),
     "quicklog.bad_value": ("قيمة غير صحيحة في: {field}", "Invalid value in: {field}"),
+    # The allowed range, so the user knows what to type instead (limits: core/units.py).
+    "quicklog.number_range": (
+        "{field}: اكتب رقم من 0 إلى {maximum} {unit}",
+        "{field}: enter a number from 0 to {maximum} {unit}",
+    ),
+    # Time units: 0 is refused (0 minutes would still count the day in the streak).
+    "quicklog.number_range_positive": (
+        "{field}: اكتب رقم أكبر من 0 وحتى {maximum} {unit}",
+        "{field}: enter a number above 0, up to {maximum} {unit}",
+    ),
+    # The hint inside an empty number box.
+    "quicklog.range_hint": ("0 – {maximum}", "0 – {maximum}"),
+    "quicklog.range_hint_positive": ("أكبر من 0 وحتى {maximum}", "above 0, up to {maximum}"),
+    "quicklog.scale_range": (
+        "{field}: اختر رقم من {low} إلى {high}",
+        "{field}: choose a number from {low} to {high}",
+    ),
+    "quicklog.text_too_long": (
+        "{field}: النص بحد أقصى {maximum} حرف",
+        "{field}: at most {maximum} characters",
+    ),
+    "quicklog.daily_total": (
+        "مجموع {field} في هذا اليوم بيصير {total} {unit}، واليوم ما يتحمل أكثر من {maximum}"
+        " (مسجّل قبل: {already})",
+        "{field} for this day would add up to {total} {unit}, but a day holds at most"
+        " {maximum} (already logged: {already})",
+    ),
+    "goal.range": (
+        "الهدف لازم يكون أكبر من 0 وبحد أقصى {maximum} {unit}",
+        "The goal must be above 0 and at most {maximum} {unit}",
+    ),
     "buttons.title": ("الأزرار", "Buttons"),
     "buttons.new_category": ("مسار جديد", "New path"),
     "buttons.search": ("بحث", "Search"),
@@ -138,60 +169,17 @@ TEXTS: dict[str, tuple[str, str]] = {
     "settings.age": ("العمر", "Age"),
     "settings.gender": ("الجنس", "Gender"),
     "settings.login_name": ("اسم الدخول", "Login name"),
-    "settings.background": ("الخلفية", "Background"),
-    "settings.background.none": (
-        "الحين الخلفية الافتراضية حق الثيم. ارفع صورة تحبها وتصير ورا كل صفحاتك.",
-        "You have the theme's own background. Upload a picture to see it behind every page.",
-    ),
-    "settings.background.current": ("خلفيتك الحالية", "Your current background"),
-    "settings.background.choose": ("اختر صورة للخلفية", "Choose a background picture"),
-    "settings.background.upload": ("ارفع", "Upload"),
-    "settings.background.uploading": ("نرفع…", "Uploading…"),
-    "settings.background.hint": (
-        "PNG أو JPG أو WEBP، بحد أقصى 5MB. نمسح من الصورة موقع التصوير وأي بيانات مخفية.",
-        "PNG, JPG or WEBP, up to 5 MB. We remove the location and any hidden data from it.",
-    ),
-    "settings.background.remove": ("إزالة الخلفية", "Remove background"),
-    "settings.background.saved": (
-        "تم! صارت صورتك الخلفية.",
-        "Done! Your picture is now the background.",
-    ),
-    "settings.background.removed": ("رجعنا للخلفية الافتراضية.", "Back to the default background."),
-    "settings.background.too_big": (
-        "الصورة أكبر من 5MB. جرّب صورة أصغر.",
-        "The picture is bigger than 5 MB. Try a smaller one.",
-    ),
-    "settings.background.not_an_image": (
-        "هذا الملف مو صورة PNG أو JPG أو WEBP.",
-        "This file isn't a PNG, JPG or WEBP picture.",
-    ),
-    "settings.background.too_many_pixels": (
-        "أبعاد الصورة كبيرة مرة. جرّب صورة أصغر.",
-        "The picture's dimensions are too large. Try a smaller one.",
-    ),
     "settings.accent": ("لون التمييز", "Accent color"),
-    "settings.accent.theme": ("لون الثيم", "Theme color"),
-    "settings.accent.auto": ("من الخلفية", "From the background"),
-    "settings.accent.custom": ("أختار بنفسي", "I'll pick"),
-    "settings.accent.pick": ("لونك", "Your color"),
-    "settings.accent.hint": (
-        "لون الأزرار والعنصر المختار. نهدّيه ونضبط إضاءته عشان يبان زين في الوضعين.",
-        "Buttons and the selected item. We calm it and adjust it to read well in both themes.",
-    ),
-    "settings.accent.needs_picture": (
-        "عشان ناخذه من الخلفية، ارفع صورة أول.",
-        "To take it from the background, upload a picture first.",
-    ),
-    "settings.accent.saved": ("انحفظ لون التمييز.", "Accent color saved."),
-    "settings.accent.no_colors": (
-        "ما لقينا لون واضح في الخلفية، فبقى لون الثيم.",
-        "No clear color in the background, so the theme color stays.",
-    ),
-    "settings.accent.bad_color": ("اختر لون صحيح.", "Choose a valid color."),
-    "settings.background.too_often": (
-        "رفعت صور كثير الحين. جرّب بعد شوي.",
-        "Too many uploads for now. Try again in a while.",
-    ),
+    # The names of the swatches (read by screen readers and shown on hover).
+    "settings.accent.amber": ("كهرماني", "Amber"),
+    "settings.accent.red": ("أحمر", "Red"),
+    "settings.accent.orange": ("برتقالي", "Orange"),
+    "settings.accent.yellow": ("أصفر", "Yellow"),
+    "settings.accent.green": ("أخضر", "Green"),
+    "settings.accent.teal": ("تركوازي", "Teal"),
+    "settings.accent.blue": ("أزرق", "Blue"),
+    "settings.accent.purple": ("بنفسجي", "Purple"),
+    "settings.accent.pink": ("وردي", "Pink"),
     "gender.male": ("ذكر", "Male"),
     "gender.female": ("أنثى", "Female"),
     # ---- account pages ----
@@ -639,7 +627,6 @@ _CATEGORY_MESSAGES_AR = (
     ),
     (categories.FIELD_LABEL_DUPLICATE_ERROR, "فيه حقلين بنفس الاسم: {name}."),
     (categories.GOAL_NEEDS_NUMBER_ERROR, "الهدف اليومي لمسار حقله الأساسي رقم."),
-    (categories.GOAL_VALUE_ERROR, f"الهدف رقم أكبر من 0، وبحد أقصى {config.NUMBER_MAX:,}."),
     (categories.FIELD_TYPE_ERROR, "اختر نوع كل حقل."),
     (
         categories.FIELD_UNIT_ERROR,
@@ -670,6 +657,17 @@ def category_message(message: str, lang: str) -> str:
             wanted = _as_paths(english) if lang == "en" else arabic
             return wanted.format(name=category_name(name, lang)) if name else wanted
     return _as_paths(message) if lang == "en" else message
+
+
+def goal_message(error: categories.GoalValueError, lang: str) -> str:
+    """The goal's allowed range in `lang`, with its unit: "... at most 24 h"."""
+    maximum = validation.format_limit(error.maximum)
+    return tidy(t("goal.range", lang, maximum=maximum, unit=unit_label(error.unit, lang)))
+
+
+def tidy(text: str) -> str:
+    """One space between words: a message with no unit has none left over ("24  (")."""
+    return " ".join(text.split())
 
 
 def _as_paths(text: str) -> str:

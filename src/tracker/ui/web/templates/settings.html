@@ -37,6 +37,25 @@
         </div>
       </div>
 
+      {# The accent color: amber (the theme's own) or one of 8 calm colors. Each swatch
+         carries its colors for both themes, so app.js can preview it before saving.
+         The values are #RRGGBB made by accents.py, never text from the user. #}
+      <div class="field">
+        <span class="field__label" id="accent-label">{{ t("settings.accent") }}</span>
+        <div class="swatches" role="radiogroup" aria-labelledby="accent-label">
+          {% for name, colors in accent_choices %}
+          <input type="radio" name="accent" id="accent-{{ name }}" value="{{ name }}"
+                 {% if accent == name %}checked{% endif %}
+                 data-dark="{{ colors.dark.accent }} {{ colors.dark.accent_text }} {{ colors.dark.accent_soft }}"
+                 data-light="{{ colors.light.accent }} {{ colors.light.accent_text }} {{ colors.light.accent_soft }}">
+          <label class="swatch" for="accent-{{ name }}" title="{{ t("settings.accent." ~ name) }}"
+                 style="--swatch-dark: {{ colors.dark.accent }}; --swatch-light: {{ colors.light.accent }}">
+            <span class="visually-hidden">{{ t("settings.accent." ~ name) }}</span>
+          </label>
+          {% endfor %}
+        </div>
+      </div>
+
       <div class="field">
         <span class="field__label" id="language-label">{{ t("settings.language") }}</span>
         {# Each language is written in itself, so anyone can find their own. #}
@@ -60,70 +79,6 @@
       </div>
     </div>
   </form>
-
-  {# The background: its own forms, because a file goes as multipart/form-data and the
-     page reloads after it (the picture is behind every page, not only this card). #}
-  <section class="card settings-group" id="background">
-    <h2 class="section-title">{{ t("settings.background") }}</h2>
-    {% if background_notice %}
-      {% if notice_is_error %}<p class="form-error" role="alert">{{ t(background_notice) }}</p>
-      {% else %}<p class="form-notice" role="status">{{ t(background_notice) }}</p>{% endif %}
-    {% endif %}
-
-    {% if background_url %}
-      <img class="background-preview" src="{{ background_url }}" alt="{{ t("settings.background.current") }}">
-    {% else %}
-      <p class="muted">{{ t("settings.background.none") }}</p>
-    {% endif %}
-
-    <form class="upload-form" method="post" action="/settings/background"
-          enctype="multipart/form-data" data-submit-once>
-      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-      {# accept= only filters the file picker; the server checks the real type. #}
-      <input type="file" name="picture" required aria-label="{{ t("settings.background.choose") }}"
-             accept="image/png,image/jpeg,image/webp"
-             data-max-bytes="{{ max_upload_bytes }}" data-too-big="{{ t("settings.background.too_big") }}">
-      <button class="btn btn--primary" type="submit" data-busy-label="{{ t("settings.background.uploading") }}">
-        {{ icon("upload") }}{{ t("settings.background.upload") }}</button>
-    </form>
-    <p class="field__hint">{{ t("settings.background.hint") }}</p>
-
-    {% if background_url %}
-    <form method="post" action="/settings/background/remove">
-      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-      <button class="btn btn--ghost" type="submit">{{ icon("trash-2") }}{{ t("settings.background.remove") }}</button>
-    </form>
-    {% endif %}
-  </section>
-
-  {# The accent color: the theme's own, taken from the background, or picked. The server
-     calms it and fits a lighter/darker version per theme, so it always stays readable. #}
-  <section class="card settings-group" id="accent">
-    <h2 class="section-title" id="accent-label">{{ t("settings.accent") }}</h2>
-    {% if accent_notice %}
-      {% if notice_is_error %}<p class="form-error" role="alert">{{ t(accent_notice) }}</p>
-      {% else %}<p class="form-notice" role="status">{{ t(accent_notice) }}</p>{% endif %}
-    {% endif %}
-    <form class="accent-form" method="post" action="/settings/accent" data-submit-once>
-      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-      <div class="segmented" role="radiogroup" aria-labelledby="accent-label">
-        {% for mode in accent_modes %}
-        <input type="radio" name="accent_mode" id="accent-{{ mode }}" value="{{ mode }}"
-               {% if accent_mode == mode %}checked{% endif %}>
-        <label for="accent-{{ mode }}">{{ t("settings.accent." ~ mode) }}</label>
-        {% endfor %}
-      </div>
-      <label class="accent-form__pick">
-        <span class="field__label">{{ t("settings.accent.pick") }}</span>
-        <input type="color" name="accent_color" value="{{ accent_pick | lower }}">
-      </label>
-      <p class="field__hint">{{ t("settings.accent.hint") }}
-        {%- if not background_url %} {{ t("settings.accent.needs_picture") }}{% endif %}</p>
-      <div>
-        <button class="btn btn--primary" type="submit">{{ icon("check") }}{{ t("save") }}</button>
-      </div>
-    </form>
-  </section>
 
   {# A separate form: forms can't be nested, and logging out has nothing to do with saving. #}
   <section class="card settings-group">

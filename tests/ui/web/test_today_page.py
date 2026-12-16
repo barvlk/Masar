@@ -141,7 +141,7 @@ def test_empty_save_comes_back_into_the_window(client: TestClient) -> None:
 
 def test_bad_value_names_the_field_and_keeps_what_was_typed(client: TestClient) -> None:
     response = log(client, duration="other", duration__other="abc", subject="فيزياء")
-    assert labels.t("quicklog.bad_value", "ar", field="المدة") in response.text
+    assert "المدة: اكتب رقم أكبر من 0 وحتى 1,440 دقيقة" in response.text
     assert 'value="abc"' in response.text
     assert 'value="فيزياء"' in response.text
 
@@ -487,7 +487,7 @@ def test_goal_window_shows_the_current_goal_and_can_remove_it(client: TestClient
 def test_bad_goal_comes_back_into_the_window(client: TestClient) -> None:
     response = client.post("/today/goal", data={"_category": "Study", "goal": "-3"})
     assert response.headers["HX-Retarget"] == "#log-dialog-body"
-    assert "الهدف رقم أكبر من 0" in response.text
+    assert "الهدف لازم يكون أكبر من 0 وبحد أقصى 1,440 دقيقة" in response.text
     assert 'value="-3"' in response.text  # what was typed is kept
 
 
@@ -557,3 +557,75 @@ def test_toasts_sit_at_the_top() -> None:
     css = (STATIC_DIR / "css" / "components.css").read_text(encoding="utf-8")
     toasts = _css_block(css, ".toasts")
     assert "inset-block-start" in toasts and "inset-block-end" not in toasts
+
+
+# ---------------- limits per unit (core/units.py) ----------------
+
+
+def log_sleep(client: TestClient, hours: str):
+    return client.post(
+        "/today/log", data={"_category": "Sleep", "hours": "other", "hours__other": hours}
+    )
+
+
+@pytest.mark.parametrize(
+    ("hours", "saved"),
+    [("-1", False), ("0", False), ("24", True), ("24.5", False), ("abc", False), ("7.5", True)],
+)
+def test_sleep_hours_follow_the_hours_limit(client: TestClient, hours: str, saved: bool) -> None:
+    """The bugs: 30 hours (and 0 hours) of sleep were accepted. Now above 0 up to 24."""
+    categories.add_template("ali", "Sleep")
+    response = log_sleep(client, hours)
+    assert bool(entries.list_entries("ali", "Sleep")) is saved
+    if not saved:
+        assert "اكتب رقم أكبر من 0 وحتى 24 ساعة" in response.text
+        assert response.headers["HX-Retarget"] == "#log-dialog-body"
+
+
+def test_the_day_s_total_can_t_pass_24_hours(client: TestClient) -> None:
+    """20 hours, then another 10 the same day: the second one is refused, with numbers."""
+    categories.add_template("ali", "Sleep")
+    log_sleep(client, "20")
+    response = log_sleep(client, "10")
+    assert "بيصير 30 ساعة" in response.text
+    assert "أكثر من 24" in response.text
+    assert "مسجّل قبل: 20" in response.text
+    assert len(entries.list_entries("ali", "Sleep")) == 1
+    log_sleep(client, "4")  # 20 + 4 = 24 exactly: fine
+    assert len(entries.list_entries("ali", "Sleep")) == 2
+
+
+def test_editing_doesn_t_count_the_old_value_twice(client: TestClient) -> None:
+    """An entry of 20 hours changed to 22: the day has 22, not 42."""
+    categories.add_template("ali", "Sleep")
+    log_sleep(client, "20")
+    entry = entries.list_entries("ali", "Sleep")[0]
+    client.post(
+        f"/today/entries/{entry.entry_id}/edit", data={"hours": "other", "hours__other": "22"}
+    )
+    assert entries.get_entry("ali", entry.entry_id).values["hours"] == 22
+
+
+def test_the_box_shows_the_range_before_a_mistake(client: TestClient) -> None:
+    categories.add_template("ali", "Sleep")
+    html = client.get("/today/log", params={"category": "Sleep"}).text
+    assert "(أكبر من 0 وحتى 24)" in html
+
+
+def test_the_sleep_goal_window_suggests_hours(client: TestClient) -> None:
+    categories.add_template("ali", "Sleep")
+    html = client.get("/today/goal", params={"category": "Sleep"}).text
+    assert 'placeholder="8"' in html
+    assert 'placeholder="120"' not in html
+
+
+def test_zero_minutes_of_study_is_not_saved_and_not_a_streak(client: TestClient) -> None:
+    """The bug: 0 minutes counted the day in the streak and in "your week"."""
+    response = log(client, duration="other", duration__other="0")
+    assert "أكبر من 0" in response.text
+    assert entries.list_entries("ali", "Study") == []
+
+
+def test_a_box_for_a_unit_that_allows_zero_says_0(client: TestClient) -> None:
+    categories.add_template("ali", "Water")
+    assert "(0 – 50)" in client.get("/today/log", params={"category": "Water"}).text

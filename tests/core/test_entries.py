@@ -406,3 +406,55 @@ def test_without_replace_empty_still_keeps_the_old_value() -> None:
     entry = add_study("45", subject="Math")
     updated = entries.update_entry("ali", entry.entry_id, {"duration": "30"})
     assert updated.values == {"subject": "Math", "duration": 30.0}
+
+
+# ---------------- a day's total of time units ----------------
+
+
+def test_one_entry_above_the_hours_limit_is_refused() -> None:
+    with pytest.raises(entries.EntryError, match="at most 24"):
+        entries.add_entry("ali", "Sleep", {"hours": "30"})
+
+
+def test_the_day_total_is_checked_for_time_units() -> None:
+    entries.add_entry("ali", "Sleep", {"hours": "20"})
+    with pytest.raises(entries.DailyTotalError) as caught:
+        entries.add_entry("ali", "Sleep", {"hours": "10"})
+    assert (caught.value.already, caught.value.total, caught.value.maximum) == (20, 30, 24)
+    entries.add_entry("ali", "Sleep", {"hours": "4"})  # exactly 24: fine
+
+
+def test_another_day_has_its_own_total() -> None:
+    today = entries.today("ali")
+    entries.add_entry("ali", "Sleep", {"hours": "20"}, entry_date=today - timedelta(days=1))
+    entries.add_entry("ali", "Sleep", {"hours": "20"})  # a new day: allowed
+
+
+def test_editing_replaces_the_old_value_in_the_total() -> None:
+    saved = entries.add_entry("ali", "Sleep", {"hours": "20"})
+    entries.update_entry("ali", saved.entry_id, {"hours": "23"}, replace=True)
+    other = entries.add_entry("ali", "Sleep", {"hours": "1"})
+    with pytest.raises(entries.DailyTotalError):
+        entries.update_entry("ali", other.entry_id, {"hours": "2"}, replace=True)
+
+
+def test_units_that_aren_t_time_are_checked_one_entry_at_a_time() -> None:
+    """Cups: 30 + 30 in a day is odd, but each entry is within its limit (50)."""
+    categories.add_template("ali", "Water")
+    entries.add_entry("ali", "Water", {"cups": "30"})
+    entries.add_entry("ali", "Water", {"cups": "30"})
+    with pytest.raises(entries.EntryError, match="at most 50"):
+        entries.add_entry("ali", "Water", {"cups": "51"})
+
+
+def test_zero_hours_is_refused_but_zero_cups_is_fine() -> None:
+    with pytest.raises(entries.EntryError, match="above 0"):
+        entries.add_entry("ali", "Sleep", {"hours": "0"})
+    categories.add_template("ali", "Water")
+    entries.add_entry("ali", "Water", {"cups": "0"})
+
+
+def test_an_entry_can_t_be_edited_to_zero_minutes() -> None:
+    saved = add_study("45")
+    with pytest.raises(entries.EntryError, match="above 0"):
+        entries.update_entry("ali", saved.entry_id, {"duration": "0"}, replace=True)

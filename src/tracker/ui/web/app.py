@@ -13,12 +13,11 @@ import secrets
 from collections.abc import Awaitable, Callable
 
 from fastapi import Depends, FastAPI, Request
-from fastapi.responses import PlainTextResponse, RedirectResponse, Response
+from fastapi.responses import PlainTextResponse, Response
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.sessions import SessionMiddleware
 
 from tracker import config
-from tracker.core import backgrounds
 from tracker.ui.web import auth, csrf
 from tracker.ui.web.rate_limit import RateLimiter
 from tracker.ui.web.routes import auth as auth_routes
@@ -43,9 +42,9 @@ SECURITY_HEADERS = {
     "Referrer-Policy": "same-origin",  # our URLs aren't sent to other sites
 }
 
-# The biggest body any request may have: one background picture plus room for the
-# form around it (field names, boundaries). Nothing else we receive comes near this.
-MAX_REQUEST_BYTES = backgrounds.MAX_UPLOAD_BYTES + 64 * 1024
+# The biggest body any request may have. Our forms are small text (the longest is a
+# note), so 1 MB is far more than any honest request needs.
+MAX_REQUEST_BYTES = 1024 * 1024
 
 logger = logging.getLogger(__name__)
 
@@ -105,9 +104,9 @@ def create_app(secret_key: str | None = None, dev: bool | None = None) -> FastAP
     ) -> Response:
         """Refuse a body bigger than MAX_REQUEST_BYTES, BEFORE anything reads it.
 
-        Why here and not in the route: the CSRF check reads the whole form (file
-        included) before any route runs. Without this, a 1 GB "picture" would be
-        written to the server's disk first and refused only afterwards.
+        Why here and not in the route: the CSRF check reads the whole form before any
+        route runs. Without this, a 1 GB body would be read first and refused only
+        afterwards.
         """
         if request.method in csrf.UNSAFE_METHODS:
             length = request.headers.get("content-length")
@@ -116,9 +115,6 @@ def create_app(secret_key: str | None = None, dev: bool | None = None) -> FastAP
                 # size for forms, so only unusual clients are refused.
                 return PlainTextResponse("Length Required", status_code=411)
             if length is not None and (not length.isdigit() or int(length) > MAX_REQUEST_BYTES):
-                if request.url.path == settings.UPLOAD_PATH:
-                    # Back to the settings page with a clear message, not a bare error.
-                    return RedirectResponse(settings.TOO_BIG_URL, status_code=303)
                 return PlainTextResponse("Request too large", status_code=413)
         return await call_next(request)
 
@@ -133,7 +129,6 @@ def create_app(secret_key: str | None = None, dev: bool | None = None) -> FastAP
     # so nobody can flood someone's inbox, even while changing IP.
     app.state.email_ip_limiter = RateLimiter(*config.EMAIL_IP_RATE_LIMIT)
     app.state.email_address_limiter = RateLimiter(*config.EMAIL_ADDRESS_RATE_LIMIT)
-    app.state.upload_limiter = RateLimiter(*config.UPLOAD_RATE_LIMIT)  # per account
 
     # Files in static/ (CSS, fonts, icons, htmx) are served as they are, under /static/...
     app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")

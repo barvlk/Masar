@@ -20,7 +20,7 @@ from jinja2.runtime import Context
 from markupsafe import Markup
 
 from tracker import config
-from tracker.core import backgrounds, entries, profile, user_settings
+from tracker.core import entries, profile, user_settings
 from tracker.ui.web import accents, appearance, auth, csrf, formatting, labels
 
 WEB_DIR = Path(__file__).resolve().parent
@@ -127,29 +127,15 @@ def appearance_for(request: Request) -> appearance.Appearance:
     return request.state.appearance
 
 
-def background_url_for(request: Request) -> str | None:
-    """Return the address of the logged-in user's uploaded background, or None.
-
-    ?v=<file name> changes with every new upload, so the browser never shows an old
-    picture from its cache. The name matches bg-<hex>.webp (checked in backgrounds.py),
-    so it is safe to write inside CSS url(...) without quotes.
-    """
-    if not hasattr(request.state, "background_url"):
-        user = auth.session_user(request)
-        path = backgrounds.uploaded_file(user) if user else None
-        request.state.background_url = f"/settings/background/mine?v={path.stem}" if path else None
-    return request.state.background_url
-
-
 def accents_for(request: Request) -> accents.Accents | None:
-    """Return the logged-in user's own accent colors, or None for the theme's own.
+    """Return the logged-in user's accent colors, or None for the theme's own (amber).
 
     Every value is "#RRGGBB" made by our code (accents.py), so it is safe inside <style>.
     """
     if not hasattr(request.state, "accents"):
         user = auth.session_user(request)
-        _, base = user_settings.get_accent(user) if user else ("theme", None)
-        request.state.accents = accents.accents_from(base) if base else None
+        name = user_settings.get_accent(user) if user else accents.DEFAULT
+        request.state.accents = accents.accents_for_choice(name)
     return request.state.accents
 
 
@@ -177,9 +163,7 @@ def _appearance_processor(request: Request) -> dict[str, Any]:
         "user": user,
         # The name we greet the user with (their chosen name, or the username).
         "display_name": profile.display_name(user) if user else None,
-        # The user's own picture behind every page (None: the theme's soft gradient).
-        "background_url": background_url_for(request),
-        # The accent from the picture or the user's pick (None: the theme's own).
+        # The accent color the user picked (None: the theme's own amber).
         "accents": accents_for(request),
     }
 

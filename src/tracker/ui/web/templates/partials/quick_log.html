@@ -40,12 +40,12 @@
     {% if allow_other %}
     {# dir="ltr": a number reads left to right even on an Arabic page (so "-3" isn't shown as "3-"). #}
     <input class="input quick-log__other" name="{{ main.name }}__other" value="{{ other_text }}"
-           dir="ltr" inputmode="decimal" placeholder="{{ t("quicklog.other_placeholder") }}"
+           dir="ltr" inputmode="decimal" placeholder="{{ t("quicklog.other_placeholder") }} ({{ main.range }})"
            aria-label="{{ main.label }}: {{ t("quicklog.other") }}">
     {% endif %}
     {% else %}
     <input class="input" name="{{ main.name }}" value="{{ main.value }}" maxlength="200"
-           {% if main.type == "number" %}dir="ltr" inputmode="decimal"{% endif %}>
+           {% if main.type == "number" %}dir="ltr" inputmode="decimal" placeholder="{{ main.range }}"{% endif %}>
     {% endif %}
     {# The message sits right under the field it is about. #}
     {% if error %}<p class="form-error field-error" role="alert">{{ error }}</p>{% endif %}
@@ -72,7 +72,7 @@
       <label class="field">
         <span class="field__label">{{ field.label }}{% if field.unit %} ({{ field.unit }}){% endif %}</span>
         <input class="input" name="{{ field.name }}" value="{{ field.value }}" maxlength="200"
-               {% if field.type == "number" %}dir="ltr" inputmode="decimal"{% endif %}>
+               {% if field.type == "number" %}dir="ltr" inputmode="decimal" placeholder="{{ field.range }}"{% endif %}>
       </label>
       {% endif %}
       {% endfor %}

@@ -41,7 +41,7 @@
                 hx-target="#categories-body" hx-swap="outerHTML">
             <input type="hidden" name="name" value="{{ card.name }}">
             <input class="input goal-editor__input" name="goal" value="{{ card.goal }}" dir="ltr"
-                   inputmode="decimal" aria-label="{{ t("goal.daily") }}" placeholder="120">
+                   inputmode="decimal" aria-label="{{ t("goal.daily") }}"{% if card.goal_example %} placeholder="{{ card.goal_example }}"{% endif %}>
             <span class="muted">{{ card.goal_unit }} {{ t("goal.per_day") }}</span>
             <button class="btn btn--primary btn--small" type="submit">{{ t("save") }}</button>
             {% if card.goal %}

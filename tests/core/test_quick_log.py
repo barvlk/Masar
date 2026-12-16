@@ -157,3 +157,12 @@ def test_other_field_types_keep_their_buttons() -> None:
 def test_entries_without_the_field_are_ignored() -> None:
     history = [entry(1, subject="رياضيات")] * 10
     assert personal_presets(DURATION, history) == (15, 30, 45, 60, 90)
+
+
+def test_old_values_the_rules_refuse_never_become_buttons() -> None:
+    """Old 0-minute (or 2000-minute) entries from before the limits: no button for them."""
+    history = sessions(0, 0, 0, 0, 0, 2000, 2000, 40, 40, 40, 40, 40)
+    presets = personal_presets(DURATION, history)
+    assert 0 not in presets
+    assert 2000 not in presets
+    assert 40 in presets

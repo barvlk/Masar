@@ -15,8 +15,9 @@ from datetime import date
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import HTMLResponse
 
+from tracker import config
 from tracker.algorithms import streaks
-from tracker.core import categories, entries, goals, quick_log, quotes
+from tracker.core import categories, entries, goals, quick_log, quotes, units, validation
 from tracker.core.categories import CategoryError
 from tracker.core.entries import Entry, EntryError
 from tracker.core.templates import Category, Field
@@ -90,7 +91,7 @@ async def log_save(request: Request, username: str = CurrentUser) -> HTMLRespons
         values = _read_values(path, raw, lang)
         saved = entries.add_entry(username, path.name, values)
     except (ValidationError, EntryError) as error:
-        response = _form(request, username, path, raw, error=str(error))
+        response = _form(request, username, path, raw, error=_entry_message(error, lang))
         response.headers["HX-Retarget"] = "#log-dialog-body"
         response.headers["HX-Reswap"] = "innerHTML"
         return response
@@ -159,7 +160,12 @@ async def goal_save(request: Request, username: str = CurrentUser) -> HTMLRespon
     try:
         path = categories.set_daily_goal(username, path.name, typed)
     except CategoryError as error:
-        response = _goal_form(request, path, typed, labels.category_message(str(error), lang))
+        message = (
+            labels.goal_message(error, lang)
+            if isinstance(error, categories.GoalValueError)
+            else labels.category_message(str(error), lang)
+        )
+        response = _goal_form(request, path, typed, message)
         response.headers["HX-Retarget"] = "#log-dialog-body"
         response.headers["HX-Reswap"] = "innerHTML"
         return response
@@ -189,6 +195,10 @@ def _goal_form(
         "icon_name": labels.CATEGORY_ICONS.get(path.name, labels.DEFAULT_CATEGORY_ICON),
         "field_label": labels.field_title(main, lang),
         "unit": labels.unit_label(main.unit, lang),
+        # The example comes from the field's own unit: 8 for hours, 120 for minutes.
+        # (It was always "120", copied from Study, so Sleep suggested 120 hours.)
+        "example": units.goal_example(main.unit),
+        "maximum": validation.format_limit(units.max_for(main.unit)),
         "value": current if typed is None else typed,
         "has_goal": path.daily_goal is not None,
         "error": error,
@@ -228,7 +238,8 @@ async def edit_save(request: Request, entry_id: str, username: str = CurrentUser
         values = _read_values(path, raw, lang)
         entries.update_entry(username, entry.entry_id, values, replace=True)
     except (ValidationError, EntryError) as error:
-        return _form(request, username, path, raw, error=str(error), entry_id=entry.entry_id)
+        message = _entry_message(error, lang)
+        return _form(request, username, path, raw, error=message, entry_id=entry.entry_id)
     return _entries_list(request, username, path, message=labels.t("entries.updated", lang))
 
 
@@ -344,14 +355,57 @@ def _read_values(path: Category, raw: dict[str, str], lang: str) -> dict[str, st
         if not text:
             continue
         try:
-            parse_value(field.type, text)
+            parse_value(field.type, text, field.unit)
         except ValidationError:
-            message = labels.t("quicklog.bad_value", lang, field=labels.field_title(field, lang))
-            raise ValidationError(message) from None
+            raise ValidationError(_range_message(field, lang)) from None
         values[field.name] = text
     if not values:
         raise ValidationError(labels.t("quicklog.need_value", lang))
     return values
+
+
+def _range_message(field: Field, lang: str) -> str:
+    """What this field accepts, named: "Hours: enter a number from 0 to 24 h".
+
+    Saying the allowed range helps more than "invalid value": the user knows what to type.
+    """
+    title = labels.field_title(field, lang)
+    if field.type == "number":
+        maximum = validation.format_limit(units.max_for(field.unit))
+        unit = labels.unit_label(field.unit, lang)
+        key = (
+            "quicklog.number_range"
+            if units.allows_zero(field.unit)
+            else "quicklog.number_range_positive"
+        )
+        return labels.tidy(labels.t(key, lang, field=title, maximum=maximum, unit=unit))
+    if field.type == "scale":
+        low, high = config.SCALE_MIN, config.SCALE_MAX
+        return labels.t("quicklog.scale_range", lang, field=title, low=low, high=high)
+    if field.type == "text":
+        maximum = config.TEXT_MAX_LENGTH
+        return labels.t("quicklog.text_too_long", lang, field=title, maximum=maximum)
+    return labels.t("quicklog.bad_value", lang, field=title)
+
+
+def _entry_message(error: Exception, lang: str) -> str:
+    """The message for a refused entry, in `lang`.
+
+    ValidationError messages were already written in `lang` by _read_values. A day's
+    total that is too big is worded here, with the field's own name and unit.
+    """
+    if isinstance(error, entries.DailyTotalError):
+        text = labels.t(
+            "quicklog.daily_total",
+            lang,
+            field=labels.field_title(error.field, lang),
+            unit=labels.unit_label(error.field.unit, lang),
+            total=validation.format_limit(error.total),
+            maximum=validation.format_limit(error.maximum),
+            already=validation.format_limit(error.already),
+        )
+        return labels.tidy(text)
+    return str(error)
 
 
 def _form(
@@ -408,6 +462,9 @@ def _field_context(field: Field, typed: str, remembered: dict[str, str], lang: s
         "type": field.type,
         "label": labels.field_title(field, lang),
         "unit": labels.unit_label(field.unit, lang),
+        # "0 – 24" in the empty box: the limit is shown before a mistake, not only after.
+        # Only a hint: the server checks the value again (core/units.py).
+        "range": _range_hint(field, lang),
         # What to show in the box: what was just typed, else the remembered text.
         "value": typed or remembered.get(field.name, ""),
         "choices": [
@@ -416,6 +473,15 @@ def _field_context(field: Field, typed: str, remembered: dict[str, str], lang: s
             if field.type in ("scale", "yes/no")
         ],
     }
+
+
+def _range_hint(field: Field, lang: str) -> str:
+    """ "0 – 50" or "أكبر من 0 وحتى 24" for a number field; "" for others."""
+    if field.type != "number":
+        return ""
+    maximum = validation.format_limit(units.max_for(field.unit))
+    key = "quicklog.range_hint" if units.allows_zero(field.unit) else "quicklog.range_hint_positive"
+    return labels.t(key, lang, maximum=maximum)
 
 
 def _card(path: Category, all_entries: list[Entry], day: date, lang: str) -> dict:

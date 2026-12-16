@@ -24,7 +24,7 @@ from sqlalchemy.exc import IntegrityError
 
 from tracker import config
 from tracker.auth import rules
-from tracker.core import templates
+from tracker.core import templates, units, validation
 from tracker.core.templates import Category, Field
 from tracker.storage import database as db
 
@@ -56,13 +56,26 @@ FIELD_LABEL_ERROR = (
 )
 FIELD_LABEL_DUPLICATE_ERROR = "Two fields can't both be called {name}."
 GOAL_NEEDS_NUMBER_ERROR = "A daily goal needs a path whose main field is a number."
-GOAL_VALUE_ERROR = f"The daily goal must be a number above 0 and at most {config.NUMBER_MAX:,}."
+# Filled with the main field's own limit (24 for hours...), from core/units.py.
+GOAL_VALUE_ERROR = "The daily goal must be a number above 0 and at most {maximum}."
 
 _FIELD_NAME_REGEX = re.compile(r"[a-z][a-z0-9_]*")
 
 
 class CategoryError(Exception):
     """Raised when a category can't be added or found. The message is safe to show the user."""
+
+
+class GoalValueError(CategoryError):
+    """A daily goal that isn't a number above 0 and within its unit's limit.
+
+    Keeps `maximum` and `unit` so the web page can say the range in Arabic, with the unit.
+    """
+
+    def __init__(self, maximum: float, unit: str | None) -> None:
+        self.maximum = maximum
+        self.unit = unit
+        super().__init__(GOAL_VALUE_ERROR.format(maximum=validation.format_limit(maximum)))
 
 
 def list_categories(username: str, include_archived: bool = False) -> list[Category]:
@@ -153,7 +166,7 @@ def set_daily_goal(username: str, name: str, goal: str) -> Category:
     `goal` is the typed text, so Arabic digits work too. Returns the updated path.
     """
     # Imported here: quick_log imports entries, which imports this module (a cycle).
-    from tracker.core import quick_log, validation
+    from tracker.core import quick_log
 
     try:
         category = get_category(username, name)  # archived paths can't get a goal
@@ -161,14 +174,17 @@ def set_daily_goal(username: str, name: str, goal: str) -> Category:
         raise CategoryError(CATEGORY_NOT_FOUND_ERROR.format(name=name.strip())) from None
     value: float | None = None
     if goal.strip():
-        if quick_log.main_field(category).type != "number":
+        main = quick_log.main_field(category)
+        if main.type != "number":
             raise CategoryError(GOAL_NEEDS_NUMBER_ERROR)
+        # The same limit as one entry: a goal of 30 hours of sleep a day can't be met.
+        maximum = units.max_for(main.unit)
         try:
-            value = float(validation.parse_value("number", goal))
+            value = float(validation.parse_value("number", goal, main.unit))
         except validation.ValidationError:
-            raise CategoryError(GOAL_VALUE_ERROR) from None
+            raise GoalValueError(maximum, main.unit) from None
         if value <= 0:
-            raise CategoryError(GOAL_VALUE_ERROR)
+            raise GoalValueError(maximum, main.unit)
 
     with db.get_engine().begin() as conn:
         row = _find_row(conn, username, category.name)

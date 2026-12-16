@@ -1,13 +1,14 @@
-"""One base color in, the theme's accent colors out, for the dark AND the light theme.
+"""The accent color the user picks: the theme's amber or one of 8 calm colors.
 
 theme.css gives each theme three accent colors:
 - --accent: the fill of a primary button (its label is --on-accent);
 - --accent-text: the accent used AS text or an icon, on the page, cards and inputs;
 - --accent-soft: the faint glow behind the selected item (normal text sits on it).
 
-When the user takes the accent from their background (or picks one), these three are
-replaced and everything else in the theme stays. Every color made here passes the same
-contrast pairs that tests/ui/web/test_theme.py checks for theme.css itself.
+Amber is the theme's own, so it changes nothing. Any other choice replaces these three,
+in both themes, and everything else stays. Each choice is one calm base color; the dark
+and the light theme each get a lighter or darker version of it that passes the same
+contrast pairs tests/ui/web/test_theme.py checks for theme.css itself.
 """
 
 from dataclasses import dataclass
@@ -18,9 +19,26 @@ from tracker.algorithms.contrast import (
     AA_NORMAL_TEXT,
     RGB,
     contrast_ratio,
+    fit_lightness,
     parse_hex,
+    to_hex,
 )
-from tracker.algorithms.palette import fit_lightness, to_hex
+
+DEFAULT = "amber"  # the theme's own: nothing is replaced
+# The 8 colors people use most, in calm versions (no loud, saturated colors in Masar).
+# Each is only the BASE: every theme fits its own lighter or darker version from it.
+CHOICES: dict[str, str] = {
+    "red": "#D9736C",
+    "orange": "#E0915A",
+    "yellow": "#D6B04E",
+    "green": "#6FAE72",
+    "teal": "#4FA8A0",
+    "blue": "#5E93D6",
+    "purple": "#9A7FD1",
+    "pink": "#D47FAE",
+}
+# What the user can pick, in the order shown: amber first, then around the color wheel.
+NAMES: tuple[str, ...] = (DEFAULT, *CHOICES)
 
 # The theme.css colors each accent must stand out against
 # (tests/ui/web/test_accents.py checks they are the same as in the file).
@@ -61,6 +79,23 @@ class Accents:
 
     dark: ThemeAccent
     light: ThemeAccent
+
+
+# The theme's own accent colors (amber on dark, peach on light), as in theme.css.
+# Used to draw the amber swatch and to preview going back to it.
+THEME_OWN = Accents(
+    dark=ThemeAccent(accent="#E7B98D", accent_text="#EBC39C", accent_soft="#2E2A26"),
+    light=ThemeAccent(accent="#E2A988", accent_text="#94512F", accent_soft="#F3DFD2"),
+)
+
+
+def accents_for_choice(name: str) -> Accents | None:
+    """Return the accent colors for a choice ("blue"), or None for amber or an unknown name.
+
+    None means "keep the theme's own colors", so a strange saved value is harmless.
+    """
+    base = CHOICES.get(name)
+    return accents_from(base) if base else None
 
 
 @lru_cache(maxsize=256)

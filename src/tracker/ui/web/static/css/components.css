@@ -63,9 +63,7 @@ p {
 .backdrop__image {
   position: absolute;
   inset: calc(var(--bg-blur) * -2); /* bigger than the screen, so the blur has no faded edges */
-  /* The user's own picture if they uploaded one (skeleton.html sets --user-bg),
-     otherwise the theme's soft gradient. */
-  background: var(--user-bg, var(--bg-image)) center / cover no-repeat;
+  background: var(--bg-image) center / cover no-repeat;
   filter: blur(var(--bg-blur));
   transition: filter var(--motion-normal) var(--ease);
 }
@@ -1942,76 +1940,46 @@ ul.form-error {
   }
 }
 
-/* ---------- Background picture (settings) ---------- */
-.background-preview {
-  display: block;
-  width: 100%;
-  max-width: 22rem;
-  aspect-ratio: 16 / 9;
-  object-fit: cover;
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--border);
-}
-
-.upload-form {
+/* ---------- Accent color (settings) ----------
+ * One round swatch per color. The real radio button is hidden but still there, so the
+ * keyboard (arrows) and screen readers work; the circle is its label. */
+.swatches {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
   gap: var(--space-3);
 }
 
-/* The browser's own file picker, calmed down to match the theme. */
-.upload-form input[type="file"] {
-  color: var(--text-muted);
-  font: inherit;
-  max-width: 100%;
+.swatches input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
 }
 
-.upload-form input[type="file"]::file-selector-button {
-  margin-inline-end: var(--space-3);
-  padding: var(--space-2) var(--space-3);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  background: var(--surface-2);
-  color: var(--text);
-  font: inherit;
+.swatch {
+  display: block;
+  inline-size: 2.25rem;
+  block-size: 2.25rem;
+  border-radius: 50%;
+  background: var(--swatch-dark); /* each theme shows its own version of the color */
+  box-shadow: 0 0 0 1px var(--border);
   cursor: pointer;
+  transition: transform var(--motion-fast) var(--ease), box-shadow var(--motion-fast) var(--ease);
 }
 
-/* ---------- Accent color (settings) ---------- */
-.accent-form {
-  display: grid;
-  gap: var(--space-4);
-  justify-items: start;
+:root[data-theme="light"] .swatch {
+  background: var(--swatch-light);
 }
 
-.accent-form__pick {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
+.swatch:hover {
+  transform: scale(1.08);
 }
 
-/* The browser's color picker: a round swatch instead of the default grey box. */
-.accent-form input[type="color"] {
-  inline-size: 2.75rem;
-  block-size: 2.75rem;
-  padding: 0;
-  border: 1px solid var(--border);
-  border-radius: 50%;
-  background: none;
-  cursor: pointer;
+/* The chosen color: a ring in the page color, then one in the text color. */
+.swatches input:checked + .swatch {
+  box-shadow: 0 0 0 3px var(--bg), 0 0 0 5px var(--text);
 }
 
-.accent-form input[type="color"]::-webkit-color-swatch-wrapper {
-  padding: 0;
-}
-
-.accent-form input[type="color"]::-webkit-color-swatch {
-  border: none;
-  border-radius: 50%;
-}
-
-.accent-form input[type="color"]::-moz-color-swatch {
-  border: none;
-  border-radius: 50%;
+.swatches input:focus-visible + .swatch {
+  outline: 2px solid var(--text);
+  outline-offset: 4px;
 }

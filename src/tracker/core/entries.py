@@ -20,19 +20,41 @@ from sqlalchemy import ColumnElement, Connection, Row, delete, insert, select, u
 
 from tracker import config
 from tracker.auth import rules
-from tracker.core import categories
-from tracker.core.templates import Category
-from tracker.core.validation import FieldValue, ValidationError, parse_value
+from tracker.core import categories, units
+from tracker.core.templates import Category, Field
+from tracker.core.validation import FieldValue, ValidationError, format_limit, parse_value
 from tracker.storage import database as db
 
 EMPTY_ENTRY_ERROR = "Fill in at least one field."
 FUTURE_DATE_ERROR = "You can't log an entry for a future date."
 ENTRY_NOT_FOUND_ERROR = "No entry found with that id."
 UNKNOWN_TIMEZONE_ERROR = "Unknown time zone: {name}. Example: Asia/Riyadh"
+DAILY_TOTAL_ERROR = (
+    "{field}: this day would have {total} in all, but one day holds at most {maximum}."
+)
 
 
 class EntryError(Exception):
     """Raised when an entry can't be saved or found. The message is safe to show the user."""
+
+
+class DailyTotalError(EntryError):
+    """The day's total of a time field (hours, minutes) would pass what a day holds.
+
+    It keeps the numbers, not only the English message, so the web page can say it
+    in Arabic with the field's own name and unit.
+    """
+
+    def __init__(self, field: Field, already: float, total: float, maximum: float) -> None:
+        self.field = field
+        self.already = already  # what other entries of that day already have
+        self.total = total  # already + the new value
+        self.maximum = maximum
+        super().__init__(
+            DAILY_TOTAL_ERROR.format(
+                field=field.name, total=format_limit(total), maximum=format_limit(maximum)
+            )
+        )
 
 
 @dataclass(frozen=True)
@@ -119,6 +141,7 @@ def add_entry(
     entry_date = entry_date or current_day
     if entry_date > current_day:
         raise EntryError(FUTURE_DATE_ERROR)
+    _check_daily_totals(username, category, entry_date, values)
 
     # uuid4 is random and practically never repeats, so we don't need to ask the
     # database for "the next number", and a deleted id is never reused.
@@ -197,6 +220,8 @@ def update_entry(
         merged = {**old_entry.values, **changes}
     ordered = {f.name: merged[f.name] for f in category.fields if f.name in merged}
     new_entry = Entry(old_entry.entry_id, old_entry.date, old_entry.category, ordered)
+    # The entry's OLD values are left out of the day's total: they are being replaced.
+    _check_daily_totals(username, category, old_entry.date, ordered, skip_entry_id=entry_id)
 
     # ONE transaction: the old values are replaced by the new ones, never half of each.
     with db.get_engine().begin() as conn:
@@ -263,11 +288,46 @@ def _parse_values(category: Category, raw_values: dict[str, str]) -> dict[str, F
         if not raw.strip():
             continue  # The user skipped this field.
         try:
-            values[field.name] = parse_value(field.type, raw)
+            # The unit sets the limit: 24 for hours, 1,440 for minutes (core/units.py).
+            values[field.name] = parse_value(field.type, raw, field.unit)
         except ValidationError as error:
             # Add the field name, so the user knows which answer to fix.
             raise EntryError(f"{field.name}: {error}") from None
     return values
+
+
+def _check_daily_totals(
+    username: str,
+    category: Category,
+    day: date,
+    values: dict[str, FieldValue],
+    skip_entry_id: str | None = None,
+) -> None:
+    """Refuse a value whose field's total for `day` would pass the unit's limit.
+
+    Only for time units (hours, minutes): a day has 24 hours, so 20 hours of sleep and
+    then another 10 on the same day can't both be true. Other units (cups, pages) are
+    only checked one entry at a time. `skip_entry_id`: the entry being edited, whose
+    old values must not be counted twice. Raises DailyTotalError.
+    """
+    time_fields = [
+        field
+        for field in category.fields
+        if field.type == "number" and field.name in values and units.is_time(field.unit)
+    ]
+    if not time_fields:
+        return  # most entries: nothing to add up, no extra query
+    same_day = [
+        entry
+        for entry in list_entries(username, category.name)
+        if entry.date == day and entry.entry_id != skip_entry_id
+    ]
+    for field in time_fields:
+        already = sum(float(entry.values.get(field.name, 0)) for entry in same_day)
+        total = already + float(values[field.name])
+        maximum = units.max_for(field.unit)
+        if total > maximum:
+            raise DailyTotalError(field, already, total, maximum)
 
 
 def value_to_text(value: FieldValue) -> str:
