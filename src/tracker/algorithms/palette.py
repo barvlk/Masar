@@ -11,18 +11,34 @@ The steps:
 3. Move every center to the average of the pixels it got.
 4. Repeat 2 and 3 until the centers stop moving (or MAX_ROUNDS is reached).
 
-Pure function: a list of pixels in, a list of colors out. Shrinking the picture
+Then pick_accent turns those colors into ONE accent color the theme can use:
+the most colorful one, calmed down, then made lighter or darker step by step
+until it passes WCAG contrast against the page background.
+
+Pure functions: a list of pixels in, colors out. Shrinking the picture
 (a few thousand pixels are plenty) is done by the caller with Pillow, so this
 file never touches images or files and is easy to test.
 """
 
+import colorsys
 from collections.abc import Sequence
 from dataclasses import dataclass
 
-from tracker.algorithms.contrast import RGB
+from tracker.algorithms.contrast import AA_NORMAL_TEXT, RGB, contrast_ratio
 
 DEFAULT_COLORS = 5  # fewer mixes colors into a muddy average, more gives near-duplicates
 MAX_ROUNDS = 20  # K-Means usually settles in a few rounds; this is only a safety stop
+
+# Choosing and calming the accent color.
+MIN_SHARE = 0.05  # a color must cover 5% of the picture: not a tiny spot in a corner
+MIN_COLORFULNESS = 0.1  # below this a color is (nearly) grey: no good as an accent
+MAX_SATURATION = 0.6  # the theme's own accents are about 0.65: keep picture colors as calm
+LIGHTNESS_STEP = 0.01  # small steps, so we stop at the color closest to the original
+# The lowest lightness an accent may start from. Without it, a dark picture color that
+# barely passes looks muddy. 0.7 on dark pages glows like the theme's amber (0.73);
+# 0.3 on light pages keeps it rich, not near-black.
+MIN_LIGHTNESS_ON_DARK = 0.7
+MIN_LIGHTNESS_ON_LIGHT = 0.3
 
 # While the algorithm runs, centers are averages, so they have decimals: (120.5, 30.25, 77.0).
 Point = tuple[float, float, float]
@@ -145,3 +161,98 @@ def _to_rgb(point: Point) -> RGB:
     """Round a center back to a real color: whole numbers from 0 to 255."""
     red, green, blue = (min(255, max(0, round(channel))) for channel in point)
     return (red, green, blue)
+
+
+# ---------------- from the palette to one accent color ----------------
+
+
+def pick_accent(
+    palette: Sequence[Swatch], background: str, minimum: float = AA_NORMAL_TEXT
+) -> str | None:
+    """Return an accent color ("#RRGGBB") taken from `palette` that is readable on `background`.
+
+    1. Take the most colorful swatch (see _most_colorful).
+    2. Calm it down if it is too strong (_soften).
+    3. Make it lighter or darker until it reaches `minimum` contrast (_fit_lightness).
+    None means no color in the picture can be used; the caller keeps the theme's own accent.
+    """
+    chosen = _most_colorful(palette)
+    if chosen is None:
+        return None
+    return _fit_lightness(_soften(chosen), background, minimum)
+
+
+def to_hex(color: RGB) -> str:
+    """Turn (231, 185, 141) into "#E7B98D", the form CSS and contrast.py use."""
+    red, green, blue = color
+    return f"#{red:02X}{green:02X}{blue:02X}"
+
+
+def _most_colorful(palette: Sequence[Swatch]) -> RGB | None:
+    """Return the most colorful swatch that covers enough of the picture, or None.
+
+    On a tie max() keeps the earlier swatch, and the palette is sorted biggest share
+    first, so the color that covers more of the picture is preferred.
+    """
+    candidates = [
+        swatch.color
+        for swatch in palette
+        if swatch.share >= MIN_SHARE and _colorfulness(swatch.color) >= MIN_COLORFULNESS
+    ]
+    if not candidates:
+        return None
+    return max(candidates, key=_colorfulness)
+
+
+def _colorfulness(color: RGB) -> float:
+    """Return how far a color is from grey: 0 for any grey, up to 1 for pure red, green or blue.
+
+    This is the gap between the strongest and the weakest channel. HSL's own saturation
+    is NOT used here: it calls a near-black like (20, 10, 10) very saturated, though
+    the eye sees almost black.
+    """
+    return (max(color) - min(color)) / 255
+
+
+def _soften(color: RGB) -> RGB:
+    """Lower the saturation to MAX_SATURATION if it is higher. Hue and lightness stay."""
+    hue, lightness, saturation = _to_hls(color)
+    return _from_hls(hue, lightness, min(saturation, MAX_SATURATION))
+
+
+def _fit_lightness(color: RGB, background: str, minimum: float) -> str | None:
+    """Make `color` lighter (dark background) or darker (light background) until it passes.
+
+    A color darker than MIN_LIGHTNESS_ON_DARK / _ON_LIGHT is first raised to it, so the
+    accent never looks muddy. Then it stops at the FIRST step that passes: the color
+    closest to that start. A color that is light enough and passes doesn't change.
+    Returns None if even white or black doesn't reach `minimum`.
+    """
+    hue, lightness, saturation = _to_hls(color)
+    # Move toward whichever end (white or black) stands out more on this background.
+    lighter = contrast_ratio("#FFFFFF", background) >= contrast_ratio("#000000", background)
+    lightness = max(lightness, MIN_LIGHTNESS_ON_DARK if lighter else MIN_LIGHTNESS_ON_LIGHT)
+    step = LIGHTNESS_STEP if lighter else -LIGHTNESS_STEP
+    while 0 <= lightness <= 1:
+        candidate = to_hex(_from_hls(hue, lightness, saturation))
+        # Checked on the ROUNDED color, the one that will really be shown.
+        if contrast_ratio(candidate, background) >= minimum:
+            return candidate
+        lightness += step
+    return None
+
+
+def _to_hls(color: RGB) -> tuple[float, float, float]:
+    """Return (hue, lightness, saturation), each from 0 to 1.
+
+    colorsys (Python's standard library) says "HLS", not "HSL": the same three
+    numbers in a different order. Hue is a turn of the color wheel (0 red, 1/3 green, 2/3 blue).
+    """
+    red, green, blue = (channel / 255 for channel in color)
+    return colorsys.rgb_to_hls(red, green, blue)
+
+
+def _from_hls(hue: float, lightness: float, saturation: float) -> RGB:
+    """Return the 0-255 color for (hue, lightness, saturation), each from 0 to 1."""
+    red, green, blue = colorsys.hls_to_rgb(hue, lightness, saturation)
+    return _to_rgb((red * 255, green * 255, blue * 255))

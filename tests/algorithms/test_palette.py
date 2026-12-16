@@ -1,15 +1,27 @@
 """Tests for algorithms/palette.py: the main colors of a picture (K-Means)."""
 
+import colorsys
+
 import pytest
 
+from tracker.algorithms.contrast import AA_LARGE_TEXT, contrast_ratio, parse_hex
 from tracker.algorithms.palette import (
+    MAX_SATURATION,
+    MIN_LIGHTNESS_ON_DARK,
+    MIN_LIGHTNESS_ON_LIGHT,
     Swatch,
+    _colorfulness,
     _distance_squared,
+    _fit_lightness,
     _initial_centers,
     _mean,
+    _most_colorful,
     _nearest,
+    _soften,
     _to_rgb,
     extract_palette,
+    pick_accent,
+    to_hex,
 )
 
 RED = (200, 30, 40)
@@ -136,3 +148,139 @@ def test_initial_centers_start_far_apart() -> None:
 
 def test_initial_centers_use_each_color_once() -> None:
     assert _initial_centers([RED, RED, BLUE], 5) == [(200, 30, 40), (20, 40, 180)]
+
+
+# ---------------- pick_accent ----------------
+
+DARK_BG = "#12141C"  # the dark theme's page color
+LIGHT_BG = "#F4EEE4"  # the light theme's page color
+AMBER = (225, 191, 136)  # from the "pier in golden fog" photo
+
+
+def _hue(color: str) -> float:
+    """Hue of a "#RRGGBB" color in degrees (0-360)."""
+    red, green, blue = (channel / 255 for channel in parse_hex(color))
+    return colorsys.rgb_to_hls(red, green, blue)[0] * 360
+
+
+def _saturation(color: tuple[int, int, int]) -> float:
+    """Saturation (HSL) of a 0-255 color, from 0 to 1."""
+    red, green, blue = (channel / 255 for channel in color)
+    return colorsys.rgb_to_hls(red, green, blue)[2]
+
+
+@pytest.mark.parametrize("background", [DARK_BG, LIGHT_BG])
+def test_accent_always_passes_contrast(background: str) -> None:
+    palette = [Swatch(AMBER, 0.4), Swatch((20, 40, 180), 0.3), Swatch((128, 128, 128), 0.3)]
+    accent = pick_accent(palette, background)
+    assert accent is not None
+    assert contrast_ratio(accent, background) >= 4.5
+
+
+def test_dark_background_gets_a_lighter_color_and_light_background_a_darker_one() -> None:
+    palette = [Swatch((150, 110, 60), 1.0)]
+    on_dark, on_light = pick_accent(palette, DARK_BG), pick_accent(palette, LIGHT_BG)
+    assert on_dark is not None and on_light is not None
+    assert sum(parse_hex(on_dark)) > sum(parse_hex(on_light))
+
+
+@pytest.mark.parametrize("background", [DARK_BG, LIGHT_BG])
+def test_the_kind_of_color_stays_the_same(background: str) -> None:
+    accent = pick_accent([Swatch(AMBER, 1.0)], background)
+    assert accent is not None
+    assert _hue(accent) == pytest.approx(_hue(to_hex(AMBER)), abs=3)  # amber stays amber
+
+
+def test_a_color_that_already_passes_is_not_changed() -> None:
+    calm = (220, 190, 160)  # saturation 0.46 (under the cap) and passes on DARK_BG already
+    assert pick_accent([Swatch(calm, 1.0)], DARK_BG) == to_hex(calm)
+
+
+def test_a_grey_picture_gives_no_accent() -> None:
+    palette = [Swatch((30, 30, 30), 0.5), Swatch((200, 200, 205), 0.5)]
+    assert pick_accent(palette, DARK_BG) is None
+
+
+def test_an_empty_palette_gives_no_accent() -> None:
+    assert pick_accent([], DARK_BG) is None
+
+
+def test_a_lower_minimum_can_be_asked() -> None:
+    accent = pick_accent([Swatch((150, 110, 60), 1.0)], DARK_BG, minimum=AA_LARGE_TEXT)
+    assert accent is not None
+    assert contrast_ratio(accent, DARK_BG) >= AA_LARGE_TEXT
+
+
+def test_real_palette_from_a_photo() -> None:
+    # extract_palette's result for the "pier in golden fog" photo (64 px wide).
+    palette = [
+        Swatch((178, 157, 121), 0.33),
+        Swatch((212, 208, 193), 0.23),
+        Swatch((225, 191, 136), 0.23),
+        Swatch((124, 112, 95), 0.14),
+        Swatch((57, 49, 43), 0.07),
+    ]
+    assert _most_colorful(palette) == (225, 191, 136)  # the amber, not the beige or brown
+    for background in (DARK_BG, LIGHT_BG):
+        accent = pick_accent(palette, background)
+        assert accent is not None and contrast_ratio(accent, background) >= 4.5
+
+
+# ---------------- choosing and calming ----------------
+
+
+def test_most_colorful_skips_tiny_spots() -> None:
+    palette = [Swatch((150, 120, 90), 0.97), Swatch((255, 0, 0), 0.03)]  # bright red: 3% only
+    assert _most_colorful(palette) == (150, 120, 90)
+
+
+def test_most_colorful_on_a_tie_prefers_the_bigger_share() -> None:
+    palette = [Swatch((200, 100, 100), 0.6), Swatch((100, 200, 100), 0.4)]
+    assert _most_colorful(palette) == (200, 100, 100)
+
+
+def test_colorfulness() -> None:
+    assert _colorfulness((90, 90, 90)) == 0  # any grey
+    assert _colorfulness((255, 0, 0)) == 1  # pure red
+    assert _colorfulness((20, 10, 10)) < 0.1  # near-black counts as grey
+
+
+def test_soften_lowers_only_strong_colors() -> None:
+    strong = (20, 40, 230)
+    assert _saturation(strong) > MAX_SATURATION
+    assert _saturation(_soften(strong)) == pytest.approx(MAX_SATURATION, abs=0.02)
+    calm = (180, 160, 140)
+    assert _soften(calm) == calm
+
+
+def _lightness(color: str) -> float:
+    """Lightness (HSL) of a "#RRGGBB" color, from 0 to 1."""
+    red, green, blue = (channel / 255 for channel in parse_hex(color))
+    return colorsys.rgb_to_hls(red, green, blue)[1]
+
+
+def test_on_dark_pages_a_dull_color_is_lifted_to_glow() -> None:
+    olive = (114, 134, 75)  # passes on DARK_BG already, but looks muddy as a button
+    accent = _fit_lightness(olive, DARK_BG, 4.5)
+    assert accent is not None
+    # 0.005: the hex is rounded to whole numbers, which moves lightness a hair.
+    assert _lightness(accent) >= MIN_LIGHTNESS_ON_DARK - 0.005
+    assert _hue(accent) == pytest.approx(_hue(to_hex(olive)), abs=3)  # still olive
+
+
+def test_on_light_pages_a_near_black_color_is_lifted_too() -> None:
+    dark_green = (40, 48, 26)  # lightness 0.15: almost black on beige
+    accent = _fit_lightness(dark_green, LIGHT_BG, 4.5)
+    assert accent is not None
+    assert _lightness(accent) == pytest.approx(MIN_LIGHTNESS_ON_LIGHT, abs=0.005)
+    assert contrast_ratio(accent, LIGHT_BG) >= 4.5
+
+
+def test_fit_lightness_gives_none_when_nothing_can_pass() -> None:
+    # Mid grey: neither white nor black reaches 21:1 on it.
+    assert _fit_lightness((200, 150, 100), "#777777", minimum=21) is None
+
+
+def test_to_hex() -> None:
+    assert to_hex((231, 185, 141)) == "#E7B98D"
+    assert to_hex((0, 5, 255)) == "#0005FF"

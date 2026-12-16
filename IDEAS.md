@@ -84,3 +84,15 @@ For each one: the idea, which phase it fits, and how complex it is.
 - **Options:** (a) add `arabic-reshaper` + `python-bidi` and an Arabic font (e.g. IBM Plex Sans Arabic, the web font we picked) and pass every label through them; (b) in the web app, draw charts with a web tool that handles Arabic natively and keep matplotlib for the CLI.
 - **Phase:** 3, when the Arabic web interface is built. The CLI and the templates are in English, so it only shows with Arabic custom names today.
 - **Complexity:** Low to medium.
+
+## Card color from the background picture
+- **Idea:** CLAUDE.md says the card color can come from the background too, not only the accent.
+- **Why later:** cards already sit half see-through on top of the dimmed picture, so they pick up its color by themselves. The accent is what really changes the look. `palette.py` already gives every main color, so this is easy to add if the cards look out of place.
+- **Phase:** 3 (D7-4, the settings screen) or Phase 5 polish.
+- **Complexity:** Low.
+
+## Daily background from an online photo API
+- **Idea:** the "automatic daily" background from Unsplash or Pexels instead of our local gallery.
+- **Why later:** needs an API key, sends a request to an outside site on every new day, and fails without internet. The local gallery rotation does the same job for now. (Unsplash also blocks plain automated downloads.)
+- **Phase:** after deploy (F13), if the local gallery feels small.
+- **Complexity:** Medium.
