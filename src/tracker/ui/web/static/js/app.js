@@ -277,3 +277,16 @@ document.addEventListener("DOMContentLoaded", function () {
   setupSettingsForm();
   setupThemeToggle();
 });
+
+// ---------- Background picture: too big is caught before uploading ----------
+// A picture over the limit would upload for nothing and then be refused. Here the
+// browser says so at once. Comfort only: the server checks the size again anyway.
+document.addEventListener("change", function (event) {
+  var input = event.target;
+  if (!input.matches || !input.matches("input[type=file][data-max-bytes]")) return;
+  var file = input.files && input.files[0];
+  var tooBig = Boolean(file) && file.size > Number(input.dataset.maxBytes);
+  // A custom validity message stops the form from being sent and shows the message.
+  input.setCustomValidity(tooBig ? input.dataset.tooBig : "");
+  if (tooBig) input.reportValidity();
+});

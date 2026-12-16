@@ -67,6 +67,9 @@ SIGNUP_RATE_LIMIT: Final[tuple[int, int]] = (5, 60 * 60)
 EMAIL_IP_RATE_LIMIT: Final[tuple[int, int]] = (10, 60 * 60)
 EMAIL_ADDRESS_RATE_LIMIT: Final[tuple[int, int]] = (3, 60 * 60)
 
+# Background uploads per account: redrawing a picture is heavy work for the server.
+UPLOAD_RATE_LIMIT: Final[tuple[int, int]] = (10, 60 * 60)
+
 # ---------------- Email ----------------
 
 # The longest address the email standards allow (RFC 5321).

@@ -18,8 +18,11 @@
   <link rel="stylesheet" href="{{ static('css/theme.css') }}">
   <link rel="stylesheet" href="{{ static('css/components.css') }}">
   {# The user's font size overrides theme.css. Safe to write into CSS: it is a number
-     already checked against a fixed list in appearance.py, never raw text. #}
-  <style>:root { --font-scale: {{ appearance.font_scale }}; }</style>
+     already checked against a fixed list in appearance.py, never raw text.
+     The background address is built by the server from our own random file name
+     (letters, digits, "-" only), never from anything the user typed. #}
+  <style>:root { --font-scale: {{ appearance.font_scale }};
+    {%- if background_url %} --user-bg: url({{ background_url }});{% endif %} }</style>
   {# defer: download now, run after the HTML is read, so the page isn't blocked. #}
   <script src="{{ static('js/htmx.min.js') }}" defer></script>
   <script src="{{ static('js/app.js') }}" defer></script>

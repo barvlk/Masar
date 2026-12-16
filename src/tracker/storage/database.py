@@ -131,8 +131,22 @@ user_settings = Table(
     Column("theme", String(10), nullable=False, default="system"),
     Column("font_scale", Float, nullable=False, default=1.0),
     Column("language", String(5), nullable=False, default="ar"),
+    # The page background: none (the theme's soft gradient), upload (the user's own
+    # picture), gallery (one of ours, step D7-1) or daily (ours, a new one every day).
+    # server_default: rows that existed before migration 0003 get "none" too.
+    Column("background_kind", String(10), nullable=False, default="none", server_default="none"),
+    # The uploaded file's random name, or the gallery picture's id. Empty for none/daily.
+    Column("background_value", String(64)),
     CheckConstraint("theme IN ('system', 'dark', 'light')", name="theme_known"),
     CheckConstraint("language IN ('ar', 'en')", name="language_known"),
+    CheckConstraint(
+        "background_kind IN ('none', 'upload', 'gallery', 'daily')", name="background_known"
+    ),
+    # A value exactly when the kind needs one: no upload without a file name.
+    CheckConstraint(
+        "(background_kind IN ('upload', 'gallery')) = (background_value IS NOT NULL)",
+        name="background_value_when_needed",
+    ),
 )
 
 # ---------------- ② paths and entries ----------------

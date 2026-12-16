@@ -2,7 +2,11 @@
 
 Changing an option previews it at once (app.js), but nothing is kept until "حفظ".
 The save button only appears when something differs from what is saved.
-Saved in a cookie for now; step D7 moves it into the user's settings in the database.
+Saved with the account (user_settings) and in a cookie for the login pages.
+
+The background picture has its own forms (a file can't go through the HTMX save):
+upload and remove are plain forms that redirect back here with a message.
+The checks on the file itself are in core/backgrounds.py.
 
 Also here: POST /appearance/theme and /appearance/language, the sun/moon and language
 buttons on the login pages. They are on a PUBLIC router (no login needed: you choose
@@ -12,22 +16,34 @@ them before logging in), and like every POST they are CSRF-checked app-wide.
 from datetime import date
 
 from fastapi import APIRouter, Depends, Request
-from fastapi.responses import HTMLResponse, Response
+from fastapi.responses import HTMLResponse, RedirectResponse, Response
+from starlette.concurrency import run_in_threadpool
+from starlette.datastructures import UploadFile
 
-from tracker.core import profile, user_settings
+from tracker.core import backgrounds, profile, user_settings
+from tracker.storage import file_storage
 from tracker.ui.web import appearance, auth, labels
-from tracker.ui.web.templating import appearance_for, templates
+from tracker.ui.web.templating import appearance_for, background_url_for, templates
 
 router = APIRouter(prefix="/settings")
 public_router = APIRouter()
 
 FONT_SIZE_KEYS = ("small", "medium", "large")  # labels.py: settings.font.small, ...
 
+UPLOAD_PATH = "/settings/background"
+# app.py sends a picture that is too big to even read here (see refuse_huge_bodies).
+TOO_BIG_URL = "/settings?upload=too_big"
+# The background messages that are errors (the others are good news).
+BACKGROUND_ERRORS = frozenset({"too_big", "too_many_pixels", "not_an_image", "too_often"})
+
 
 @router.get("", response_class=HTMLResponse)
 def settings_page(request: Request, username: str = Depends(auth.current_user)) -> HTMLResponse:
     """Render the settings page, with the saved choices already selected."""
     saved = profile.get_profile(username)
+    notice = auth.take_notice(request) or ""
+    if request.query_params.get("upload") == "too_big":  # a fixed value, never echoed
+        notice = "settings.background.too_big"
     return templates.TemplateResponse(
         request,
         "settings.html",
@@ -38,7 +54,62 @@ def settings_page(request: Request, username: str = Depends(auth.current_user)) 
             "username": username,  # the login name is shown here only
             "profile": saved,
             "age": profile.age(saved, date.today()) if saved else None,
+            "background_url": background_url_for(request),
+            "background_notice": notice if notice.startswith("settings.background.") else None,
+            "background_error": notice.removeprefix("settings.background.") in BACKGROUND_ERRORS,
+            "max_upload_bytes": backgrounds.MAX_UPLOAD_BYTES,
         },
+    )
+
+
+@router.post("/background")
+async def upload_background(
+    request: Request, username: str = Depends(auth.current_user)
+) -> Response:
+    """Save the uploaded picture as the user's background, then go back to the settings.
+
+    The CSRF check already parsed the form, and app.py already refused a body over the
+    limit. Reading at most MAX_UPLOAD_BYTES + 1 bytes is enough to know "too big".
+    """
+    if not request.app.state.upload_limiter.allow(f"upload:{username}"):
+        return _back_to_settings(request, "too_often")
+    picture = (await request.form()).get("picture")
+    if not isinstance(picture, UploadFile):  # no file at all, or a text field instead
+        return _back_to_settings(request, "not_an_image")
+    data = await picture.read(backgrounds.MAX_UPLOAD_BYTES + 1)
+    _keep_current_look(request, username)
+    try:
+        # Redrawing a picture takes a moment: run it on a worker thread, so the server
+        # keeps answering other visitors meanwhile.
+        await run_in_threadpool(backgrounds.save_upload, username, data)
+    except backgrounds.BackgroundError as refused:
+        return _back_to_settings(request, refused.reason)
+    return _back_to_settings(request, "saved")
+
+
+@router.post("/background/remove")
+def remove_background(request: Request, username: str = Depends(auth.current_user)) -> Response:
+    """Go back to the theme's own background; the uploaded file is deleted."""
+    backgrounds.remove_upload(username)
+    return _back_to_settings(request, "removed")
+
+
+@router.get("/background/mine")
+def my_background(username: str = Depends(auth.current_user)) -> Response:
+    """Send the logged-in user's OWN picture.
+
+    No name or number in the address: who you are comes from the session, so there
+    is nothing to change in the URL to see someone else's picture.
+    """
+    path = backgrounds.uploaded_file(username)
+    if path is None:
+        return Response(status_code=404)
+    return Response(
+        file_storage.read_bytes(path),
+        media_type="image/webp",
+        # private: only this browser may keep it, never a shared cache on the way.
+        # A new upload has a new name, and the page asks for ?v=<name>, so a day is safe.
+        headers={"Cache-Control": "private, max-age=86400"},
     )
 
 
@@ -83,6 +154,24 @@ async def save_language(request: Request) -> Response:
     response = Response(status_code=204, headers={"HX-Refresh": "true"})
     _keep(request, response, chosen)
     return response
+
+
+def _back_to_settings(request: Request, result: str) -> RedirectResponse:
+    """Redirect to the settings page (303: "go and GET it") with a one-time message."""
+    auth.set_notice(request, f"settings.background.{result}")
+    return RedirectResponse("/settings#background", status_code=303)
+
+
+def _keep_current_look(request: Request, username: str) -> None:
+    """Save the look the user sees now into their account, if it was never saved.
+
+    The first background save creates the account's settings row, and a new row holds
+    the DEFAULT look. Someone who only chose a theme in the cookie would suddenly lose
+    it. Saving what they see first keeps the page exactly as it was.
+    """
+    if user_settings.get_appearance(username) is None:
+        now = appearance_for(request)
+        user_settings.save_appearance(username, now.theme, now.font_scale, now.language)
 
 
 def _keep(request: Request, response: Response, chosen: appearance.Appearance) -> None:

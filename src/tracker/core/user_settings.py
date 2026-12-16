@@ -1,4 +1,4 @@
-"""The user's saved look: theme, text size and language (the `user_settings` table).
+"""The user's saved look: theme, text size, language and background (`user_settings`).
 
 Saved with the ACCOUNT, not the browser, so the user's choices follow them to every
 device they log in on. (Before logging in, the browser cookie is used instead.)
@@ -37,7 +37,43 @@ def save_appearance(username: str, theme: str, font_scale: float, language: str)
 
     One row per user: the first save inserts it, later saves update it.
     """
-    values = {"theme": theme, "font_scale": font_scale, "language": language}
+    _save(username, {"theme": theme, "font_scale": font_scale, "language": language})
+
+
+def get_background(username: str) -> tuple[str, str | None]:
+    """Return the saved background as (kind, value), or ("none", None) if never saved.
+
+    kind is "none", "upload", "gallery" or "daily"; value is the uploaded file's name
+    or the gallery picture's id (None for the others). core/backgrounds.py reads this.
+    """
+    settings, users = db.user_settings.c, db.users.c
+    query = (
+        select(settings.background_kind, settings.background_value)
+        .join(db.users)
+        .where(users.username == rules.normalize_username(username))
+    )
+    with db.get_engine().connect() as conn:
+        row = conn.execute(query).first()
+    if row is None:
+        return ("none", None)
+    return (row.background_kind, row.background_value)
+
+
+def save_background(username: str, kind: str, value: str | None) -> None:
+    """Save the background choice. Raises LookupError if no account.
+
+    The database refuses an unknown kind, and an upload or gallery choice without
+    a value (CHECK rules), so a mistake in a caller can't be stored.
+    """
+    _save(username, {"background_kind": kind, "background_value": value})
+
+
+def _save(username: str, values: dict[str, object]) -> None:
+    """Write `values` into the user's settings row. Raises LookupError if no account.
+
+    One row per user: the first save inserts it (the other columns get their
+    defaults), later saves update only the columns given.
+    """
     name = rules.normalize_username(username)
     with db.get_engine().begin() as conn:
         user_id = conn.execute(

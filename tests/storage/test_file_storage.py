@@ -160,9 +160,32 @@ def test_write_zip_stores_every_file(tmp_path: Path) -> None:
 
 def test_failed_zip_write_leaves_nothing_behind(tmp_path: Path) -> None:
     """If building the ZIP fails, no half-written ZIP or temp file is left."""
-    with pytest.raises(AttributeError):
+    with pytest.raises(TypeError):
         file_storage.write_zip(tmp_path / "export.zip", {"a.txt": None})  # type: ignore[dict-item]
     assert list(tmp_path.iterdir()) == []
+
+
+def test_zip_keeps_bytes_exactly(tmp_path: Path) -> None:
+    """Bytes (a picture) go in as they are; text is saved as UTF-8."""
+    path = tmp_path / "export.zip"
+    file_storage.write_zip(path, {"picture.webp": b"\x00\xffRIFF", "a.txt": "مسار"})
+    with zipfile.ZipFile(path) as archive:
+        assert archive.read("picture.webp") == b"\x00\xffRIFF"
+        assert archive.read("a.txt").decode("utf-8") == "مسار"
+
+
+def test_delete_file_removes_it_and_a_missing_file_is_fine(tmp_path: Path) -> None:
+    path = tmp_path / "old.webp"
+    path.write_bytes(b"x")
+    file_storage.delete_file(path)
+    assert not path.exists()
+    file_storage.delete_file(path)  # already gone: no error
+
+
+def test_read_bytes(tmp_path: Path) -> None:
+    path = tmp_path / "picture.webp"
+    path.write_bytes(b"\x01\x02")
+    assert file_storage.read_bytes(path) == b"\x01\x02"
 
 
 # ---------------- write_bytes ----------------

@@ -63,7 +63,9 @@ p {
 .backdrop__image {
   position: absolute;
   inset: calc(var(--bg-blur) * -2); /* bigger than the screen, so the blur has no faded edges */
-  background: var(--bg-image) center / cover no-repeat;
+  /* The user's own picture if they uploaded one (skeleton.html sets --user-bg),
+     otherwise the theme's soft gradient. */
+  background: var(--user-bg, var(--bg-image)) center / cover no-repeat;
   filter: blur(var(--bg-blur));
   transition: filter var(--motion-normal) var(--ease);
 }
@@ -1938,4 +1940,40 @@ ul.form-error {
   .sheet[open] {
     animation-name: sheet-up;
   }
+}
+
+/* ---------- Background picture (settings) ---------- */
+.background-preview {
+  display: block;
+  width: 100%;
+  max-width: 22rem;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+}
+
+.upload-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+/* The browser's own file picker, calmed down to match the theme. */
+.upload-form input[type="file"] {
+  color: var(--text-muted);
+  font: inherit;
+  max-width: 100%;
+}
+
+.upload-form input[type="file"]::file-selector-button {
+  margin-inline-end: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
 }

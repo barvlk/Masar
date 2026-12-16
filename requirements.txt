@@ -45,3 +45,7 @@ alembic>=1.13
 
 # Used by FastAPI's TestClient: tests call the app like a browser, without a real server.
 httpx>=0.28
+
+# Reads pictures: checks an uploaded background's real type and size, then draws it
+# again as a clean WEBP (no hidden data). Also shrinks it for the palette (K-Means).
+Pillow>=11.0

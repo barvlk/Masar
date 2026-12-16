@@ -61,6 +61,41 @@
     </div>
   </form>
 
+  {# The background: its own forms, because a file goes as multipart/form-data and the
+     page reloads after it (the picture is behind every page, not only this card). #}
+  <section class="card settings-group" id="background">
+    <h2 class="section-title">{{ t("settings.background") }}</h2>
+    {% if background_notice %}
+      {% if background_error %}<p class="form-error" role="alert">{{ t(background_notice) }}</p>
+      {% else %}<p class="form-notice" role="status">{{ t(background_notice) }}</p>{% endif %}
+    {% endif %}
+
+    {% if background_url %}
+      <img class="background-preview" src="{{ background_url }}" alt="{{ t("settings.background.current") }}">
+    {% else %}
+      <p class="muted">{{ t("settings.background.none") }}</p>
+    {% endif %}
+
+    <form class="upload-form" method="post" action="/settings/background"
+          enctype="multipart/form-data" data-submit-once>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      {# accept= only filters the file picker; the server checks the real type. #}
+      <input type="file" name="picture" required aria-label="{{ t("settings.background.choose") }}"
+             accept="image/png,image/jpeg,image/webp"
+             data-max-bytes="{{ max_upload_bytes }}" data-too-big="{{ t("settings.background.too_big") }}">
+      <button class="btn btn--primary" type="submit" data-busy-label="{{ t("settings.background.uploading") }}">
+        {{ icon("upload") }}{{ t("settings.background.upload") }}</button>
+    </form>
+    <p class="field__hint">{{ t("settings.background.hint") }}</p>
+
+    {% if background_url %}
+    <form method="post" action="/settings/background/remove">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <button class="btn btn--ghost" type="submit">{{ icon("trash-2") }}{{ t("settings.background.remove") }}</button>
+    </form>
+    {% endif %}
+  </section>
+
   {# A separate form: forms can't be nested, and logging out has nothing to do with saving. #}
   <section class="card settings-group">
     <h2 class="section-title">{{ t("settings.account") }}</h2>

@@ -138,6 +138,41 @@ TEXTS: dict[str, tuple[str, str]] = {
     "settings.age": ("العمر", "Age"),
     "settings.gender": ("الجنس", "Gender"),
     "settings.login_name": ("اسم الدخول", "Login name"),
+    "settings.background": ("الخلفية", "Background"),
+    "settings.background.none": (
+        "الحين الخلفية الافتراضية حق الثيم. ارفع صورة تحبها وتصير ورا كل صفحاتك.",
+        "You have the theme's own background. Upload a picture to see it behind every page.",
+    ),
+    "settings.background.current": ("خلفيتك الحالية", "Your current background"),
+    "settings.background.choose": ("اختر صورة للخلفية", "Choose a background picture"),
+    "settings.background.upload": ("ارفع", "Upload"),
+    "settings.background.uploading": ("نرفع…", "Uploading…"),
+    "settings.background.hint": (
+        "PNG أو JPG أو WEBP، بحد أقصى 5MB. نمسح من الصورة موقع التصوير وأي بيانات مخفية.",
+        "PNG, JPG or WEBP, up to 5 MB. We remove the location and any hidden data from it.",
+    ),
+    "settings.background.remove": ("إزالة الخلفية", "Remove background"),
+    "settings.background.saved": (
+        "تم! صارت صورتك الخلفية.",
+        "Done! Your picture is now the background.",
+    ),
+    "settings.background.removed": ("رجعنا للخلفية الافتراضية.", "Back to the default background."),
+    "settings.background.too_big": (
+        "الصورة أكبر من 5MB. جرّب صورة أصغر.",
+        "The picture is bigger than 5 MB. Try a smaller one.",
+    ),
+    "settings.background.not_an_image": (
+        "هذا الملف مو صورة PNG أو JPG أو WEBP.",
+        "This file isn't a PNG, JPG or WEBP picture.",
+    ),
+    "settings.background.too_many_pixels": (
+        "أبعاد الصورة كبيرة مرة. جرّب صورة أصغر.",
+        "The picture's dimensions are too large. Try a smaller one.",
+    ),
+    "settings.background.too_often": (
+        "رفعت صور كثير الحين. جرّب بعد شوي.",
+        "Too many uploads for now. Try again in a while.",
+    ),
     "gender.male": ("ذكر", "Male"),
     "gender.female": ("أنثى", "Female"),
     # ---- account pages ----
