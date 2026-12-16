@@ -169,6 +169,25 @@ TEXTS: dict[str, tuple[str, str]] = {
         "أبعاد الصورة كبيرة مرة. جرّب صورة أصغر.",
         "The picture's dimensions are too large. Try a smaller one.",
     ),
+    "settings.accent": ("لون التمييز", "Accent color"),
+    "settings.accent.theme": ("لون الثيم", "Theme color"),
+    "settings.accent.auto": ("من الخلفية", "From the background"),
+    "settings.accent.custom": ("أختار بنفسي", "I'll pick"),
+    "settings.accent.pick": ("لونك", "Your color"),
+    "settings.accent.hint": (
+        "لون الأزرار والعنصر المختار. نهدّيه ونضبط إضاءته عشان يبان زين في الوضعين.",
+        "Buttons and the selected item. We calm it and adjust it to read well in both themes.",
+    ),
+    "settings.accent.needs_picture": (
+        "عشان ناخذه من الخلفية، ارفع صورة أول.",
+        "To take it from the background, upload a picture first.",
+    ),
+    "settings.accent.saved": ("انحفظ لون التمييز.", "Accent color saved."),
+    "settings.accent.no_colors": (
+        "ما لقينا لون واضح في الخلفية، فبقى لون الثيم.",
+        "No clear color in the background, so the theme color stays.",
+    ),
+    "settings.accent.bad_color": ("اختر لون صحيح.", "Choose a valid color."),
     "settings.background.too_often": (
         "رفعت صور كثير الحين. جرّب بعد شوي.",
         "Too many uploads for now. Try again in a while.",

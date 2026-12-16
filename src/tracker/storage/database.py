@@ -137,6 +137,12 @@ user_settings = Table(
     Column("background_kind", String(10), nullable=False, default="none", server_default="none"),
     # The uploaded file's random name, or the gallery picture's id. Empty for none/daily.
     Column("background_value", String(64)),
+    # Where the accent color comes from: theme (the theme's own amber/peach), auto
+    # (taken from the background picture) or custom (a color the user picked).
+    Column("accent_mode", String(10), nullable=False, default="theme", server_default="theme"),
+    # The base accent "#RRGGBB" (calmed): picked, or taken from the picture. Each theme
+    # fits its own lighter or darker version from it (ui/web/accents.py).
+    Column("accent_color", String(7)),
     CheckConstraint("theme IN ('system', 'dark', 'light')", name="theme_known"),
     CheckConstraint("language IN ('ar', 'en')", name="language_known"),
     CheckConstraint(
@@ -147,6 +153,14 @@ user_settings = Table(
         "(background_kind IN ('upload', 'gallery')) = (background_value IS NOT NULL)",
         name="background_value_when_needed",
     ),
+    CheckConstraint("accent_mode IN ('theme', 'auto', 'custom')", name="accent_mode_known"),
+    # custom needs a color; theme never has one (auto may have none: a grey picture).
+    CheckConstraint(
+        "(accent_mode <> 'custom' OR accent_color IS NOT NULL)"
+        " AND (accent_mode <> 'theme' OR accent_color IS NULL)",
+        name="accent_color_when_needed",
+    ),
+    CheckConstraint("accent_color IS NULL OR length(accent_color) = 7", name="accent_color_hex"),
 )
 
 # ---------------- ② paths and entries ----------------

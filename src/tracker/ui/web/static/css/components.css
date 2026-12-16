@@ -1977,3 +1977,41 @@ ul.form-error {
   font: inherit;
   cursor: pointer;
 }
+
+/* ---------- Accent color (settings) ---------- */
+.accent-form {
+  display: grid;
+  gap: var(--space-4);
+  justify-items: start;
+}
+
+.accent-form__pick {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+/* The browser's color picker: a round swatch instead of the default grey box. */
+.accent-form input[type="color"] {
+  inline-size: 2.75rem;
+  block-size: 2.75rem;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  background: none;
+  cursor: pointer;
+}
+
+.accent-form input[type="color"]::-webkit-color-swatch-wrapper {
+  padding: 0;
+}
+
+.accent-form input[type="color"]::-webkit-color-swatch {
+  border: none;
+  border-radius: 50%;
+}
+
+.accent-form input[type="color"]::-moz-color-swatch {
+  border: none;
+  border-radius: 50%;
+}

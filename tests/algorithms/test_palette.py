@@ -12,15 +12,16 @@ from tracker.algorithms.palette import (
     Swatch,
     _colorfulness,
     _distance_squared,
-    _fit_lightness,
     _initial_centers,
     _mean,
     _most_colorful,
     _nearest,
-    _soften,
     _to_rgb,
+    base_accent,
     extract_palette,
+    fit_lightness,
     pick_accent,
+    soften,
     to_hex,
 )
 
@@ -248,9 +249,9 @@ def test_colorfulness() -> None:
 def test_soften_lowers_only_strong_colors() -> None:
     strong = (20, 40, 230)
     assert _saturation(strong) > MAX_SATURATION
-    assert _saturation(_soften(strong)) == pytest.approx(MAX_SATURATION, abs=0.02)
+    assert _saturation(soften(strong)) == pytest.approx(MAX_SATURATION, abs=0.02)
     calm = (180, 160, 140)
-    assert _soften(calm) == calm
+    assert soften(calm) == calm
 
 
 def _lightness(color: str) -> float:
@@ -261,7 +262,7 @@ def _lightness(color: str) -> float:
 
 def test_on_dark_pages_a_dull_color_is_lifted_to_glow() -> None:
     olive = (114, 134, 75)  # passes on DARK_BG already, but looks muddy as a button
-    accent = _fit_lightness(olive, DARK_BG, 4.5)
+    accent = fit_lightness(olive, [DARK_BG], 4.5)
     assert accent is not None
     # 0.005: the hex is rounded to whole numbers, which moves lightness a hair.
     assert _lightness(accent) >= MIN_LIGHTNESS_ON_DARK - 0.005
@@ -270,7 +271,7 @@ def test_on_dark_pages_a_dull_color_is_lifted_to_glow() -> None:
 
 def test_on_light_pages_a_near_black_color_is_lifted_too() -> None:
     dark_green = (40, 48, 26)  # lightness 0.15: almost black on beige
-    accent = _fit_lightness(dark_green, LIGHT_BG, 4.5)
+    accent = fit_lightness(dark_green, [LIGHT_BG], 4.5)
     assert accent is not None
     assert _lightness(accent) == pytest.approx(MIN_LIGHTNESS_ON_LIGHT, abs=0.005)
     assert contrast_ratio(accent, LIGHT_BG) >= 4.5
@@ -278,9 +279,27 @@ def test_on_light_pages_a_near_black_color_is_lifted_too() -> None:
 
 def test_fit_lightness_gives_none_when_nothing_can_pass() -> None:
     # Mid grey: neither white nor black reaches 21:1 on it.
-    assert _fit_lightness((200, 150, 100), "#777777", minimum=21) is None
+    assert fit_lightness((200, 150, 100), ["#777777"], minimum=21) is None
 
 
 def test_to_hex() -> None:
     assert to_hex((231, 185, 141)) == "#E7B98D"
     assert to_hex((0, 5, 255)) == "#0005FF"
+
+
+def test_fit_lightness_passes_on_every_background_given() -> None:
+    # Page, card and input colors of the dark theme: the lightest one is the hardest.
+    backgrounds = ["#12141C", "#1A1D28", "#232736"]
+    accent = fit_lightness((90, 60, 140), backgrounds, 4.5)
+    assert accent is not None
+    assert all(contrast_ratio(accent, background) >= 4.5 for background in backgrounds)
+
+
+def test_base_accent_is_the_calmed_most_colorful_swatch() -> None:
+    palette = [Swatch((128, 128, 128), 0.6), Swatch((20, 40, 230), 0.4)]
+    base = base_accent(palette)
+    assert base == soften((20, 40, 230))
+
+
+def test_base_accent_of_a_grey_picture_is_none() -> None:
+    assert base_accent([Swatch((90, 90, 90), 1.0)]) is None

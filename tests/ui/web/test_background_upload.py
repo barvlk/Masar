@@ -197,3 +197,97 @@ def test_the_first_upload_keeps_the_look_from_the_cookie(client: TestClient, the
     saved = user_settings.get_appearance("ali")
     assert saved is not None
     assert (saved["theme"], saved["font_scale"]) == (theme, "1.125")
+
+
+# ---------------- the accent color ----------------
+
+
+def save_accent(client: TestClient, mode: str, color: str = "#7a9e7e"):  # noqa: ANN201
+    return client.post(
+        "/settings/accent",
+        data={"accent_mode": mode, "accent_color": color},
+        follow_redirects=False,
+    )
+
+
+def style_of(html: str) -> str:
+    match = re.search(r"<style>(.*?)</style>", html, re.DOTALL)
+    assert match is not None
+    return match.group(1)
+
+
+def test_the_accent_card_starts_on_the_theme_color(client: TestClient) -> None:
+    html = client.get("/settings").text
+    assert 'id="accent"' in html
+    assert re.search(r'id="accent-theme" value="theme"\s+checked', html)
+    assert 'type="color" name="accent_color" value="#e7b98d"' in html
+    assert "--accent:" not in style_of(html)  # the theme's own colors
+
+
+def test_a_custom_color_colors_every_page_in_both_themes(client: TestClient) -> None:
+    response = save_accent(client, "custom", "#7a9e7e")
+    assert response.headers["location"] == "/settings#accent"
+    for page in ("/today", "/settings"):
+        style = style_of(client.get(page).text)
+        assert ":root, :root[data-theme=dark] { --accent: #" in style
+        assert ":root[data-theme=light] { --accent: #" in style
+    html = client.get("/settings").text
+    assert 'value="#7a9e7e"' in html  # the picker shows the pick again
+
+
+def test_auto_takes_the_color_from_the_uploaded_picture(client: TestClient) -> None:
+    image = Image.new("RGB", (60, 40), (40, 90, 200))
+    output = io.BytesIO()
+    image.save(output, format="PNG")
+    upload(client, output.getvalue())
+    save_accent(client, "auto")
+    html = client.get("/settings").text
+    assert "انحفظ لون التمييز." in html
+    assert "--accent: #" in style_of(html)
+
+
+def test_auto_without_a_picture_says_so(client: TestClient) -> None:
+    save_accent(client, "auto")
+    html = client.get("/settings").text
+    assert "ما لقينا لون واضح في الخلفية" in html
+    assert "--accent:" not in style_of(html)
+
+
+def test_back_to_the_theme_color_removes_the_override(client: TestClient) -> None:
+    save_accent(client, "custom")
+    save_accent(client, "theme")
+    assert "--accent:" not in style_of(client.get("/today").text)
+
+
+@pytest.mark.parametrize("color", ["red", "#fff;}</style><script>alert(1)</script>"])
+def test_a_tampered_color_is_refused_and_never_shown(client: TestClient, color: str) -> None:
+    save_accent(client, "custom", color)
+    html = client.get("/settings").text
+    assert "اختر لون صحيح." in html
+    assert 'class="form-error"' in html
+    assert "alert(1)" not in html
+
+
+def test_another_user_keeps_the_theme_color(client: TestClient) -> None:
+    save_accent(client, "custom")
+    new_account("sara")
+    sara = make_client()
+    log_in(sara, "sara")
+    assert "--accent:" not in style_of(sara.get("/today").text)
+
+
+def test_the_accent_needs_the_csrf_token(client: TestClient) -> None:
+    response = client.post(
+        "/settings/accent",
+        data={"accent_mode": "custom", "accent_color": "#7a9e7e"},
+        headers={csrf.HEADER: "wrong"},
+    )
+    assert response.status_code == 403
+    assert user_settings.get_accent("ali") == ("theme", None)
+
+
+def test_saving_the_accent_keeps_the_look_from_the_cookie(client: TestClient) -> None:
+    use_appearance(client, Appearance(theme="light"))
+    save_accent(client, "custom")
+    saved = user_settings.get_appearance("ali")
+    assert saved is not None and saved["theme"] == "light"

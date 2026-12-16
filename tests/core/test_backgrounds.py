@@ -1,5 +1,6 @@
 """Tests for core/backgrounds.py: the user's own background picture."""
 
+import colorsys
 import io
 import zipfile
 from datetime import UTC, datetime
@@ -283,3 +284,109 @@ def test_deleting_the_account_deletes_the_picture(ali: str) -> None:
     assert path is not None
     accounts.delete_account(ali, PASSWORD, confirmation=ali)
     assert not path.exists()
+
+
+# ---------------- the accent color ----------------
+
+
+def colorful_picture() -> bytes:
+    """A picture that is mostly a clear blue, with some grey."""
+    image = Image.new("RGB", (60, 40), (40, 90, 200))
+    image.paste((128, 128, 128), (0, 0, 20, 40))
+    output = io.BytesIO()
+    image.save(output, format="PNG")
+    return output.getvalue()
+
+
+def _hue(color: str) -> float:
+    red, green, blue = (int(color[i : i + 2], 16) / 255 for i in (1, 3, 5))
+    return colorsys.rgb_to_hls(red, green, blue)[0] * 360
+
+
+def test_accent_starts_as_the_theme_s(ali: str) -> None:
+    assert user_settings.get_accent(ali) == ("theme", None)
+
+
+def test_auto_takes_the_color_from_the_picture(ali: str) -> None:
+    backgrounds.save_upload(ali, colorful_picture())
+    color = backgrounds.choose_accent(ali, "auto")
+    assert color is not None
+    assert _hue(color) == pytest.approx(_hue("#285AC8"), abs=4)  # blue, not the grey
+    assert user_settings.get_accent(ali) == ("auto", color)
+
+
+def test_auto_without_a_picture_keeps_the_theme_color(ali: str) -> None:
+    assert backgrounds.choose_accent(ali, "auto") is None
+    assert user_settings.get_accent(ali) == ("auto", None)
+
+
+def test_auto_with_a_grey_picture_keeps_the_theme_color(ali: str) -> None:
+    grey = io.BytesIO()
+    Image.new("RGB", (30, 30), (120, 120, 120)).save(grey, format="PNG")
+    backgrounds.save_upload(ali, grey.getvalue())
+    assert backgrounds.choose_accent(ali, "auto") is None
+
+
+def test_auto_follows_a_new_picture(ali: str) -> None:
+    backgrounds.choose_accent(ali, "auto")
+    backgrounds.save_upload(ali, colorful_picture())
+    mode, color = user_settings.get_accent(ali)
+    assert mode == "auto" and color is not None
+
+
+def test_auto_forgets_the_color_when_the_picture_is_removed(ali: str) -> None:
+    backgrounds.save_upload(ali, colorful_picture())
+    backgrounds.choose_accent(ali, "auto")
+    backgrounds.remove_upload(ali)
+    assert user_settings.get_accent(ali) == ("auto", None)
+
+
+def test_a_new_picture_does_not_change_a_custom_color(ali: str) -> None:
+    backgrounds.choose_accent(ali, "custom", "#7A9E7E")
+    before = user_settings.get_accent(ali)
+    backgrounds.save_upload(ali, colorful_picture())
+    assert user_settings.get_accent(ali) == before
+
+
+def test_custom_keeps_a_calm_pick_as_it_is(ali: str) -> None:
+    assert backgrounds.choose_accent(ali, "custom", "#7a9e7e") == "#7A9E7E"
+
+
+def test_custom_calms_a_loud_pick(ali: str) -> None:
+    color = backgrounds.choose_accent(ali, "custom", "#FF0000")
+    assert color is not None and color != "#FF0000"
+    red, green, blue = (int(color[i : i + 2], 16) / 255 for i in (1, 3, 5))
+    assert colorsys.rgb_to_hls(red, green, blue)[2] <= 0.61  # saturation capped
+
+
+def test_back_to_the_theme_color(ali: str) -> None:
+    backgrounds.choose_accent(ali, "custom", "#7A9E7E")
+    assert backgrounds.choose_accent(ali, "theme") is None
+    assert user_settings.get_accent(ali) == ("theme", None)
+
+
+@pytest.mark.parametrize("bad", ["", "red", "#FFF", "#GGGGGG", "#fff;}</style><script>"])
+def test_custom_refuses_anything_but_a_hex_color(ali: str, bad: str) -> None:
+    with pytest.raises(ValueError):
+        backgrounds.choose_accent(ali, "custom", bad)
+    assert user_settings.get_accent(ali) == ("theme", None)
+
+
+def test_an_unknown_mode_is_refused(ali: str) -> None:
+    with pytest.raises(ValueError, match="mode"):
+        backgrounds.choose_accent(ali, "rainbow")
+
+
+def test_the_database_refuses_custom_without_a_color(ali: str) -> None:
+    with pytest.raises(IntegrityError):
+        user_settings.save_accent(ali, "custom", None)
+
+
+def test_the_database_refuses_theme_with_a_color(ali: str) -> None:
+    with pytest.raises(IntegrityError):
+        user_settings.save_accent(ali, "theme", "#123456")
+
+
+def test_the_database_refuses_a_long_color(ali: str) -> None:
+    with pytest.raises(IntegrityError):
+        user_settings.save_accent(ali, "custom", "#1234567")

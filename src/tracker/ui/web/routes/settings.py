@@ -33,8 +33,17 @@ FONT_SIZE_KEYS = ("small", "medium", "large")  # labels.py: settings.font.small,
 UPLOAD_PATH = "/settings/background"
 # app.py sends a picture that is too big to even read here (see refuse_huge_bodies).
 TOO_BIG_URL = "/settings?upload=too_big"
-# The background messages that are errors (the others are good news).
-BACKGROUND_ERRORS = frozenset({"too_big", "too_many_pixels", "not_an_image", "too_often"})
+# The messages that are errors (the others are good news), as labels.py keys.
+NOTICE_ERRORS = frozenset(
+    {
+        "settings.background.too_big",
+        "settings.background.too_many_pixels",
+        "settings.background.not_an_image",
+        "settings.background.too_often",
+        "settings.accent.bad_color",
+    }
+)
+THEME_ACCENT = "#e7b98d"  # what the color picker shows before the user picks anything
 
 
 @router.get("", response_class=HTMLResponse)
@@ -42,6 +51,7 @@ def settings_page(request: Request, username: str = Depends(auth.current_user)) 
     """Render the settings page, with the saved choices already selected."""
     saved = profile.get_profile(username)
     notice = auth.take_notice(request) or ""
+    accent_mode, accent_color = user_settings.get_accent(username)
     if request.query_params.get("upload") == "too_big":  # a fixed value, never echoed
         notice = "settings.background.too_big"
     return templates.TemplateResponse(
@@ -56,8 +66,13 @@ def settings_page(request: Request, username: str = Depends(auth.current_user)) 
             "age": profile.age(saved, date.today()) if saved else None,
             "background_url": background_url_for(request),
             "background_notice": notice if notice.startswith("settings.background.") else None,
-            "background_error": notice.removeprefix("settings.background.") in BACKGROUND_ERRORS,
+            "accent_notice": notice if notice.startswith("settings.accent.") else None,
+            "notice_is_error": notice in NOTICE_ERRORS,
             "max_upload_bytes": backgrounds.MAX_UPLOAD_BYTES,
+            "accent_modes": backgrounds.ACCENT_MODES,
+            "accent_mode": accent_mode,
+            # The picker shows the user's own pick, or the theme's amber.
+            "accent_pick": (accent_color if accent_mode == "custom" else None) or THEME_ACCENT,
         },
     )
 
@@ -72,10 +87,10 @@ async def upload_background(
     limit. Reading at most MAX_UPLOAD_BYTES + 1 bytes is enough to know "too big".
     """
     if not request.app.state.upload_limiter.allow(f"upload:{username}"):
-        return _back_to_settings(request, "too_often")
+        return _back_to_settings(request, "settings.background.too_often")
     picture = (await request.form()).get("picture")
     if not isinstance(picture, UploadFile):  # no file at all, or a text field instead
-        return _back_to_settings(request, "not_an_image")
+        return _back_to_settings(request, "settings.background.not_an_image")
     data = await picture.read(backgrounds.MAX_UPLOAD_BYTES + 1)
     _keep_current_look(request, username)
     try:
@@ -83,15 +98,33 @@ async def upload_background(
         # keeps answering other visitors meanwhile.
         await run_in_threadpool(backgrounds.save_upload, username, data)
     except backgrounds.BackgroundError as refused:
-        return _back_to_settings(request, refused.reason)
-    return _back_to_settings(request, "saved")
+        return _back_to_settings(request, f"settings.background.{refused.reason}")
+    return _back_to_settings(request, "settings.background.saved")
+
+
+@router.post("/accent")
+async def save_accent(request: Request, username: str = Depends(auth.current_user)) -> Response:
+    """Save where the accent color comes from: the theme, the picture, or the user's pick."""
+    form = await request.form()
+    mode = str(form.get("accent_mode", ""))
+    _keep_current_look(request, username)
+    try:
+        # "auto" reads the picture and runs K-Means: a moment of work, so a worker thread.
+        color = await run_in_threadpool(
+            backgrounds.choose_accent, username, mode, str(form.get("accent_color", ""))
+        )
+    except ValueError:  # an unknown mode or a color that isn't #RRGGBB (a tampered form)
+        return _back_to_settings(request, "settings.accent.bad_color", "accent")
+    found_nothing = mode == "auto" and color is None
+    result = "settings.accent.no_colors" if found_nothing else "settings.accent.saved"
+    return _back_to_settings(request, result, "accent")
 
 
 @router.post("/background/remove")
 def remove_background(request: Request, username: str = Depends(auth.current_user)) -> Response:
     """Go back to the theme's own background; the uploaded file is deleted."""
     backgrounds.remove_upload(username)
-    return _back_to_settings(request, "removed")
+    return _back_to_settings(request, "settings.background.removed")
 
 
 @router.get("/background/mine")
@@ -156,10 +189,13 @@ async def save_language(request: Request) -> Response:
     return response
 
 
-def _back_to_settings(request: Request, result: str) -> RedirectResponse:
-    """Redirect to the settings page (303: "go and GET it") with a one-time message."""
-    auth.set_notice(request, f"settings.background.{result}")
-    return RedirectResponse("/settings#background", status_code=303)
+def _back_to_settings(request: Request, notice: str, card: str = "background") -> RedirectResponse:
+    """Redirect to the settings page (303: "go and GET it") with a one-time message.
+
+    `notice` is a labels.py key; `card` is the part of the page to scroll back to.
+    """
+    auth.set_notice(request, notice)
+    return RedirectResponse(f"/settings#{card}", status_code=303)
 
 
 def _keep_current_look(request: Request, username: str) -> None:

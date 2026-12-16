@@ -22,7 +22,16 @@
      The background address is built by the server from our own random file name
      (letters, digits, "-" only), never from anything the user typed. #}
   <style>:root { --font-scale: {{ appearance.font_scale }};
-    {%- if background_url %} --user-bg: url({{ background_url }});{% endif %} }</style>
+    {%- if background_url %} --user-bg: url({{ background_url }});{% endif %} }
+    {#- The user's accent replaces the theme's three accent colors, one set per theme.
+        Every value is a "#RRGGBB" made by accents.py, never text from the user.
+        Unquoted [data-theme=dark]: autoescape would break quotes inside <style>. #}
+    {%- if accents %}
+    :root, :root[data-theme=dark] { --accent: {{ accents.dark.accent }};
+      --accent-text: {{ accents.dark.accent_text }}; --accent-soft: {{ accents.dark.accent_soft }}; }
+    :root[data-theme=light] { --accent: {{ accents.light.accent }};
+      --accent-text: {{ accents.light.accent_text }}; --accent-soft: {{ accents.light.accent_soft }}; }
+    {%- endif %}</style>
   {# defer: download now, run after the HTML is read, so the page isn't blocked. #}
   <script src="{{ static('js/htmx.min.js') }}" defer></script>
   <script src="{{ static('js/app.js') }}" defer></script>

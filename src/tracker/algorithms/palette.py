@@ -171,15 +171,24 @@ def pick_accent(
 ) -> str | None:
     """Return an accent color ("#RRGGBB") taken from `palette` that is readable on `background`.
 
-    1. Take the most colorful swatch (see _most_colorful).
-    2. Calm it down if it is too strong (_soften).
-    3. Make it lighter or darker until it reaches `minimum` contrast (_fit_lightness).
+    1. Take the most colorful swatch and calm it down (base_accent).
+    2. Make it lighter or darker until it reaches `minimum` contrast (fit_lightness).
     None means no color in the picture can be used; the caller keeps the theme's own accent.
     """
-    chosen = _most_colorful(palette)
-    if chosen is None:
+    base = base_accent(palette)
+    if base is None:
         return None
-    return _fit_lightness(_soften(chosen), background, minimum)
+    return fit_lightness(base, [background], minimum)
+
+
+def base_accent(palette: Sequence[Swatch]) -> RGB | None:
+    """Return the picture's accent before any contrast fitting, or None if all is grey.
+
+    The most colorful swatch (_most_colorful), calmed down (soften). Saved as it is,
+    so each theme (dark, light) can fit its own lighter or darker version from it.
+    """
+    chosen = _most_colorful(palette)
+    return soften(chosen) if chosen is not None else None
 
 
 def to_hex(color: RGB) -> str:
@@ -214,14 +223,18 @@ def _colorfulness(color: RGB) -> float:
     return (max(color) - min(color)) / 255
 
 
-def _soften(color: RGB) -> RGB:
+def soften(color: RGB) -> RGB:
     """Lower the saturation to MAX_SATURATION if it is higher. Hue and lightness stay."""
     hue, lightness, saturation = _to_hls(color)
     return _from_hls(hue, lightness, min(saturation, MAX_SATURATION))
 
 
-def _fit_lightness(color: RGB, background: str, minimum: float) -> str | None:
-    """Make `color` lighter (dark background) or darker (light background) until it passes.
+def fit_lightness(color: RGB, backgrounds: Sequence[str], minimum: float) -> str | None:
+    """Make `color` lighter (dark backgrounds) or darker (light ones) until it passes on ALL.
+
+    Several backgrounds, because one accent is shown on the page, on cards and on inputs:
+    it must be readable on every one of them. They must all be dark or all be light;
+    the first one decides the direction.
 
     A color darker than MIN_LIGHTNESS_ON_DARK / _ON_LIGHT is first raised to it, so the
     accent never looks muddy. Then it stops at the FIRST step that passes: the color
@@ -229,14 +242,15 @@ def _fit_lightness(color: RGB, background: str, minimum: float) -> str | None:
     Returns None if even white or black doesn't reach `minimum`.
     """
     hue, lightness, saturation = _to_hls(color)
-    # Move toward whichever end (white or black) stands out more on this background.
-    lighter = contrast_ratio("#FFFFFF", background) >= contrast_ratio("#000000", background)
+    # Move toward whichever end (white or black) stands out more on these backgrounds.
+    first = backgrounds[0]
+    lighter = contrast_ratio("#FFFFFF", first) >= contrast_ratio("#000000", first)
     lightness = max(lightness, MIN_LIGHTNESS_ON_DARK if lighter else MIN_LIGHTNESS_ON_LIGHT)
     step = LIGHTNESS_STEP if lighter else -LIGHTNESS_STEP
     while 0 <= lightness <= 1:
         candidate = to_hex(_from_hls(hue, lightness, saturation))
         # Checked on the ROUNDED color, the one that will really be shown.
-        if contrast_ratio(candidate, background) >= minimum:
+        if all(contrast_ratio(candidate, background) >= minimum for background in backgrounds):
             return candidate
         lightness += step
     return None

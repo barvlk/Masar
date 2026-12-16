@@ -170,3 +170,19 @@ def test_saved_looks_keep_their_values_and_get_no_background(old_database: Engin
         row = conn.execute(text("SELECT * FROM user_settings")).mappings().one()
     assert (row["theme"], row["font_scale"], row["language"]) == ("dark", 1.125, "en")
     assert (row["background_kind"], row["background_value"]) == ("none", None)
+
+
+def test_saved_settings_keep_the_theme_accent(old_database: Engine) -> None:
+    """A settings row from before 0004 gets "theme": nobody's colors change by themselves."""
+    run_with_emails(old_database, "0002", {"ali": "ali@example.com"})
+    with old_database.begin() as conn:
+        conn.execute(
+            text(
+                "INSERT INTO user_settings (user_id, theme, font_scale, language) "
+                "VALUES (1, 'dark', 1.0, 'ar')"
+            )
+        )
+    run(old_database, "upgrade", "head")
+    with old_database.connect() as conn:
+        row = conn.execute(text("SELECT * FROM user_settings")).mappings().one()
+    assert (row["accent_mode"], row["accent_color"]) == ("theme", None)

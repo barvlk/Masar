@@ -66,7 +66,7 @@
   <section class="card settings-group" id="background">
     <h2 class="section-title">{{ t("settings.background") }}</h2>
     {% if background_notice %}
-      {% if background_error %}<p class="form-error" role="alert">{{ t(background_notice) }}</p>
+      {% if notice_is_error %}<p class="form-error" role="alert">{{ t(background_notice) }}</p>
       {% else %}<p class="form-notice" role="status">{{ t(background_notice) }}</p>{% endif %}
     {% endif %}
 
@@ -94,6 +94,35 @@
       <button class="btn btn--ghost" type="submit">{{ icon("trash-2") }}{{ t("settings.background.remove") }}</button>
     </form>
     {% endif %}
+  </section>
+
+  {# The accent color: the theme's own, taken from the background, or picked. The server
+     calms it and fits a lighter/darker version per theme, so it always stays readable. #}
+  <section class="card settings-group" id="accent">
+    <h2 class="section-title" id="accent-label">{{ t("settings.accent") }}</h2>
+    {% if accent_notice %}
+      {% if notice_is_error %}<p class="form-error" role="alert">{{ t(accent_notice) }}</p>
+      {% else %}<p class="form-notice" role="status">{{ t(accent_notice) }}</p>{% endif %}
+    {% endif %}
+    <form class="accent-form" method="post" action="/settings/accent" data-submit-once>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <div class="segmented" role="radiogroup" aria-labelledby="accent-label">
+        {% for mode in accent_modes %}
+        <input type="radio" name="accent_mode" id="accent-{{ mode }}" value="{{ mode }}"
+               {% if accent_mode == mode %}checked{% endif %}>
+        <label for="accent-{{ mode }}">{{ t("settings.accent." ~ mode) }}</label>
+        {% endfor %}
+      </div>
+      <label class="accent-form__pick">
+        <span class="field__label">{{ t("settings.accent.pick") }}</span>
+        <input type="color" name="accent_color" value="{{ accent_pick | lower }}">
+      </label>
+      <p class="field__hint">{{ t("settings.accent.hint") }}
+        {%- if not background_url %} {{ t("settings.accent.needs_picture") }}{% endif %}</p>
+      <div>
+        <button class="btn btn--primary" type="submit">{{ icon("check") }}{{ t("save") }}</button>
+      </div>
+    </form>
   </section>
 
   {# A separate form: forms can't be nested, and logging out has nothing to do with saving. #}
