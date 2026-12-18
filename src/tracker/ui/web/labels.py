@@ -18,6 +18,18 @@ from tracker.auth import accounts, rules
 from tracker.core import categories, profile, resources, templates, units, validation
 from tracker.core.templates import Field
 
+
+def ltr(text: str) -> str:
+    """Wrap left-to-right text (a link, an email) so an Arabic sentence can't scramble it.
+
+    Inside right-to-left text, "http:// أو https://" can come out in a jumbled order
+    (the bidi algorithm moves the ":" and "/" around). U+2066 (LEFT-TO-RIGHT ISOLATE)
+    ... U+2069 (POP DIRECTIONAL ISOLATE) do what <bdi dir="ltr"> does in HTML, but
+    inside the text itself: no HTML in a label means no |safe in a template.
+    """
+    return f"\u2066{text}\u2069"
+
+
 LANGUAGES = ("ar", "en")
 DEFAULT_LANGUAGE = "ar"
 DIRECTIONS = {"ar": "rtl", "en": "ltr"}  # Arabic reads right to left
@@ -305,7 +317,7 @@ TEXTS: dict[str, tuple[str, str]] = {
         "Open it on this device or any other.",
     ),
     "pending.spam": (
-        "ما وصلك؟ شيّك على مجلد الرسائل غير المرغوب فيها (Spam).",
+        f"ما وصلك؟ شيّك على مجلد الرسائل غير المرغوب فيها ({ltr('Spam')}).",
         "Nothing yet? Check your spam folder.",
     ),
     "pending.resend": ("أرسل الرابط مرة ثانية", "Send the link again"),
@@ -428,6 +440,48 @@ TEXTS: dict[str, tuple[str, str]] = {
     "library.note_example": ("وش أعجبك فيه، أو وين وقفت", "What you liked, or where you stopped"),
     "library.added": ("انضاف «{title}» للمكتبة", "“{title}” added to your library"),
     "library.pick_path": ("اختر واحد من مساراتك.", "Pick one of your paths."),
+    "library.edit": ("عدّل المصدر", "Edit the resource"),
+    "library.edit_aria": ("عدّل «{title}»", "Edit “{title}”"),
+    "library.delete_aria": ("احذف «{title}»", "Delete “{title}”"),
+    "library.delete_confirm": (
+        "تحذف «{title}» نهائيًا؟ ملاحظتك بتنحذف معه.",
+        "Delete “{title}” for good? Its note goes with it.",
+    ),
+    "library.rate_as": ("قيّمه {rating} من 5", "Rate it {rating} out of 5"),
+    "library.updated": ("انحفظت التعديلات", "Changes saved"),
+    "library.rated": ("انحفظ تقييمك", "Rating saved"),
+    "library.deleted": ("انحذف «{title}» نهائيًا", "“{title}” deleted for good"),
+    "library.archive_aria": ("أرشف «{title}»", "Archive “{title}”"),
+    "library.restore_aria": ("رجّع «{title}» للمكتبة", "Restore “{title}”"),
+    "library.archived_toast": ("انتقل «{title}» للأرشيف", "“{title}” moved to the archive"),
+    "library.restored": ("رجع «{title}» للمكتبة", "“{title}” is back in your library"),
+    "library.archive_view": (
+        "هنا المؤرشفة: رجّعها للمكتبة، أو احذفها نهائيًا.",
+        "The archive: restore a resource, or delete it for good.",
+    ),
+    "library.kind": ("النوع", "Kind"),
+    "library.no_kind": ("بدون", "None"),
+    "library.all_kinds": ("كل الأنواع", "All kinds"),
+    "library.kind_filter": ("اختر النوع", "Choose a kind"),
+    "library.subject": ("المادة", "Subject"),
+    "library.subject_example": ("مثل: رياضيات", "e.g. Math"),
+    "library.subject_of": ("المادة: {subject}", "Subject: {subject}"),
+    "library.best": ("الأفضل لكل مادة", "Best for each subject"),
+    "library.to_try": ("أبي أجربه", "To try"),
+    "library.to_try_text": (
+        "مصادر ما قيّمتها للحين. جربت واحد؟ قيّمه بالنجوم.",
+        "Not rated yet. Tried one? Rate it with the stars.",
+    ),
+    "library.try_prompt": ("جربته؟ قيّمه", "Tried it? Rate it"),
+    "library.search": ("ابحث", "Search"),
+    "library.search_placeholder": ("ابحث في العناوين والملاحظات", "Search titles and notes"),
+    "library.clear_search": ("امسح البحث", "Clear the search"),
+    "library.no_results": ("ما لقينا شي فيه «{query}».", "Nothing matches “{query}”."),
+    "library.used": ("استخدمته {count} · آخر مرة {when}", "Used {count} · last {when}"),
+    "library.today": ("اليوم", "today"),
+    "library.yesterday": ("أمس", "yesterday"),
+    "library.days_ago": ("قبل {days}", "{days} ago"),
+    "library.resource": ("المصدر اللي استخدمته", "Resource you used"),
     "optional": ("(اختياري)", "(optional)"),
     "categories.title": ("مساراتي", "My paths"),
     "categories.lead": (
@@ -683,7 +737,7 @@ _ACCOUNT_MESSAGES_AR = {
     rules.PASSWORD_LETTER_ERROR: "كلمة المرور لازم فيها حرف واحد على الأقل.",
     rules.PASSWORD_DIGIT_ERROR: "كلمة المرور لازم فيها رقم واحد على الأقل.",
     accounts.USERNAME_TAKEN_MESSAGE: "اسم المستخدم هذا مأخوذ. جرّب اسم ثاني.",
-    rules.EMAIL_ERROR: "اكتب إيميل صحيح، مثل name@example.com",
+    rules.EMAIL_ERROR: f"اكتب إيميل صحيح، مثل {ltr('name@example.com')}",
     accounts.EMAIL_TAKEN_MESSAGE: "هذا الإيميل مستخدم في حساب ثاني.",
     accounts.RESET_LINK_INVALID_MESSAGE: "الرابط انتهى أو استُخدم قبل. اطلب رابط جديد.",
     accounts.ALREADY_VERIFIED_MESSAGE: "إيميلك متأكد من قبل.",
@@ -734,12 +788,39 @@ def account_message(message: str, lang: str) -> str:
 # by the scale's own message, so it is matched by its start (see resource_message).
 _RESOURCE_MESSAGES_AR = {
     resources.TITLE_ERROR: f"العنوان من 1 إلى {config.RESOURCE_TITLE_MAX_LENGTH} حرف.",
-    resources.URL_SCHEME_ERROR: "الرابط لازم يبدأ بـ http:// أو https://",
-    resources.URL_INVALID_ERROR: "هذا ما يبدو رابط كامل، مثل https://example.com",
+    resources.URL_SCHEME_ERROR: f"الرابط لازم يبدأ بـ {ltr('http://')} أو {ltr('https://')}",
+    resources.URL_INVALID_ERROR: f"هذا ما يبدو رابط كامل، مثل {ltr('https://example.com')}",
     resources.URL_TOO_LONG_ERROR: f"الرابط بحد أقصى {config.URL_MAX_LENGTH} حرف.",
     resources.NOTE_TOO_LONG_ERROR: f"الملاحظة بحد أقصى {config.TEXT_MAX_LENGTH} حرف.",
     resources.RESOURCE_NOT_FOUND_ERROR: "ما لقينا هذا المصدر.",
+    resources.KIND_ERROR: "اختر واحد من الأنواع.",
+    resources.SUBJECT_TOO_LONG_ERROR: f"المادة بحد أقصى {config.SUBJECT_MAX_LENGTH} حرف.",
+    resources.SUBJECT_NOT_ALLOWED_ERROR: "المادة لمسار فيه حقل «المادة» بس (مثل المذاكرة).",
+    resources.ARCHIVED_RESOURCE_ERROR: "هذا المصدر مؤرشف: رجّعه أول.",
+    resources.DELETE_ACTIVE_ERROR: "أرشف المصدر أول، وبعدها تقدر تحذفه نهائيًا.",
+    resources.OTHER_PATH_ERROR: "هذا المصدر لمسار ثاني.",
 }
+
+# What each resource kind is called, and its icon (config.RESOURCE_KINDS has the keys).
+RESOURCE_KIND_NAMES: dict[str, tuple[str, str]] = {
+    "explainer": ("شرح", "Explainer"),
+    "exercise": ("تمرين", "Exercise"),
+    "person": ("شخص", "Person"),
+    "book": ("كتاب", "Book"),
+}
+RESOURCE_KIND_ICONS: dict[str, str] = {
+    "explainer": "monitor-play",
+    "exercise": "dumbbell",
+    "person": "user",
+    "book": "book-open",
+}
+
+
+def kind_name(kind: str, lang: str) -> str:
+    """A resource kind's name in `lang` ("book" -> "كتاب")."""
+    return _pick(RESOURCE_KIND_NAMES[kind], lang)
+
+
 _RATING_MESSAGE_AR = "التقييم من 1 إلى 5، أو «ما جربته»."
 _RATING_MESSAGE_EN = "The rating is 1 to 5, or “Not yet”."
 

@@ -40,6 +40,7 @@ from sqlalchemy import (
     UniqueConstraint,
     create_engine,
     event,
+    false,
 )
 
 from tracker import config
@@ -235,7 +236,20 @@ resources = Table(
     Column("url", String(500)),
     Column("rating", Integer),
     Column("note", Text),
+    # Added in migration 0008. NULL kind = "no kind chosen" (every older resource).
+    Column("kind", String(20)),
+    # The subject it explains ("رياضيات"), only for paths with a "subject" field. Plain
+    # text compared with name_key, like the subject typed in entries (no extra table).
+    Column("subject", String(config.SUBJECT_MAX_LENGTH)),
+    # An archived resource leaves the library, and only then can it be deleted for good.
+    Column("archived", Boolean, nullable=False, default=False, server_default=false()),
     CheckConstraint("rating IS NULL OR rating BETWEEN 1 AND 5", name="rating_1_to_5"),
+    CheckConstraint(
+        "kind IS NULL OR kind IN ("
+        + ", ".join(f"'{kind}'" for kind in config.RESOURCE_KINDS)
+        + ")",
+        name="kind_known",
+    ),
 )
 
 # Many-to-many: one entry can use several resources, one resource many entries (E9).

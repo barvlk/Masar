@@ -416,6 +416,15 @@ document.addEventListener("change", function (event) {
   var note = form.querySelector("[data-note-box]");
   if (title) title.placeholder = option.dataset.titleExample;
   if (note) note.placeholder = option.dataset.noteExample;
+  // The subject box only belongs to a path with a "subject" field (Study). Hidden AND
+  // disabled otherwise: a disabled input isn't sent, so a subject typed for Study
+  // doesn't travel with a Gym resource. (The server refuses it anyway.)
+  var subject = form.querySelector("[data-subject-field]");
+  if (subject) {
+    var wanted = option.hasAttribute("data-has-subject");
+    subject.hidden = !wanted;
+    subject.querySelector("input").disabled = !wanted;
+  }
 });
 
 // ---------- Toasts remove themselves after fading out ----------

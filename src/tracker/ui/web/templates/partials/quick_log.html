@@ -59,9 +59,9 @@
     {% if error %}<p class="form-error field-error" role="alert">{{ error }}</p>{% endif %}
   </fieldset>
 
-  {% if more %}
-  {# Open by itself when editing an entry that has values in here. #}
-  <details class="more"{% if editing and more | selectattr("value") | list %} open{% endif %}>
+  {% if more or resources %}
+  {# Open by itself when editing an entry that has values (or a resource) in here. #}
+  <details class="more"{% if editing and (more | selectattr("value") | list or chosen_resource) %} open{% endif %}>
     {# Our own arrow instead of the browser's triangle, which pointed right (▶) even on
        an Arabic page. It points the way you read, and down once open (CSS). #}
     <summary class="more__toggle">{{ icon("chevron-right") }}<span>{{ t("quicklog.more") }}</span></summary>
@@ -86,6 +86,20 @@
       </label>
       {% endif %}
       {% endfor %}
+      {% if resources %}
+      {# The library resource used this time (the exercise, the video). The library card
+         then says "used 3 times, last time yesterday". The server checks it is one of
+         this path's resources and this user's. #}
+      <label class="field">
+        <span class="field__label">{{ t("library.resource") }} <span class="muted">{{ t("optional") }}</span></span>
+        <select class="input" name="_resource">
+          <option value="">{{ t("library.no_kind") }}</option>
+          {% for item in resources %}
+          <option value="{{ item.id }}" {% if item.id == chosen_resource %}selected{% endif %}>{{ item.title }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      {% endif %}
     </div>
   </details>
   {% endif %}

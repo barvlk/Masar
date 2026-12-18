@@ -1,0 +1,60 @@
+{# One resource card, used by both lists (the library and "to try"). `asking` is set in
+   "to try": the stars come with a "tried it? rate it" prompt.
+   The buttons inherit hx-vals / hx-target from .library-lists (library_body.html). #}
+<li class="card resource{% if item.archived %} resource--archived{% endif %}">
+  <div class="resource__head">
+    <h3 class="resource__title">
+      {% if item.kind_icon %}<span class="resource__kind" title="{{ item.kind_title }}">{{ icon(item.kind_icon) }}<span class="visually-hidden">{{ item.kind_title }}: </span></span>{% endif %}
+      {% if item.url %}
+      {# A new tab, and noopener/noreferrer: the other site can't reach back into
+         this page (window.opener) or learn our address. #}
+      <a href="{{ item.url }}" target="_blank" rel="noopener noreferrer">{{ item.title }}</a>
+      {% else %}
+      {{ item.title }}
+      {% endif %}
+    </h3>
+    {# Tap a star to rate. The group's name says the current rating, each star what
+       it would set; aria-pressed marks the chosen one. #}
+    <div class="stars-wrap">
+      {% if asking is defined and asking %}<span class="resource__ask">{{ t("library.try_prompt") }}</span>{% endif %}
+      <div class="stars" role="group" aria-label="{{ item.rating_text }}">
+        {% for star in [1, 2, 3, 4, 5] -%}
+        <button class="star{% if item.rating and star <= item.rating %} star--on{% endif %}" type="button"
+                hx-post="/library/{{ item.id }}/rate" hx-vals='{"rating": "{{ star }}"}'
+                aria-label="{{ t("library.rate_as", rating=star) }}"
+                aria-pressed="{{ 'true' if item.rating == star else 'false' }}">{{ icon("star") }}</button>
+        {%- endfor %}
+      </div>
+    </div>
+  </div>
+  {% if item.host %}<p class="resource__host muted" dir="ltr">{{ item.host }}</p>{% endif %}
+  {% if item.note %}<p class="resource__note">{{ item.note }}</p>{% endif %}
+  {% if item.subject or item.used %}
+  <p class="resource__meta muted">
+    {% if item.subject %}<span>{{ t("library.subject_of", subject=item.subject) }}</span>{% endif %}
+    {% if item.used %}<span>{{ icon("clock") }}{{ item.used }}</span>{% endif %}
+  </p>
+  {% endif %}
+  <div class="resource__foot">
+    <p class="chip resource__path">{{ icon(item.path_icon) }}{{ item.path_title }}{% if item.path_archived %} · {{ t("library.archived") }}{% endif %}</p>
+    <div class="resource__actions">
+      {% if item.can_edit %}
+      <button class="btn btn--ghost btn--icon" type="button" hx-get="/library/{{ item.id }}/edit"
+              hx-target="#resource-dialog-body" hx-swap="innerHTML"
+              aria-label="{{ t("library.edit_aria", title=item.title) }}">{{ icon("pencil") }}</button>
+      {% endif %}
+      {% if item.archived %}
+      <button class="btn btn--ghost btn--icon" type="button" hx-post="/library/{{ item.id }}/restore"
+              aria-label="{{ t("library.restore_aria", title=item.title) }}">{{ icon("archive-restore") }}</button>
+      {# Deleting is only offered in the archive, and still asks: it can't come back. #}
+      <button class="btn btn--ghost btn--icon" type="button" hx-post="/library/{{ item.id }}/delete"
+              hx-confirm="{{ t("library.delete_confirm", title=item.title) }}"
+              aria-label="{{ t("library.delete_aria", title=item.title) }}">{{ icon("trash-2") }}</button>
+      {% else %}
+      {# Archiving is one tap with no question: it can be restored from the archive. #}
+      <button class="btn btn--ghost btn--icon" type="button" hx-post="/library/{{ item.id }}/archive"
+              aria-label="{{ t("library.archive_aria", title=item.title) }}">{{ icon("archive") }}</button>
+      {% endif %}
+    </div>
+  </div>
+</li>

@@ -9,6 +9,14 @@
  */
 
 /* ---------- Base ---------- */
+
+/* The `hidden` attribute must always hide. The browser's own rule for it is weaker than
+   ours, so a class with display (".field { display: flex }") used to show a "hidden"
+   element anyway: the empty subject box in the add-a-resource window. */
+[hidden] {
+  display: none !important;
+}
+
 *,
 *::before,
 *::after {
@@ -2151,9 +2159,31 @@ ul.form-error {
   color: var(--text-muted);
 }
 
+/* Each star is a button: no box, a comfortable tap area, and a small press. */
+.star {
+  display: inline-flex;
+  padding: 0.25rem;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: inherit;
+  cursor: pointer;
+  transition:
+    color var(--motion-fast) var(--ease),
+    transform var(--motion-fast) var(--ease);
+}
+
+.star:hover {
+  color: var(--accent);
+}
+
+.star:active {
+  transform: scale(0.9);
+}
+
 .star .icon {
-  width: 1rem;
-  height: 1rem;
+  width: 1.1rem;
+  height: 1.1rem;
 }
 
 .star--on {
@@ -2162,4 +2192,174 @@ ul.form-error {
 
 .star--on .icon {
   fill: currentColor; /* the CSS property wins over the SVG's fill="none" attribute */
+}
+
+/* The bottom of a resource card: its path on one side, edit and delete on the other. */
+.resource__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin-top: auto; /* cards in one row line their bottoms up */
+}
+
+/* Edit and delete stay quiet until the card is hovered or a button focused. */
+.resource__actions {
+  display: flex;
+  gap: var(--space-1);
+  opacity: 0.5;
+  transition: opacity var(--motion-fast) var(--ease);
+}
+
+.resource:hover .resource__actions,
+.resource__actions:focus-within {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  /* On a phone there is no hover: keep them fully visible. */
+  .resource__actions {
+    opacity: 1;
+  }
+}
+
+/* A button whose text must stay on one line (the header's "add a resource"): it keeps
+   its width, and the title beside it wraps instead. */
+.btn--nowrap {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+/* Chips that share one row (the rating: "not yet" and 1 to 5; the kinds). No wrapping:
+   each takes an equal share, the longer first one ("not yet") as wide as it needs. */
+.chips--row {
+  flex-wrap: nowrap;
+}
+
+.chips--row label {
+  flex: 1 1 0;
+  min-width: 0;
+  padding-inline: var(--space-2);
+  white-space: nowrap;
+}
+
+.chips--row input:first-child + label {
+  flex: 0 0 auto; /* "not yet" / "none": its own width, the others share the rest */
+}
+
+/* Kind filters and the search, under the path filters. */
+.library-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
+}
+
+.filters--kinds {
+  margin-block: 0;
+}
+
+/* Named library-search, NOT search: .search is My paths' search box (above), and
+   sharing the name changed that box's shape too. */
+.library-search {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex: 1 1 16rem;
+  max-width: 24rem;
+}
+
+.library-search__box {
+  flex: 1;
+  min-width: 0;
+}
+
+.library-lists {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+}
+
+/* "Best for each subject": one line per subject. */
+.best__list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.best__list li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  overflow-wrap: anywhere;
+}
+
+.best__list .icon {
+  width: 0.9rem;
+  height: 0.9rem;
+  color: var(--accent);
+  fill: currentColor;
+}
+
+.best__subject {
+  min-width: 6rem;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+.to-try > .muted {
+  margin-top: 0;
+}
+
+.resource__kind {
+  display: inline-flex;
+  margin-inline-end: var(--space-1);
+  color: var(--text-muted);
+  vertical-align: -0.15em;
+}
+
+.resource__kind .icon {
+  width: 1.1rem;
+  height: 1.1rem;
+}
+
+.stars-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  flex-shrink: 0;
+}
+
+/* "Tried it? Rate it" above the stars, in the accent color: the card is waiting for it. */
+.resource__ask {
+  color: var(--accent-text);
+  font-size: var(--text-sm);
+}
+
+.resource__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+  margin: 0;
+  font-size: var(--text-sm);
+}
+
+.resource__meta span {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.resource__meta .icon {
+  width: 0.9rem;
+  height: 0.9rem;
+}
+
+.resource--archived {
+  opacity: 0.85;
 }

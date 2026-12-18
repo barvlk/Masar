@@ -58,7 +58,7 @@ def export_user_data(
     account_info = {**summary, "exported_at": now.isoformat()}
     files = {
         "entries.csv": _to_csv(entries.export_rows(name), config.ENTRY_COLUMNS),
-        "resources.csv": _to_csv(resources.export_rows(name), config.RESOURCE_COLUMNS),
+        "resources.csv": _to_csv(resources.export_rows(name), config.RESOURCE_EXPORT_COLUMNS),
         "settings.json": _to_json(_settings(name)),
         "account.json": _to_json(account_info),
         "profile.json": _to_json(_profile(name)),

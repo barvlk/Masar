@@ -17,9 +17,10 @@ from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
 from tracker import config
 from tracker.algorithms import streaks
-from tracker.core import categories, entries, goals, quick_log, quotes, units, validation
+from tracker.core import categories, entries, goals, quick_log, quotes, resources, units, validation
 from tracker.core.categories import CategoryError
 from tracker.core.entries import Entry, EntryError
+from tracker.core.resources import ResourceError
 from tracker.core.templates import Category, Field
 from tracker.core.validation import FieldValue, ValidationError, parse_value
 from tracker.ui.web import auth, goal_view, labels, week_view
@@ -38,6 +39,7 @@ router = APIRouter(prefix="/today")
 CurrentUser = Depends(auth.current_user)
 OTHER = "other"  # the value of the "other number" button
 CATEGORY_FIELD = "_category"  # hidden field; can't clash: field keys start with a letter
+RESOURCE_FIELD = "_resource"  # the library resource this entry used ("" = none)
 
 
 @router.get("", response_class=HTMLResponse)
@@ -88,10 +90,15 @@ async def log_save(request: Request, username: str = CurrentUser) -> Response:
     form = await request.form()
     raw = {name: str(value) for name, value in form.items()}
     path = _users_path(username, raw.pop(CATEGORY_FIELD, ""))
+    resource_id = raw.get(RESOURCE_FIELD, "")
     try:
         values = _read_values(path, raw, lang)
+        # Checked BEFORE the entry is saved: a bad resource never leaves half a save.
+        resources.check_link(username, path.name, resource_id)
         saved = entries.add_entry(username, path.name, values)
-    except (ValidationError, EntryError) as error:
+        if resource_id:
+            resources.set_entry_resource(username, saved.entry_id, resource_id)
+    except (ValidationError, EntryError, ResourceError) as error:
         if not is_htmx(request):
             return _back_to_today()  # no window to show the message in without HTMX
         response = _form(request, username, path, raw, error=_entry_message(error, lang))
@@ -236,6 +243,7 @@ def edit_form(request: Request, entry_id: str, username: str = CurrentUser) -> H
     entry, path = _users_entry(username, entry_id)
     history = entries.list_entries(username, path.name)
     raw = _raw_from_entry(path, entry, history)
+    raw[RESOURCE_FIELD] = resources.entry_resource(username, entry.entry_id)
     return _form(request, username, path, raw, entry_id=entry.entry_id)
 
 
@@ -249,10 +257,16 @@ async def edit_save(request: Request, entry_id: str, username: str = CurrentUser
     lang = lang_for(request)
     form = await request.form()
     raw = {name: str(value) for name, value in form.items() if name != CATEGORY_FIELD}
+    resource_id = raw.get(RESOURCE_FIELD, "")
     try:
         values = _read_values(path, raw, lang)
+        # The resource it already used may be archived by now: it may stay (current=).
+        current = resources.entry_resource(username, entry.entry_id)
+        resources.check_link(username, path.name, resource_id, current=current)
         entries.update_entry(username, entry.entry_id, values, replace=True)
-    except (ValidationError, EntryError) as error:
+        # What the form sends IS the entry: an emptied choice removes the link.
+        resources.set_entry_resource(username, entry.entry_id, resource_id)
+    except (ValidationError, EntryError, ResourceError) as error:
         if not is_htmx(request):
             return _back_to_today()
         message = _entry_message(error, lang)
@@ -432,6 +446,8 @@ def _entry_message(error: Exception, lang: str) -> str:
             already=validation.format_limit(error.already),
         )
         return labels.tidy(text)
+    if isinstance(error, ResourceError):  # the chosen library resource (core's message)
+        return labels.resource_message(str(error), lang)
     return str(error)
 
 
@@ -480,9 +496,25 @@ def _form(
             for field in quick_log.other_fields(path)
             if not _replaced_by_goal(field, path)
         ],
+        "resources": _resource_choices(username, path, raw.get(RESOURCE_FIELD, "")),
+        "chosen_resource": raw.get(RESOURCE_FIELD, ""),
         "error": error,
     }
     return templates.TemplateResponse(request, "partials/quick_log.html", context)
+
+
+def _resource_choices(username: str, path: Category, current: str) -> list[dict]:
+    """The library resources this entry can name: the path's active ones, best first.
+
+    The one an edited entry already uses stays in the list even if it was archived
+    since, so editing the entry doesn't silently drop it.
+    """
+    found = resources.list_resources(username, path.name, include_archived=bool(current))
+    return [
+        {"id": item.resource_id, "title": item.title}
+        for item in found
+        if not item.hidden or item.resource_id == current
+    ]
 
 
 def _field_context(field: Field, typed: str, remembered: dict[str, str], lang: str) -> dict:

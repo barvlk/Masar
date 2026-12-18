@@ -1,17 +1,22 @@
-{# Add a resource: the path, a title (the only thing required), a link, a rating and a note.
+{# Add a resource, or edit one (editing: the same form, filled, sent to /library/<id>/edit;
+   the form sends EVERY field, so an emptied link or note is removed). The path, a title
+   (the only thing required), a kind, a subject (Study only), a link, a rating and a note.
    After a mistake the window comes back with what was typed, and each message sits
    under ITS field (errors.title, errors.url...), not at the top.
    The limits here (maxlength, required, type="url") only help the browser warn early;
    the server checks everything again (core/resources.py).
    method + action + csrf_token: without HTMX this is still a normal POST, answered by a
    redirect back to /library. #}
-<form class="quick-log" method="post" action="/library/new"
-      hx-post="/library/new" hx-target="#library-body" hx-swap="outerHTML">
+<form class="quick-log" method="post" action="{{ action }}"
+      hx-post="{{ action }}" hx-target="#library-body" hx-swap="outerHTML">
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-  {# The filter that was open, so the library comes back the way it was. #}
-  <input type="hidden" name="_filter" value="{{ filter or '' }}">
+  {# The view that was open (path, kind, search, archive), so the library comes back the way it was. #}
+  <input type="hidden" name="_filter" value="{{ view.path }}">
+  <input type="hidden" name="_kind" value="{{ view.kind }}">
+  <input type="hidden" name="_q" value="{{ view.query }}">
+  <input type="hidden" name="_archived" value="{{ '1' if view.archived else '' }}">
   <header class="quick-log__header">
-    <h2 class="card__title">{{ icon("library-big") }}{{ t("library.add") }}</h2>
+    <h2 class="card__title">{{ icon("pencil" if editing else "library-big") }}{{ t("library.edit" if editing else "library.add") }}</h2>
     <button class="btn btn--ghost btn--icon" type="button" data-close-dialog aria-label="{{ t("close") }}">{{ icon("x") }}</button>
   </header>
 
@@ -23,6 +28,7 @@
     <select class="input" name="path" data-resource-path{% if errors.path %} aria-invalid="true" aria-describedby="error-path"{% endif %}>
       {% for path in paths %}
       <option value="{{ path.value }}" data-title-example="{{ path.title_example }}" data-note-example="{{ path.note_example }}"
+              {%- if path.has_subject %} data-has-subject{% endif %}
               {% if path.value == typed.path %}selected{% endif %}>{{ path.title }}</option>
       {% endfor %}
     </select>
@@ -35,6 +41,36 @@
            placeholder="{{ title_example }}" data-title-box
            {%- if errors.title %} aria-invalid="true" aria-describedby="error-title"{% endif %}>
     {% if errors.title %}<span class="form-error field-error" id="error-title" role="alert">{{ errors.title }}</span>{% endif %}
+  </label>
+
+  <div class="field">
+    <span class="field__label" id="kind-label">{{ t("library.kind") }} <span class="muted">{{ t("optional") }}</span></span>
+    {# chips--row: every choice on one line, sharing the width. #}
+    <div class="chips chips--row" role="radiogroup" aria-labelledby="kind-label"
+         {%- if errors.kind %} aria-describedby="error-kind"{% endif %}>
+      <input type="radio" name="kind" id="kind-none" value="" {% if not typed.kind %}checked{% endif %}>
+      <label for="kind-none">{{ t("library.no_kind") }}</label>
+      {% for kind in kinds %}
+      <input type="radio" name="kind" id="kind-{{ kind.value }}" value="{{ kind.value }}" {% if typed.kind == kind.value %}checked{% endif %}>
+      <label for="kind-{{ kind.value }}">{{ kind.title }}</label>
+      {% endfor %}
+    </div>
+    {% if errors.kind %}<span class="form-error field-error" id="error-kind" role="alert">{{ errors.kind }}</span>{% endif %}
+  </div>
+
+  {# Only for a path with a "subject" field (Study). app.js shows it when such a path is
+     picked, and DISABLES it otherwise, so a hidden box never sends a subject. The
+     suggestions are the subjects already written, so one subject is written one way. #}
+  <label class="field" data-subject-field{% if not show_subject %} hidden{% endif %}>
+    <span class="field__label">{{ t("library.subject") }} <span class="muted">{{ t("optional") }}</span></span>
+    <input class="input" name="subject" value="{{ typed.subject }}" maxlength="{{ subject_max }}"
+           list="known-subjects" autocomplete="off" placeholder="{{ t("library.subject_example") }}"
+           {%- if not show_subject %} disabled{% endif %}
+           {%- if errors.subject %} aria-invalid="true" aria-describedby="error-subject"{% endif %}>
+    <datalist id="known-subjects">
+      {% for subject in subjects %}<option value="{{ subject }}">{% endfor %}
+    </datalist>
+    {% if errors.subject %}<span class="form-error field-error" id="error-subject" role="alert">{{ errors.subject }}</span>{% endif %}
   </label>
 
   <label class="field">
@@ -50,7 +86,7 @@
     <span class="field__label" id="rating-label">{{ t("library.your_rating") }} <span class="muted">{{ t("optional") }}</span></span>
     {# Radios that look like buttons (the .chips style of the quick log). "Not yet" is a
        real choice too: you often save something before trying it. #}
-    <div class="chips" role="radiogroup" aria-labelledby="rating-label"
+    <div class="chips chips--row" role="radiogroup" aria-labelledby="rating-label"
          {%- if errors.rating %} aria-describedby="error-rating"{% endif %}>
       <input type="radio" name="rating" id="rating-none" value="" {% if not typed.rating %}checked{% endif %}>
       <label for="rating-none">{{ t("library.not_yet") }}</label>

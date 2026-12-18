@@ -164,3 +164,11 @@ RESOURCE_TITLE_MAX_LENGTH: Final[int] = 100
 URL_MAX_LENGTH: Final[int] = 500
 # The only link types we accept. "javascript:" or "data:" links can run code when clicked.
 ALLOWED_URL_SCHEMES: Final[tuple[str, ...]] = ("http", "https")
+# What a resource is (optional). Saved by key; each language names them (ui/web/labels.py).
+RESOURCE_KINDS: Final[tuple[str, ...]] = ("explainer", "exercise", "person", "book")
+# The export adds the columns that came after resources.csv (kind, subject, archived)
+# at the END, so the old columns keep their places for anything that reads them.
+RESOURCE_EXPORT_COLUMNS: Final[tuple[str, ...]] = (*RESOURCE_COLUMNS, "kind", "subject", "archived")
+# A resource can name the subject it explains ("رياضيات"), for paths with a "subject" field.
+SUBJECT_FIELD_KEY: Final[str] = "subject"
+SUBJECT_MAX_LENGTH: Final[int] = 100

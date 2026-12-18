@@ -107,7 +107,7 @@ def test_resources_csv_has_the_library_and_is_safe(ali: str, tmp_path: Path) -> 
     assert text.startswith("\ufeff")
 
     rows = csv_rows(text)
-    assert rows[0] == list(config.RESOURCE_COLUMNS)
+    assert rows[0] == list(config.RESOURCE_EXPORT_COLUMNS)
     cells = {(r[2], r[3], r[4], r[5]) for r in rows[1:]}
     assert cells == {
         ("'=cmd|calc", "https://example.com", "5", "'@note"),
@@ -168,7 +168,7 @@ def test_user_with_no_entries_gets_header_only(tmp_path: Path) -> None:
     new_account("newbie", "Fresh12345")
     files = read_zip(export.export_user_data("newbie", tmp_path, now=NOW))
     assert csv_rows(files["entries.csv"]) == [list(config.ENTRY_COLUMNS)]
-    assert csv_rows(files["resources.csv"]) == [list(config.RESOURCE_COLUMNS)]
+    assert csv_rows(files["resources.csv"]) == [list(config.RESOURCE_EXPORT_COLUMNS)]
     assert json.loads(files["settings.json"]) == {"timezone": "Asia/Riyadh", "categories": []}
 
 

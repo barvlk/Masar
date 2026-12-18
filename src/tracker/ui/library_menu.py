@@ -75,6 +75,9 @@ def delete_resource(console: Console, username: str) -> None:
     if resource is None:
         return
     if ask_yes_no(console, texts.CONFIRM_DELETE_RESOURCE.format(title=resource.title)):
+        # core deletes only archived resources (the web archives first, deletes second).
+        # Here the "yes" above IS that second step, so archive, then delete.
+        resources.archive_resource(username, resource.resource_id)
         resources.delete_resource(username, resource.resource_id)
         console.show(texts.DELETED)
 

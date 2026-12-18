@@ -4,6 +4,7 @@ The rules (checks, owners, order) are tested in tests/core/test_resources.py; he
 test what the page shows, and that it shows ONLY the logged-in user's resources.
 """
 
+import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import update
 from support.users import PASSWORD, new_account
@@ -11,6 +12,7 @@ from support.web_client import make_client
 
 from tracker.core import categories, resources
 from tracker.storage import database as db
+from tracker.ui.web import labels
 
 
 def add(title: str, path: str = "Study", **fields: str) -> resources.Resource:
@@ -172,7 +174,10 @@ def test_each_mistake_shows_under_its_own_field(client: TestClient) -> None:
     assert response.headers["HX-Retarget"] == "#resource-dialog-body"
     html = response.text
     assert 'id="error-title"' in html and "العنوان من 1 إلى" in html
-    assert 'id="error-url"' in html and "الرابط لازم يبدأ بـ http:// أو https://" in html
+    assert (
+        'id="error-url"' in html
+        and labels.resource_message(resources.URL_SCHEME_ERROR, "ar") in html
+    )
     assert 'id="error-rating"' in html
     assert 'value="javascript:alert(1)"' in html  # what was typed stays, escaped
     assert resources.list_resources("ali") == []
@@ -252,3 +257,149 @@ def test_a_path_i_built_gets_the_general_examples(client: TestClient) -> None:
     categories.add_custom_category("ali", "خط عربي", [categories.Field("pages", "number", "pages")])
     window = client.get("/library/new", params={"path": "خط عربي"}).text
     assert 'placeholder="مثل: شرح التفاضل - القناة الفلانية"' in window
+
+
+# ---------------- L4: rate, edit, delete ----------------
+
+
+def edit_data(**fields: str) -> dict[str, str]:
+    """The whole edit form (it sends every field), Study by default."""
+    return {"path": "Study", "title": "Calculus", "url": "", "rating": "", "note": "", **fields}
+
+
+def test_a_card_has_stars_to_tap_and_edit_archive_buttons(client: TestClient) -> None:
+    item = add("Calculus", rating="3")
+    html = client.get("/library").text
+    assert f'hx-post="/library/{item.resource_id}/rate"' in html
+    assert 'aria-label="قيّمه 5 من 5"' in html
+    assert f'hx-get="/library/{item.resource_id}/edit"' in html
+    # Archive is one tap; delete only exists in the archive (and asks there).
+    assert f'hx-post="/library/{item.resource_id}/archive"' in html
+    assert f'hx-post="/library/{item.resource_id}/delete"' not in html
+    assert "hx-confirm=" not in html
+
+
+def test_tapping_a_star_saves_the_rating_and_reorders(client: TestClient) -> None:
+    first = add("Was the best", rating="4")
+    second = add("Now the best", rating="2")
+    html = client.post(f"/library/{second.resource_id}/rate", data={"rating": "5"}).text
+    assert "انحفظ تقييمك" in html
+    assert html.index("Now the best") < html.index("Was the best")
+    assert {r.resource_id: r.rating for r in resources.list_resources("ali")} == {
+        first.resource_id: 4,
+        second.resource_id: 5,
+    }
+
+
+def test_a_rating_outside_1_to_5_is_refused(client: TestClient) -> None:
+    item = add("Calculus", rating="3")
+    for bad in ("0", "6", "abc"):
+        response = client.post(f"/library/{item.resource_id}/rate", data={"rating": bad})
+        assert response.status_code == 400
+    assert resources.list_resources("ali")[0].rating == 3
+
+
+def test_the_edit_window_starts_with_the_details(client: TestClient) -> None:
+    item = add("Calculus", url="https://example.com", rating="4", note="جميل")
+    window = client.get(f"/library/{item.resource_id}/edit").text
+    assert f'action="/library/{item.resource_id}/edit"' in window
+    assert 'value="Calculus"' in window and 'value="https://example.com"' in window
+    assert "جميل</textarea>" in window
+    assert 'id="rating-4" value="4" checked' in window
+    assert "عدّل المصدر" in window
+
+
+def test_editing_saves_every_field(client: TestClient) -> None:
+    categories.add_template("ali", "Gym")
+    item = add("Calculs", url="https://a.example", note="old")
+    response = client.post(
+        f"/library/{item.resource_id}/edit",
+        data=edit_data(path="Gym", title="Calculus", rating="5"),
+    )
+    assert response.headers["HX-Trigger"] == "close-dialog"
+    saved = resources.list_resources("ali")[0]
+    # The emptied link and note are gone: the form sends every field.
+    assert (saved.category, saved.title, saved.url, saved.rating, saved.note) == (
+        "Gym",
+        "Calculus",
+        "",
+        5,
+        "",
+    )
+
+
+def test_a_bad_edit_comes_back_into_the_window(client: TestClient) -> None:
+    item = add("Calculus", url="https://a.example")
+    response = client.post(
+        f"/library/{item.resource_id}/edit", data=edit_data(url="javascript:alert(1)")
+    )
+    assert response.headers["HX-Retarget"] == "#resource-dialog-body"
+    assert 'id="error-url"' in response.text
+    assert resources.list_resources("ali")[0].url == "https://a.example"
+
+
+def test_deleting_from_the_archive_removes_it(client: TestClient) -> None:
+    item = add("Calculus")
+    resources.archive_resource("ali", item.resource_id)
+    html = client.post(f"/library/{item.resource_id}/delete", data={"_archived": "1"}).text
+    assert "انحذف «Calculus» نهائيًا" in html
+    assert resources.list_resources("ali", include_archived=True) == []
+
+
+def test_the_open_filter_comes_back_after_a_change(client: TestClient) -> None:
+    categories.add_template("ali", "Gym")
+    item = add("Squat form", path="Gym")
+    add("Calculus")
+    html = client.post(
+        f"/library/{item.resource_id}/rate", data={"rating": "4", "_filter": "Gym"}
+    ).text
+    assert "Squat form" in html and "Calculus" not in html
+
+
+def test_an_archived_paths_resource_can_be_rated_not_edited(client: TestClient) -> None:
+    categories.add_template("ali", "Gym")
+    item = add("Squat form", path="Gym")
+    categories.archive_category("ali", "Gym")
+    html = client.get("/library", params={"archived": "1"}).text
+    assert f'/library/{item.resource_id}/rate"' in html
+    assert f'/library/{item.resource_id}/edit"' not in html
+
+
+@pytest.mark.parametrize(
+    ("method", "action"),
+    [("get", "edit"), ("post", "edit"), ("post", "rate"), ("post", "delete")],
+)
+def test_someone_elses_resource_is_404_and_untouched(
+    client: TestClient, method: str, action: str
+) -> None:
+    new_account("sara", PASSWORD)
+    categories.add_template("sara", "Study")
+    hers = resources.add_resource("sara", "Study", "Sara's notes", rating="2")
+    url = f"/library/{hers.resource_id}/{action}"
+    response = client.get(url) if method == "get" else client.post(url, data=edit_data(rating="5"))
+    assert response.status_code == 404
+    assert [(r.title, r.rating) for r in resources.list_resources("sara")] == [("Sara's notes", 2)]
+
+
+@pytest.mark.parametrize("bad_id", ["123", "../../etc", "X" * 32, "a" * 33])
+def test_a_malformed_id_is_404(client: TestClient, bad_id: str) -> None:
+    assert client.post(f"/library/{bad_id}/delete").status_code == 404
+
+
+@pytest.mark.parametrize("action", ["edit", "rate", "delete"])
+def test_changes_need_the_csrf_token(client: TestClient, action: str) -> None:
+    item = add("Calculus", rating="3")
+    del client.headers["X-CSRF-Token"]
+    response = client.post(f"/library/{item.resource_id}/{action}", data=edit_data(rating="5"))
+    assert response.status_code == 403
+    assert [(r.title, r.rating) for r in resources.list_resources("ali")] == [("Calculus", 3)]
+
+
+def test_plain_posts_go_back_to_the_library(client: TestClient) -> None:
+    item = add("Calculus")
+    del client.headers["HX-Request"]
+    response = client.post(
+        f"/library/{item.resource_id}/rate", data={"rating": "4"}, follow_redirects=False
+    )
+    assert response.status_code == 303 and response.headers["location"] == "/library"
+    assert resources.list_resources("ali")[0].rating == 4

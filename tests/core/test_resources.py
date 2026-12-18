@@ -253,8 +253,17 @@ def test_rate_unknown_resource() -> None:
 
 def test_delete_removes_only_that_resource() -> None:
     keep, remove = add("Keep"), add("Remove")
+    resources.archive_resource("ali", remove.resource_id)  # archive first, then delete
     resources.delete_resource("ali", remove.resource_id)
-    assert resources.list_resources("ali") == [keep]
+    assert resources.list_resources("ali", include_archived=True) == [keep]
+
+
+def test_an_active_resource_cannot_be_deleted() -> None:
+    """Deleting is the second step: one tap can never lose a resource."""
+    saved = add("Keep me")
+    with pytest.raises(ResourceError, match=resources.DELETE_ACTIVE_ERROR):
+        resources.delete_resource("ali", saved.resource_id)
+    assert resources.list_resources("ali") == [saved]
 
 
 def test_delete_unknown_resource() -> None:
@@ -329,6 +338,9 @@ def test_export_rows_keep_the_old_csv_columns() -> None:
             "url": "",
             "rating": "5",
             "note": "",
+            "kind": "",
+            "subject": "",
+            "archived": "no",
         }
     ]
 
@@ -342,6 +354,8 @@ def test_one_user_cannot_see_or_touch_anothers_library() -> None:
         resources.delete_resource("sara", saved.resource_id)
     with pytest.raises(ResourceError):
         resources.rate_resource("sara", saved.resource_id, "1")
+    with pytest.raises(ResourceError):
+        resources.archive_resource("sara", saved.resource_id)
     assert resources.list_resources("ali") == [saved]
 
 
