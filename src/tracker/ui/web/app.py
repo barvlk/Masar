@@ -21,7 +21,7 @@ from tracker import config
 from tracker.ui.web import auth, csrf
 from tracker.ui.web.rate_limit import RateLimiter
 from tracker.ui.web.routes import auth as auth_routes
-from tracker.ui.web.routes import categories, design, email_links, settings, today
+from tracker.ui.web.routes import categories, design, email_links, library, settings, today
 from tracker.ui.web.templating import STATIC_DIR, templates
 
 SESSION_COOKIE = "masar-session"
@@ -143,6 +143,7 @@ def create_app(secret_key: str | None = None, dev: bool | None = None) -> FastAP
     app.include_router(settings.router, dependencies=private)
     app.include_router(categories.router, dependencies=private)
     app.include_router(today.router, dependencies=private)
+    app.include_router(library.router, dependencies=private)
     return app
 
 

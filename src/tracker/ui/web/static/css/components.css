@@ -2049,3 +2049,117 @@ ul.form-error {
   padding-top: var(--space-3);
   max-width: 28rem;
 }
+
+/* ---------- Library ---------- */
+
+/* The paths as filter links: one row that wraps; the chosen one in the accent color. */
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-block: var(--space-4);
+}
+
+.filter {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: 2.25rem;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  text-decoration: none;
+  transition:
+    background-color var(--motion-fast) var(--ease),
+    color var(--motion-fast) var(--ease);
+}
+
+.filter .icon {
+  width: 1rem;
+  height: 1rem;
+}
+
+.filter:hover {
+  color: var(--text);
+}
+
+.filter[aria-current="true"] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+
+.filter--archived {
+  border-style: dashed;
+}
+
+/* "Show archived" sits apart, at the end of the row. */
+.filter--switch {
+  margin-inline-start: auto;
+}
+
+.resources {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(18rem, 1fr));
+  gap: var(--space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.resource {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.resource__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.resource__title {
+  font-size: var(--text-lg);
+  overflow-wrap: anywhere; /* a long title or link never pushes the card wider */
+}
+
+.resource__title a {
+  color: var(--text);
+  text-decoration-color: var(--accent);
+  text-underline-offset: 0.2em;
+}
+
+.resource__host,
+.resource__note {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.resource__path {
+  align-self: flex-start;
+  margin: 0;
+}
+
+/* Five stars: outlined, and filled in the accent color up to the rating. */
+.stars {
+  display: inline-flex;
+  flex-shrink: 0;
+  color: var(--text-muted);
+}
+
+.star .icon {
+  width: 1rem;
+  height: 1rem;
+}
+
+.star--on {
+  color: var(--accent);
+}
+
+.star--on .icon {
+  fill: currentColor; /* the CSS property wins over the SVG's fill="none" attribute */
+}

@@ -323,9 +323,9 @@ def test_empty_save_message_sits_under_the_field(client: TestClient) -> None:
 def test_unbuilt_pages_are_marked_soon_and_not_links(client: TestClient) -> None:
     html = client.get("/today").text
     assert 'href="#"' not in html
-    assert html.count('aria-disabled="true"') == 3  # library, reports, friends
-    assert html.count("قريبًا") == 3
-    for built in ("/today", "/categories", "/settings"):
+    assert html.count('aria-disabled="true"') == 2  # reports, friends
+    assert html.count("قريبًا") == 2
+    for built in ("/today", "/categories", "/library", "/settings"):
         assert f'href="{built}"' in html
 
 

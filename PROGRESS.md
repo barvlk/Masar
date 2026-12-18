@@ -4,7 +4,7 @@
 - **Phase:** 3 (web app + database), started 2026-12-14 after "انتقل للمرحلة 3".
 - **Overall progress:** 61% (Phases 0-2 complete; Phase 3: A1, B2, C3, D6 complete + the email feature; C4, D7, D8, E10 partly done). See "How progress % is counted".
 - **Last commit by the user:** `19967c4` (limits per unit + backgrounds dropped), pushed 2026-12-16.
-- **Now:** fixes from the user's manual test. Batches 1-2 committed (`19967c4`, `7d54f89`). Batches 3, 4 and 5 done, NOT committed yet. The dev database is already at 0007 (backup: `data/masar.db.backup-before-goal-field`). Point 15 (our own confirm window instead of the browser's confirm()) still waits. Now: D8 library (L1 done, L2 next), then reports, then friends.
+- **Now:** fixes from the user's manual test. Batches 1-2 committed (`19967c4`, `7d54f89`). Batches 3, 4 and 5 done, NOT committed yet. The dev database is already at 0007 (backup: `data/masar.db.backup-before-goal-field`). Point 15 (our own confirm window instead of the browser's confirm()) still waits. Now: D8 library (L1-L2 done, L3 add next), then reports, then friends.
 - **Then (rest of Phase 3):** D8 library / reports / friends pages, E9 resource ↔ entry, E10 weekly goals, E11 sharing, F12-F13 Postgres + deploy.
 - **Dev server:** `MASAR_DEV=1 WATCHFILES_FORCE_POLLING=true venv/Scripts/python -m uvicorn tracker.ui.web.app:create_app --factory --reload --reload-dir src` → http://127.0.0.1:8000/ (Claude runs it with a stable dev key from its scratchpad, so restarts don't log the user out).
 - **Pages that exist:** /today, /categories ("مساراتي"), /settings, /login, /signup, /design (workbench, not in the menu). Library, reports and friends show "قريبًا".
@@ -21,7 +21,7 @@
 | C5. Move CSV/JSON data into the database | ✅ script + 24 tests; real run moved barvlk (3 entries); old accounts not moved (user decision) |
 | D6. "Today" page | ✅ (quote of the day, "أسبوعك", cards, quick log, edit/delete entries, goals) |
 | D7. Settings + accent color | ✅ theme / size / language + accent (amber or 8 calm colors). Backgrounds + K-Means built, then dropped by the user (2026-12-16) |
-| D8. My categories, library, reports, friends pages | 🟡 "مساراتي" done (templates, Arabic search, custom paths, archive, goals). Library: L1 core ✅, L2 page (read only) next, then L3 add, L4 rate/edit/delete, L5 backend tests. Reports, friends left |
+| D8. My categories, library, reports, friends pages | 🟡 "مساراتي" done (templates, Arabic search, custom paths, archive, goals). Library: L1 core ✅, L2 page (read only) ✅, then L3 add, L4 rate/edit/delete, L5 backend tests. Reports, friends left |
 | E9. Link a resource to an entry | ⬜ |
 | E10. Weekly goals | ✅ daily or weekly per path, and the user picks which number field counts (migration 0007) |
 | E11. Share a resource list | ⬜ |
@@ -138,6 +138,7 @@ Report the % to the user after every finished step.
 | First commit + push | ✅ `7b3d309 chore: initial project setup for Masar` pushed to `origin/main` (2026-12-14) |
 
 ## Design decisions
+- **Library L2 (2026-12-18), the page (read only):** `routes/library.py` + `templates/library.html`, "المكتبة" is a real link in the menu now. Filters are plain GET links (`?path=Study&archived=1`, built with `|urlencode`), so they work without JavaScript and change nothing. Cards: title (a link in a new tab with `rel="noopener noreferrer"`), the site's name, 5 stars (`role="img"` + "التقييم 4 من 5"), note, path chip. Best rated first (ranking.rank). An unknown `path` shows everything. Archived paths' resources hidden until "اعرض المؤرشفة". Defense in depth: `_safe_link` puts a link in href only if it is http(s), even if the database holds something else. 12 tests in `tests/ui/web/test_library_page.py` (order, filter with an Arabic name, archived, isolation, XSS escaping, a `javascript:` link from the database never clickable).
 - **Library L1 (2026-12-18), core fixes:** `resources.list_resources` filtered by path with strip + casefold, which missed custom paths with ة/أ/ى since migration 0006 (their name_key changed): it now uses `categories.name_key`. New `resources.update_resource` (the edit form sends every field; same checks as add, the link rule too; the new path must be one of the user's active paths; another user's id = not found). Shared `_path_id`. 9 new tests in `tests/core/test_resources.py`. Decisions for the page: resources of archived paths hidden (with a "show archived" switch), delete asks to confirm first.
 - **Fix batch 5 (2026-12-18, the user's 3 notes before the library):**
   - (1) Names: the template names' Arabic/English titles moved from `labels.py` to `core/templates.TEMPLATE_TITLES` (labels uses the same dict), and the same-name check moved into `core/categories._save_new_category` (`_same_name_row`, under every name a path goes by), so "نوم" next to Sleep is refused for ANY interface, not only the web. The route's own copy (`_refuse_same_name`) is gone. An archived name is still refused (`ArchivedNameError`, keeps the path's name) and the page shows a "رجّعه من الأرشيف" button. The existing custom "نوم" (archived, 0 entries) was left as it is (user's choice: option أ). No DB change.

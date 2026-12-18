@@ -393,6 +393,24 @@ TEXTS: dict[str, tuple[str, str]] = {
     ),
     "csrf.back": ("رجوع لمسار", "Back to Masar"),
     # ---- categories page ----
+    "library.title": ("المكتبة", "Library"),
+    "library.lead": (
+        "الشروحات والتمارين والأشخاص اللي تتعلم منهم، مرتبة من الأفضل عندك.",
+        "Videos, exercises and people you learn from, your best first.",
+    ),
+    "library.filter": ("اختر المسار", "Choose a path"),
+    "library.all": ("الكل", "All"),
+    "library.show_archived": ("اعرض المؤرشفة", "Show archived"),
+    "library.hide_archived": ("اخفِ المؤرشفة", "Hide archived"),
+    "library.archived": ("مؤرشف", "archived"),
+    "library.rating": ("التقييم {rating} من 5", "Rated {rating} out of 5"),
+    "library.unrated": ("بدون تقييم", "Not rated"),
+    "library.empty": ("مكتبتك فاضية للحين.", "Your library is empty."),
+    "library.empty_text": (
+        "احفظ هنا أي شرح أو تمرين أو شخص يفيدك، وقيّمه بعد ما تجربه.",
+        "Save any video, exercise or person that helps you, and rate it once you've tried it.",
+    ),
+    "library.none_here": ("ما فيه مصادر هنا.", "No resources here."),
     "categories.title": ("مساراتي", "My paths"),
     "categories.lead": (
         "اختر اللي تبي تتابعه، أو سوّ مسارك الخاص بحقولك.",
