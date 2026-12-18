@@ -359,3 +359,104 @@ def test_deleting_the_account_deletes_the_library() -> None:
     accounts.delete_account("ali", PASSWORD, "ali")
     assert resource_count() == 1  # only sara's is left
     assert titles(resources.list_resources("sara")) == ["Sara's notes"]
+
+
+# ---------------- the path filter uses the same name key as paths ----------------
+
+
+def test_a_custom_arabic_path_finds_its_resources() -> None:
+    """The bug: since migration 0006 the key of "مذاكرة" is "مذاكره", but the filter
+    still compared strip + casefold, so the list came back empty."""
+    categories.add_custom_category(
+        "ali", "مذاكرة عربي", [categories.Field("pages", "number", "pages")]
+    )
+    resources.add_resource("ali", "مذاكرة عربي", "النحو الواضح")
+    assert titles(resources.list_resources("ali", "مذاكرة عربي")) == ["النحو الواضح"]
+    # Written the other way (ه), it is still the same path.
+    assert titles(resources.list_resources("ali", "مذاكره عربي")) == ["النحو الواضح"]
+
+
+# ---------------- update_resource ----------------
+
+
+def edit(resource: Resource, **changes: str) -> Resource:
+    """Send the edit form for `resource`: every field, with `changes` applied."""
+    fields = {
+        "category_name": resource.category,
+        "title": resource.title,
+        "url": resource.url,
+        "rating": "" if resource.rating is None else str(resource.rating),
+        "note": resource.note,
+        **changes,
+    }
+    return resources.update_resource("ali", resource.resource_id, **fields)
+
+
+def test_edit_changes_every_detail() -> None:
+    old = add("Calculs", url="https://a.example", rating="3", note="old")
+    new = edit(old, title="Calculus", url="https://b.example", rating="5", note="great")
+    assert (new.title, new.url, new.rating, new.note) == (
+        "Calculus",
+        "https://b.example",
+        5,
+        "great",
+    )
+    assert resources.list_resources("ali") == [new]  # saved, not only returned
+
+
+def test_emptying_the_link_and_note_removes_them() -> None:
+    old = add(url="https://a.example", note="old")
+    new = edit(old, url="", note="", rating="")
+    assert (new.url, new.note, new.rating) == ("", "", None)
+
+
+def test_a_resource_can_move_to_another_path() -> None:
+    old = add()
+    moved = edit(old, category_name="Gym")
+    assert moved.category == "Gym"
+    assert resources.list_resources("ali", "Study") == []
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        {"title": ""},
+        {"title": "x" * (config.RESOURCE_TITLE_MAX_LENGTH + 1)},
+        {"url": "javascript:alert(1)"},
+        {"url": "java\tscript:alert(1)"},
+        {"rating": "6"},
+        {"rating": "0"},
+        {"note": "x" * (config.TEXT_MAX_LENGTH + 1)},
+    ],
+)
+def test_bad_edits_are_refused_and_change_nothing(bad: dict[str, str]) -> None:
+    old = add(url="https://a.example", rating="3")
+    with pytest.raises(ResourceError):
+        edit(old, **bad)
+    assert resources.list_resources("ali") == [old]
+
+
+def test_moving_to_an_archived_or_unknown_path_is_refused() -> None:
+    old = add()
+    categories.archive_category("ali", "Gym")
+    for path in ("Gym", "Nope"):
+        with pytest.raises(CategoryError):
+            edit(old, category_name=path)
+    assert resources.list_resources("ali") == [old]
+
+
+def test_i_cannot_edit_someone_elses_resource() -> None:
+    """sara knows (or guesses) the id of ali's resource: nothing changes."""
+    mine = add()
+    categories.add_template("sara", "Study")
+    with pytest.raises(ResourceError):
+        resources.update_resource("sara", mine.resource_id, "Study", "hacked")
+    assert resources.list_resources("ali") == [mine]
+
+
+def test_i_cannot_move_my_resource_into_someone_elses_path() -> None:
+    """Only MY paths are looked up: sara's Water is "not found" for ali."""
+    categories.add_template("sara", "Water")
+    old = add()
+    with pytest.raises(CategoryError):
+        edit(old, category_name="Water")

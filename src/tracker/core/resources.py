@@ -82,11 +82,7 @@ def add_resource(
     )
     with db.get_engine().begin() as conn:
         user_id = _user_id(conn, username)
-        path = conn.execute(
-            select(db.categories.c.id).where(
-                db.categories.c.user_id == user_id, db.categories.c.name == category.name
-            )
-        ).scalar_one()
+        path = _path_id(conn, username, category.name)
         conn.execute(
             insert(db.resources).values(
                 id=resource.resource_id,
@@ -113,13 +109,53 @@ def list_resources(
     paths = db.categories.c
     conditions = []
     if category_name is not None:
-        conditions.append(paths.name_key == category_name.strip().casefold())
+        # The same comparison key the path was saved with (core/categories.name_key):
+        # "مذاكرة" and "مذاكره" are one path. A plain strip + casefold here missed
+        # every custom path with ة, أ, ى... since migration 0006 changed the keys.
+        conditions.append(paths.name_key == categories.name_key(category_name))
     if not include_archived:
         conditions.append(paths.archived.is_(False))
     with db.get_engine().connect() as conn:
         found = _load_resources(conn, username, *conditions)
     # The order is decided by our own ranking algorithm (Phase 2), not by SQL.
     return ranking.rank(found)
+
+
+def update_resource(
+    username: str,
+    resource_id: str,
+    category_name: str,
+    title: str,
+    url: str = "",
+    rating: str = "",
+    note: str = "",
+) -> Resource:
+    """Replace a resource's details with what the edit form sent, and return it.
+
+    The form sends EVERY field, so an emptied link or note is removed ("" -> NULL).
+    Everything is checked exactly like add_resource (the link rule too), and the new
+    path must be one of the user's ACTIVE paths. Raises ResourceError if the resource
+    isn't this user's (a guessed id of someone else's resource is simply "not found").
+    """
+    category = categories.get_category(username, category_name)  # own + not archived
+    details = {
+        "title": clean_title(title),
+        "url": validate_url(url) or None,  # "" is saved as NULL: "no link"
+        "rating": parse_rating(rating),
+        "note": clean_note(note) or None,
+    }
+    with db.get_engine().begin() as conn:
+        path_id = _path_id(conn, username, category.name)
+        # _mine: this id AND this user, in the same WHERE. Changed rows = 0 means it is
+        # not ours (or doesn't exist): nothing is changed and the caller is told.
+        changed = conn.execute(
+            update(db.resources)
+            .where(_mine(conn, username, resource_id))
+            .values(category_id=path_id, **details)
+        )
+        if changed.rowcount != 1:
+            raise ResourceError(RESOURCE_NOT_FOUND_ERROR)
+        return _load_resources(conn, username, db.resources.c.id == resource_id)[0]
 
 
 def rate_resource(username: str, resource_id: str, rating: str) -> Resource:
@@ -239,6 +275,18 @@ def _user_id(conn: Connection, username: str) -> int | None:
     return conn.execute(
         select(db.users.c.id).where(db.users.c.username == name)
     ).scalar_one_or_none()
+
+
+def _path_id(conn: Connection, username: str, path_name: str) -> int:
+    """The id of one of this user's paths, by its saved name (already checked to exist).
+
+    Shared by add and update, so both find the path the same way, always within the
+    user's own paths.
+    """
+    paths = db.categories.c
+    return conn.execute(
+        select(paths.id).where(paths.user_id == _user_id(conn, username), paths.name == path_name)
+    ).scalar_one()
 
 
 def _mine(conn: Connection, username: str, resource_id: str) -> ColumnElement[bool]:
