@@ -11,7 +11,7 @@ gallery leaves the gallery and joins "your categories") without the page reloadi
 """
 
 import re
-from collections.abc import Callable, Iterable
+from collections.abc import Callable
 from datetime import date
 
 from fastapi import APIRouter, Depends, Request
@@ -57,11 +57,16 @@ async def add_template(request: Request, username: str = CurrentUser) -> HTMLRes
     form = await request.form()
     name = str(form.get("name", ""))
     try:
-        # "Sleep" shows as "نوم": a custom path called "نوم" is the same path to the user.
-        _refuse_same_name(username, _all_titles(name))
+        # core refuses a name the user already has, under any of its names (Sleep = نوم).
         added = categories.add_template(username, name)
     except CategoryError as error:
-        return _body(request, username, error=_error(error, request), add_open=True)
+        return _body(
+            request,
+            username,
+            error=_error(error, request),
+            add_open=True,
+            restore=_restorable(error),
+        )
     lang = lang_for(request)
     toast = labels.t("categories.added", lang, name=_title(added, lang))
     # The gallery stays open, so the next one is one tap away too.
@@ -111,7 +116,6 @@ async def add_custom(request: Request, username: str = CurrentUser) -> Response:
         for label, field_type, unit in rows
     ]
     try:
-        _refuse_same_name(username, [name])
         fields = categories.fields_from_labels(specs)
         added = categories.add_custom_category(username, name, fields)
     except CategoryError as error:
@@ -121,7 +125,8 @@ async def add_custom(request: Request, username: str = CurrentUser) -> Response:
         if _is_about_the_name(error):
             # Next to the name box (and focused by app.js), not at the top of the window,
             # where it was out of sight while the user was down at the button.
-            return _builder_again(request, name, rows, row_errors, name_error=message)
+            restore = _restorable(error)
+            return _builder_again(request, name, rows, row_errors, message, restore=restore)
         return _builder_again(request, name, rows, row_errors, error=message)
     if not is_htmx(request):
         return RedirectResponse("/categories", status_code=303)  # plain post: no HTMX
@@ -180,7 +185,11 @@ async def _change(
     except CategoryError as error:
         return _body(request, username, error=_error(error, request))
     lang = lang_for(request)
-    return _body(request, username, toast=labels.t(message_key, lang, name=_title(changed, lang)))
+    toast = labels.t(message_key, lang, name=_title(changed, lang))
+    response = _body(request, username, toast=toast)
+    # "Restore it" can be pressed inside the new-path window: close it, the path is back.
+    response.headers["HX-Trigger"] = "close-dialog"
+    return response
 
 
 def _body(
@@ -190,6 +199,7 @@ def _body(
     error: str | None = None,
     add_open: bool = False,
     goal_error: dict | None = None,
+    restore: str | None = None,
 ) -> HTMLResponse:
     """The page body, re-drawn, with an optional toast (good news) or error line.
 
@@ -202,8 +212,18 @@ def _body(
         "error": error,
         "add_open": add_open,
         "goal_error": goal_error,
+        "restore_name": restore,
     }
     return templates.TemplateResponse(request, "partials/categories_body.html", context)
+
+
+def _restorable(error: CategoryError) -> str | None:
+    """The archived path's name when `error` says the name is in the archive, else None.
+
+    The page then shows a "restore it" button next to the message: the user almost
+    always wants their old path back, not a second one with the same name.
+    """
+    return error.name if isinstance(error, categories.ArchivedNameError) else None
 
 
 def _builder(request: Request, context: dict) -> HTMLResponse:
@@ -211,6 +231,7 @@ def _builder(request: Request, context: dict) -> HTMLResponse:
     full = {
         "error": None,
         "name_error": None,
+        "restore_name": None,
         "field_types": [
             (value, labels.field_type_label(value, lang_for(request)))
             for value in labels.FIELD_TYPES
@@ -230,6 +251,7 @@ def _builder_again(
     row_errors: list[str | None],
     name_error: str | None = None,
     error: str | None = None,
+    restore: str | None = None,
 ) -> HTMLResponse:
     """The custom-category window again, with what was typed and each message in place:
     under the name, under the row it is about, or (for the whole path) at the top.
@@ -240,6 +262,7 @@ def _builder_again(
         "name_error": name_error,
         "rows": typed_rows or [("", "number", "", None)],
         "error": error,
+        "restore_name": restore,
     }
     response = _builder(request, context)
     response.headers["HX-Retarget"] = "#category-dialog-body"
@@ -258,6 +281,7 @@ def _body_context(username: str, lang: str) -> dict:
         "error": None,
         "add_open": False,
         "goal_error": None,
+        "restore_name": None,
         **_results_context(username, "", lang),
     }
 
@@ -277,7 +301,8 @@ def _results_context(username: str, query: str, lang: str) -> dict:
         "results": [_template_card(name, name.casefold() in taken, lang) for name in names],
         # The searched name is already one of the user's paths ("نوم" = Sleep too):
         # no "make «نوم» a custom path" button, which would only end in an error.
-        "query_taken": bool(query.strip()) and _same_name_path(username, [query]) is not None,
+        "query_taken": bool(query.strip())
+        and categories.same_name_path(username, query) is not None,
     }
 
 
@@ -331,37 +356,6 @@ def _field_chip(field: Field, lang: str) -> dict:
         "type": labels.field_type_label(field.type, lang),
         "icon": labels.field_type_icon(field.type),
     }
-
-
-def _all_titles(name: str) -> list[str]:
-    """A path's name as stored and as shown in each language: Sleep, نوم."""
-    return [name, labels.category_name(name, "ar"), labels.category_name(name, "en")]
-
-
-def _same_name_path(username: str, names: Iterable[str]) -> Category | None:
-    """The user's path (archived ones too) that any of `names` would be confused with.
-
-    Compared the way the user reads them: spaces tidied, case ignored, and each path
-    under ALL its names (a template is "Sleep" in English and "نوم" in Arabic).
-    core/categories.py checks the stored name too; this adds the translated names,
-    which only the web interface knows.
-    """
-    wanted = {categories.name_key(name) for name in names if name.strip()}
-    for path in categories.list_categories(username, include_archived=True):
-        if wanted & {categories.name_key(title) for title in _all_titles(path.name)}:
-            return path
-    return None
-
-
-def _refuse_same_name(username: str, names: Iterable[str]) -> None:
-    """Raise the usual "you already have…" CategoryError if a name is taken in any language."""
-    path = _same_name_path(username, names)
-    if path is None:
-        return
-    message = (
-        categories.CATEGORY_IN_ARCHIVE_ERROR if path.archived else categories.CATEGORY_EXISTS_ERROR
-    )
-    raise CategoryError(message.format(name=path.name))
 
 
 # Messages about the path's NAME (shown next to the name box, not at the top).

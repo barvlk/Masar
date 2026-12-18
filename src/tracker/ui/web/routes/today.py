@@ -382,7 +382,7 @@ def _read_values(path: Category, raw: dict[str, str], lang: str) -> dict[str, st
         if not text:
             continue
         try:
-            parse_value(field.type, text, field.unit)
+            parse_value(field.type, text, units.field_unit(field))
         except ValidationError:
             raise ValidationError(_range_message(field, lang)) from None
         values[field.name] = text
@@ -398,11 +398,11 @@ def _range_message(field: Field, lang: str) -> str:
     """
     title = labels.field_title(field, lang)
     if field.type == "number":
-        maximum = validation.format_limit(units.max_for(field.unit))
-        unit = labels.unit_label(field.unit, lang)
+        maximum = validation.format_limit(units.max_for(units.field_unit(field)))
+        unit = labels.unit_label(units.field_unit(field), lang)
         key = (
             "quicklog.number_range"
-            if units.allows_zero(field.unit)
+            if units.allows_zero(units.field_unit(field))
             else "quicklog.number_range_positive"
         )
         return labels.tidy(labels.t(key, lang, field=title, maximum=maximum, unit=unit))
@@ -426,7 +426,7 @@ def _entry_message(error: Exception, lang: str) -> str:
             "quicklog.daily_total",
             lang,
             field=labels.field_title(error.field, lang),
-            unit=labels.unit_label(error.field.unit, lang),
+            unit=labels.unit_label(units.field_unit(error.field), lang),
             total=validation.format_limit(error.total),
             maximum=validation.format_limit(error.maximum),
             already=validation.format_limit(error.already),
@@ -491,7 +491,7 @@ def _field_context(field: Field, typed: str, remembered: dict[str, str], lang: s
         "name": field.name,
         "type": field.type,
         "label": labels.field_title(field, lang),
-        "unit": labels.unit_label(field.unit, lang),
+        "unit": labels.unit_label(units.field_unit(field), lang),
         # "0 – 24" in the empty box: the limit is shown before a mistake, not only after.
         # Only a hint: the server checks the value again (core/units.py).
         "range": _range_hint(field, lang),
@@ -509,8 +509,12 @@ def _range_hint(field: Field, lang: str) -> str:
     """ "0 – 50" or "أكبر من 0 وحتى 24" for a number field; "" for others."""
     if field.type != "number":
         return ""
-    maximum = validation.format_limit(units.max_for(field.unit))
-    key = "quicklog.range_hint" if units.allows_zero(field.unit) else "quicklog.range_hint_positive"
+    maximum = validation.format_limit(units.max_for(units.field_unit(field)))
+    key = (
+        "quicklog.range_hint"
+        if units.allows_zero(units.field_unit(field))
+        else "quicklog.range_hint_positive"
+    )
     return labels.t(key, lang, maximum=maximum)
 
 

@@ -289,7 +289,7 @@ def _parse_values(category: Category, raw_values: dict[str, str]) -> dict[str, F
             continue  # The user skipped this field.
         try:
             # The unit sets the limit: 24 for hours, 1,440 for minutes (core/units.py).
-            values[field.name] = parse_value(field.type, raw, field.unit)
+            values[field.name] = parse_value(field.type, raw, units.field_unit(field))
         except ValidationError as error:
             # Add the field name, so the user knows which answer to fix.
             raise EntryError(f"{field.name}: {error}") from None
@@ -313,7 +313,9 @@ def _check_daily_totals(
     time_fields = [
         field
         for field in category.fields
-        if field.type == "number" and field.name in values and units.is_time(field.unit)
+        if field.type == "number"
+        and field.name in values
+        and units.is_time(units.field_unit(field))
     ]
     if not time_fields:
         return  # most entries: nothing to add up, no extra query
@@ -325,7 +327,7 @@ def _check_daily_totals(
     for field in time_fields:
         already = sum(float(entry.values.get(field.name, 0)) for entry in same_day)
         total = already + float(values[field.name])
-        maximum = units.max_for(field.unit)
+        maximum = units.max_for(units.field_unit(field))
         if total > maximum:
             raise DailyTotalError(field, already, total, maximum)
 

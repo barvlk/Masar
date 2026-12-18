@@ -100,7 +100,7 @@ SCALE_MAX: Final[int] = 5
 # steps), but small enough that adding up years of entries can never overflow to inf.
 NUMBER_MAX: Final[int] = 1_000_000
 
-# The largest sensible value for ONE entry (and for a daily goal), per unit. A field
+# The largest sensible value for ONE entry, per unit (goals have GOAL_MAX, below). A field
 # whose unit isn't here (a unit the user typed, like "km") gets NUMBER_MAX.
 # core/units.py reads these; nothing else should repeat the numbers.
 UNIT_MAX: Final[dict[str, int]] = {
@@ -111,6 +111,21 @@ UNIT_MAX: Final[dict[str, int]] = {
     "cups": 50,
     "steps": 150_000,  # about a 100 km walk: more is not a day, it's a typo
 }
+# The largest GOAL per unit, as (a day, a week). Smaller than UNIT_MAX on purpose:
+# one long day can happen (14 hours of study before an exam) and may be logged, but as
+# a goal for EVERY day it can't be met, so it only discourages. A week allows 7 days of
+# the daily goal. Units not here (typed by the user, or none) get GOAL_MAX_OTHER.
+# core/units.goal_max reads these; nothing else should repeat the numbers.
+GOAL_MAX: Final[dict[str, tuple[int, int]]] = {
+    "minutes": (12 * 60, 84 * 60),  # 12 hours a day, 84 a week
+    "hours": (12, 84),
+    "lessons": (10, 50),
+    "pages": (300, 1_500),
+    "cups": (15, 100),
+    "steps": (40_000, 200_000),
+}
+GOAL_MAX_OTHER: Final[tuple[int, int]] = (10_000, 70_000)
+
 # Units of TIME: a day has only 24 hours, so for these the TOTAL of one field over
 # one day is checked too (20 hours of sleep + another 10 the same day is refused).
 # Every unit in UNIT_MAX must also be ABOVE 0: "0 minutes of study" isn't studying,

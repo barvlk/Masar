@@ -2,7 +2,7 @@
 
 from datetime import date
 
-from tracker.core import categories, entries
+from tracker.core import categories, entries, units
 from tracker.core.categories import CategoryError
 from tracker.core.entries import Entry, EntryError
 from tracker.core.templates import Category, Field
@@ -93,7 +93,7 @@ def ask_field_values(
             if not raw.strip():
                 break  # Skipped (or kept).
             try:
-                parse_value(field.type, raw, field.unit)  # the unit sets the limit
+                parse_value(field.type, raw, units.field_unit(field))  # the unit sets the limit
             except ValidationError as error:
                 console.show(str(error))
                 continue

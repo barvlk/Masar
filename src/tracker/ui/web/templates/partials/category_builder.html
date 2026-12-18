@@ -43,6 +43,12 @@
            placeholder="{{ t("builder.name_example") }}" required autofocus
            {%- if name_error %} aria-invalid="true" aria-describedby="name-error"{% endif %}>
     {% if name_error %}<span class="form-error field-error" id="name-error" role="alert">{{ name_error }}</span>{% endif %}
+  {# The name is an archived path's: offer it back (hx-vals is JSON, escaped by tojson). #}
+  {% if restore_name %}
+  <button class="btn btn--secondary btn--small" type="button"
+          hx-post="/categories/restore" hx-vals='{{ {"name": restore_name} | tojson }}'
+          hx-target="#categories-body" hx-swap="outerHTML">{{ icon("archive-restore") }}{{ t("categories.restore_now") }}</button>
+  {% endif %}
   </label>
 
   <fieldset class="builder__fields">

@@ -285,13 +285,13 @@ def test_remove_a_goal(client: TestClient) -> None:
 
 def test_bad_goal_shows_an_arabic_message(client: TestClient) -> None:
     response = client.post("/categories/goal", data={"name": "Study", "goal": "-5"})
-    assert "الهدف لازم يكون أكبر من 0 وبحد أقصى 1,440 دقيقة" in response.text
+    assert "الهدف لازم يكون أكبر من 0 وبحد أقصى 720 دقيقة باليوم" in response.text
 
 
-def test_a_sleep_goal_above_24_hours_is_refused(client: TestClient) -> None:
+def test_a_sleep_goal_above_12_hours_is_refused(client: TestClient) -> None:
     categories.add_template("ali", "Sleep")
     response = client.post("/categories/goal", data={"name": "Sleep", "goal": "30"})
-    assert "وبحد أقصى 24 ساعة" in response.text
+    assert "وبحد أقصى 12 ساعة باليوم" in response.text
     assert categories.get_category("ali", "Sleep").goal is None
 
 
@@ -369,7 +369,7 @@ def test_a_goal_mistake_stays_in_its_tile_with_what_was_typed(client: TestClient
     tile = tile[: tile.index("</article>")]
     assert 'value="5000"' in tile  # what was typed stays
     assert 'aria-invalid="true"' in tile
-    assert "وبحد أقصى 1,440 دقيقة" in tile
+    assert "وبحد أقصى 720 دقيقة" in tile
     assert '<p class="form-error" role="alert">' not in html  # not at the top any more
     start = html.rfind("<details", 0, html.index('value="Study"'))
     assert html[start : html.index(">", start)].endswith(" open")  # the fold stays open

@@ -2,6 +2,12 @@
    which replaces the old one (outerHTML), so all three parts always agree. #}
 <div id="categories-body" class="categories">
   {% if error %}<p class="form-error" role="alert">{{ error }}</p>{% endif %}
+  {# The name is an archived path's: offer it back (hx-vals is JSON, escaped by tojson). #}
+  {% if restore_name %}
+  <button class="btn btn--secondary btn--small" type="button"
+          hx-post="/categories/restore" hx-vals='{{ {"name": restore_name} | tojson }}'
+          hx-target="#categories-body" hx-swap="outerHTML">{{ icon("archive-restore") }}{{ t("categories.restore_now") }}</button>
+  {% endif %}
   {% if toast %}
     {% set message = toast %}
     <div hx-swap-oob="beforeend:#toasts">{% include "partials/toast.html" %}</div>
@@ -48,7 +54,7 @@
                     error = mistake.message if mistake else none, goal_id = "goal-" ~ loop.index %}
             {% with goal_fields = goal.goal_fields, goal_unit = goal.goal_unit, goal_example = goal.goal_example,
                     goal_max = goal.goal_max, weekly = goal.weekly, per = goal.per,
-                    per_day = goal.per_day, per_week = goal.per_week %}
+                    per_day = goal.per_day, per_week = goal.per_week, over_limit = goal.over_limit %}
             {% include "partials/goal_fields.html" %}
             {% endwith %}
             {% endwith %}

@@ -136,6 +136,32 @@ def list_templates() -> list[str]:
     return [template.name for template in _TEMPLATES]
 
 
+# The names each template is shown with (Arabic, English). They live here, in core, and
+# not only in the web's labels.py, because they are part of a path's NAME: "Sleep" is
+# shown as "نوم", so a custom path called "نوم" next to it is the same name to the user.
+# core/categories checks every name against these, whatever interface adds the path.
+TEMPLATE_TITLES: dict[str, tuple[str, str]] = {
+    "Study": ("مذاكرة", "Study"),
+    "Gym": ("النادي", "Gym"),
+    "Sleep": ("نوم", "Sleep"),
+    "Courses": ("دورات", "Courses"),
+    "Gaming": ("لعب", "Gaming"),
+    "Outings": ("طلعات", "Outings"),
+    "Reading": ("قراءة", "Reading"),
+    "Water": ("شرب الماء", "Water"),
+    "Walking": ("مشي", "Walking"),
+    "Period": ("الدورة الشهرية", "Period"),
+}
+
+
+def all_titles(name: str) -> tuple[str, ...]:
+    """Every name a path goes by: its saved name, plus a template's shown names.
+
+    "Sleep" -> ("Sleep", "نوم", "Sleep"); a custom "قراءة كتب" -> ("قراءة كتب",).
+    """
+    return (name, *TEMPLATE_TITLES.get(name, ()))
+
+
 def get_template(name: str) -> Category:
     """Return the template with this name, ignoring case and outer spaces.
 

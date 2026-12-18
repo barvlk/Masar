@@ -69,6 +69,19 @@ class CategoryError(Exception):
     """Raised when a category can't be added or found. The message is safe to show the user."""
 
 
+class ArchivedNameError(CategoryError):
+    """The name belongs to one of the user's ARCHIVED paths.
+
+    Refused like any taken name (a second "Gym" would mix its entries with the old
+    one), but with the path's real name kept in `name`, so a page can offer to
+    restore that path instead.
+    """
+
+    def __init__(self, name: str) -> None:
+        super().__init__(CATEGORY_IN_ARCHIVE_ERROR.format(name=name))
+        self.name = name
+
+
 class GoalValueError(CategoryError):
     """A daily goal that isn't a number above 0 and within its unit's limit.
 
@@ -176,7 +189,7 @@ def set_goal(
     field_key: which NUMBER field the goal counts; None or "" = the main field (the first
     number). A path has ONE goal: setting a new one replaces the old, whatever its period.
     `goal` is the typed text, so Arabic digits work too. Returns the updated path.
-    The limit follows the unit: 24 hours a day, so 168 a week (core/units.py).
+    The limit follows the unit and the period: 12 hours a day, 84 a week (config.GOAL_MAX).
     """
     # Imported here: quick_log imports entries, which imports this module (a cycle).
     from tracker.core import quick_log
@@ -231,19 +244,19 @@ def _goal_field(category: Category, field_key: str | None, main: Field) -> Field
 
 
 def _goal_value(goal: str, field: Field, period: str) -> float:
-    """The typed goal as a number above 0, within its unit's limit for the period.
+    """The typed goal as a number above 0, within its unit's GOAL limit for the period.
 
-    A day: the same limit as one entry (30 hours of sleep a day can't be met).
-    A week: seven days of it (24 hours -> 168 a week).
+    The limits are config.GOAL_MAX (12 hours a day, 84 a week...), smaller than what one
+    entry may hold: a goal is for every day, so it must be one a person can keep.
     """
-    days = 7 if period == WEEKLY else 1
-    maximum = units.max_for(field.unit) * days
+    unit = units.field_unit(field)  # "الساعات" with no unit is hours too
+    maximum = units.goal_max(unit, period)
     try:
         number = validation.parse_number(goal, maximum)
     except validation.ValidationError:
-        raise GoalValueError(maximum, field.unit, period) from None
+        raise GoalValueError(maximum, unit, period) from None
     if number <= 0:
-        raise GoalValueError(maximum, field.unit, period)
+        raise GoalValueError(maximum, unit, period)
     return number
 
 
@@ -329,6 +342,38 @@ def _find_row(conn: Connection, username: str, name: str) -> Row[Any] | None:
     ).first()
 
 
+def same_name_path(username: str, name: str) -> Category | None:
+    """The user's path (archived ones too) that `name` would be confused with, or None.
+
+    Compared the way the user reads names: spaces, case, marks and the Arabic letters
+    written two ways ignored (name_key), and each path under ALL its names (a template
+    is "Sleep" in English and "نوم" in Arabic). Used by the search box to say "taken".
+    """
+    with db.get_engine().connect() as conn:
+        user_id = _user_id(conn, username)
+        row = _same_name_row(conn, user_id, name) if user_id is not None else None
+    return None if row is None else get_category(username, row.name, include_archived=True)
+
+
+def _same_name_row(conn: Connection, user_id: int, name: str) -> Row[Any] | None:
+    """The row of this user's path that `name` clashes with (under any of its names).
+
+    The database's UNIQUE(user_id, name_key) catches the plain cases even at the same
+    moment; this check adds the template's shown names, which the database can't know.
+    A user has a handful of paths, so reading them all is cheap.
+    """
+    wanted = {_name_key(title) for title in templates.all_titles(tidy_name(name))}
+    rows = conn.execute(
+        select(db.categories.c.name, db.categories.c.archived).where(
+            db.categories.c.user_id == user_id
+        )
+    ).all()
+    for row in rows:
+        if wanted & {_name_key(title) for title in templates.all_titles(row.name)}:
+            return row
+    return None
+
+
 def _save_new_category(username: str, category: Category) -> None:
     """Save a new path with its fields and goal, in ONE transaction.
 
@@ -341,11 +386,12 @@ def _save_new_category(username: str, category: Category) -> None:
             user_id = _user_id(conn, username)
             if user_id is None:
                 raise LookupError(username)
-            existing = _find_row(conn, username, category.name)
+            # Compared under ALL names: "Sleep" (shown "نوم") and a custom "نوم" clash.
+            existing = _same_name_row(conn, user_id, category.name)
+            if existing is not None and existing.archived:
+                raise ArchivedNameError(existing.name)
             if existing is not None:
-                archived = existing.archived
-                message = CATEGORY_IN_ARCHIVE_ERROR if archived else CATEGORY_EXISTS_ERROR
-                raise CategoryError(message.format(name=existing.name))
+                raise CategoryError(CATEGORY_EXISTS_ERROR.format(name=existing.name))
 
             # New paths go last: one more than the biggest position so far (0 if none).
             last = conn.execute(

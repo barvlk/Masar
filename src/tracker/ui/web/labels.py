@@ -15,7 +15,7 @@ import re
 
 from tracker import config
 from tracker.auth import accounts, rules
-from tracker.core import categories, profile, units, validation
+from tracker.core import categories, profile, templates, units, validation
 from tracker.core.templates import Field
 
 LANGUAGES = ("ar", "en")
@@ -103,6 +103,10 @@ TEXTS: dict[str, tuple[str, str]] = {
     "goal.add": ("حدد هدف", "Set a goal"),
     "goal.remove": ("شيل الهدف", "Remove goal"),
     "goal.per_day": ("باليوم", "per day"),
+    "goal.over_limit": (
+        "هدفك الحالي أكبر من الحد ({maximum} {unit} {per}). يبقى مثل ما هو لين تعدّله.",
+        "Your goal is above the limit ({maximum} {unit} {per}). It stays until you change it.",
+    ),
     "quicklog.sleep_hint": (
         "سجّل نومك بيوم صحيانك: نوم ليلة الخميس ينحسب ليوم الجمعة.",
         "Log your sleep on the day you woke up: Thursday night counts for Friday.",
@@ -459,22 +463,14 @@ TEXTS: dict[str, tuple[str, str]] = {
         "A path needs at least one field",
     ),
     "builder.submit": ("أضف المسار", "Add path"),
+    "categories.restore_now": ("رجّعه من الأرشيف", "Restore it"),
 }
 
 # ---- names of saved things (keys never change; only their display does) ----
 
-CATEGORY_NAMES: dict[str, tuple[str, str]] = {
-    "Study": ("مذاكرة", "Study"),
-    "Gym": ("النادي", "Gym"),
-    "Sleep": ("نوم", "Sleep"),
-    "Courses": ("دورات", "Courses"),
-    "Gaming": ("لعب", "Gaming"),
-    "Outings": ("طلعات", "Outings"),
-    "Reading": ("قراءة", "Reading"),
-    "Water": ("شرب الماء", "Water"),
-    "Walking": ("مشي", "Walking"),
-    "Period": ("الدورة الشهرية", "Period"),
-}
+# The templates' shown names live in core (they are part of a path's name, see
+# core/templates.TEMPLATE_TITLES); this is the same dict, not a copy.
+CATEGORY_NAMES: dict[str, tuple[str, str]] = templates.TEMPLATE_TITLES
 
 TEMPLATE_BLURBS: dict[str, tuple[str, str]] = {
     "Study": ("وقت المذاكرة، المادة، وتركيزك.", "Study time, subject and focus."),
@@ -618,16 +614,10 @@ def amount_word(field: Field, lang: str) -> str:
     """
     # One word for the same unit, however the path was made: "ساعات" typed as a unit, or
     # a field with no unit called "الساعات", both read "ساعة باليوم" like the template.
-    key = units.unit_key(field.unit) or units.unit_key(_without_al(field.label or ""))
+    key = units.unit_key(units.field_unit(field))
     if key:
         return unit_label(key, lang)
     return unit_label(field.unit, lang) or field_title(field, lang)
-
-
-def _without_al(word: str) -> str:
-    """ "الساعات" -> "ساعات": the Arabic "the" removed, to recognize a unit word."""
-    word = word.strip()
-    return word[2:] if word.startswith("ال") and len(word) > 3 else word
 
 
 def unit_label(unit: str | None, lang: str) -> str:

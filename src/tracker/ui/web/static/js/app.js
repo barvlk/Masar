@@ -392,9 +392,8 @@ function syncGoalForm(form) {
   if (unit) unit.textContent = chosen.dataset.unit;
   if (per) per.textContent = period.dataset.per;
   if (box) {
-    // A weekly goal can be up to 7 days' worth.
-    var days = period.value === "week" ? 7 : 1;
-    box.max = String(Number(chosen.dataset.max) * days);
+    // Each field carries its own limits for a day and a week (config.GOAL_MAX).
+    box.max = period.value === "week" ? chosen.dataset.maxWeek : chosen.dataset.maxDay;
     box.placeholder = chosen.dataset.example || "";
   }
 }

@@ -58,7 +58,8 @@ def preset_values(field: Field) -> tuple[FieldValue, ...]:
     Text fields get none: there is nothing sensible to guess, so they stay a box.
     """
     if field.type == "number":
-        return _NUMBER_PRESETS.get(field.unit, _DEFAULT_NUMBER_PRESETS)
+        # The unit the field really has ("الساعات" with no unit = hours): 6, 7, 8 hours.
+        return _NUMBER_PRESETS.get(units.unit_key(units.field_unit(field)), _DEFAULT_NUMBER_PRESETS)
     if field.type == "scale":
         return (1, 2, 3, 4, 5)
     if field.type == "yes/no":
@@ -90,7 +91,7 @@ def personal_presets(field: Field, history: Iterable[Entry]) -> tuple[FieldValue
         if field.name in entry.values
         # An old value the rules refuse today (a 0 from before, 30 hours) never
         # becomes a button: pressing it would only bring an error.
-        and units.in_range(float(entry.values[field.name]), field.unit)
+        and units.in_range(float(entry.values[field.name]), units.field_unit(field))
     ]
     if len(past) < MIN_HISTORY:
         return defaults

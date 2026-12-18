@@ -43,12 +43,13 @@ def test_empty_removes_the_goal() -> None:
     assert categories.get_category("ali", "Study").goal is None
 
 
-@pytest.mark.parametrize("bad", ["0", "-5", "abc", "1e9", "2000000", "1441"])
+@pytest.mark.parametrize("bad", ["0", "-5", "abc", "1e9", "2000000", "721"])
 def test_bad_goals_are_refused(bad: str) -> None:
-    """Study counts minutes: a goal above a whole day (1,440) is refused too."""
-    with pytest.raises(categories.GoalValueError, match="at most 1,440") as caught:
+    """Study counts minutes: a daily goal above 12 hours (720) is refused too
+    (config.GOAL_MAX: a goal is for EVERY day, so it must be one a person can keep)."""
+    with pytest.raises(categories.GoalValueError, match="at most 720") as caught:
         categories.set_daily_goal("ali", "Study", bad)
-    assert caught.value.maximum == 1440
+    assert caught.value.maximum == 720
     assert caught.value.unit == "minutes"
 
 
@@ -59,15 +60,15 @@ def test_a_goal_error_is_still_a_category_error() -> None:
 
 
 @pytest.mark.parametrize(
-    ("goal", "ok"), [("24", True), ("8.5", True), ("24.5", False), ("30", False)]
+    ("goal", "ok"), [("12", True), ("8.5", True), ("12.5", False), ("30", False)]
 )
 def test_a_sleep_goal_follows_the_hours_limit(goal: str, ok: bool) -> None:
-    """The bug: a daily sleep goal of 30 hours was accepted."""
+    """The bug: a daily sleep goal of 30 hours was accepted. A goal: 12 hours at most."""
     categories.add_template("ali", "Sleep")
     if ok:
         assert categories.set_daily_goal("ali", "Sleep", goal).goal == float(goal)
     else:
-        with pytest.raises(categories.GoalValueError, match="at most 24"):
+        with pytest.raises(categories.GoalValueError, match="at most 12"):
             categories.set_daily_goal("ali", "Sleep", goal)
 
 
@@ -175,13 +176,13 @@ def test_a_daily_goal_still_counts_one_day_only() -> None:
 
 
 def test_a_weekly_goal_may_be_up_to_seven_days_worth() -> None:
-    """Minutes: at most 1440 a day, so 7 × 1440 = 10080 a week."""
-    assert categories.set_goal("ali", "Study", "10080", "week").goal == 10080
+    """Minutes: at most 720 a day (12 hours) and 5040 a week (84 hours)."""
+    assert categories.set_goal("ali", "Study", "5040", "week").goal == 5040
     with pytest.raises(categories.GoalValueError) as error:
-        categories.set_goal("ali", "Study", "10081", "week")
-    assert error.value.maximum == 10080 and error.value.period == "week"
+        categories.set_goal("ali", "Study", "5041", "week")
+    assert error.value.maximum == 5040 and error.value.period == "week"
     with pytest.raises(categories.GoalValueError):
-        categories.set_goal("ali", "Study", "1441", "day")
+        categories.set_goal("ali", "Study", "721", "day")
 
 
 def test_an_unknown_period_is_refused() -> None:
@@ -199,11 +200,11 @@ def test_the_user_picks_which_number_field_counts() -> None:
 
 
 def test_the_field_limit_follows_the_chosen_field() -> None:
-    """Pages allow 2000 a day, minutes 1440: 1500 is fine for pages only."""
+    """500 a day: fine as minutes (at most 720), too many pages (at most 300)."""
     two_numbers()
-    assert categories.set_goal("ali", "قراءة", "1500", "day", "pages").goal == 1500
+    assert categories.set_goal("ali", "قراءة", "500", "day", "minutes").goal == 500
     with pytest.raises(categories.GoalValueError):
-        categories.set_goal("ali", "قراءة", "1500", "day", "minutes")
+        categories.set_goal("ali", "قراءة", "500", "day", "pages")
 
 
 def test_a_text_field_cannot_carry_the_goal() -> None:

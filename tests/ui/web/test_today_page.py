@@ -489,7 +489,7 @@ def test_goal_window_shows_the_current_goal_and_can_remove_it(client: TestClient
 def test_bad_goal_comes_back_into_the_window(client: TestClient) -> None:
     response = client.post("/today/goal", data={"_category": "Study", "goal": "-3"})
     assert response.headers["HX-Retarget"] == "#log-dialog-body"
-    assert "الهدف لازم يكون أكبر من 0 وبحد أقصى 1,440 دقيقة" in response.text
+    assert "الهدف لازم يكون أكبر من 0 وبحد أقصى 720 دقيقة باليوم" in response.text
     assert 'value="-3"' in response.text  # what was typed is kept
 
 
@@ -717,7 +717,7 @@ def test_goal_window_offers_daily_or_weekly_and_a_number_box(client: TestClient)
     assert 'name="period" id="goal-week" value="week"' in window
     # Item 2: a number box with limits; the server checks them again.
     box = window[window.index('name="goal"') - 80 : window.index('name="goal"') + 300]
-    assert 'type="number"' in box and 'min="0.1"' in box and 'max="1440"' in box
+    assert 'type="number"' in box and 'min="0.1"' in box and 'max="720"' in box
     assert 'step="any"' in box and 'inputmode="decimal"' in box
 
 
@@ -730,7 +730,7 @@ def test_a_weekly_goal_shows_this_weeks_progress(client: TestClient) -> None:
 
 def test_a_weekly_goal_past_its_limit_comes_back_with_the_weekly_limit(client: TestClient) -> None:
     response = client.post("/today/goal", data={**STUDY, "goal": "20000", "period": "week"})
-    assert "10,080" in response.text or "10080" in response.text
+    assert "5,040 دقيقة بالأسبوع" in response.text
     assert "بالأسبوع" in response.text
     assert categories.get_category("ali", "Study").goal is None
 

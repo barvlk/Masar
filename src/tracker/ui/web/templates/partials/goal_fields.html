@@ -1,7 +1,7 @@
 {# The inside of a goal form, shared by the Today window and the My paths tile:
    which field (only when the path has more than one number field), the amount, and
    daily or weekly. Needs: goal_fields, goal_unit, goal_example, goal_max, weekly, per,
-   value, error, and goal_id (a unique prefix for the ids on this page).
+   over_limit, value, error, and goal_id (a unique prefix for the ids on this page).
    type="number" with min/max/step: the phone shows a number keypad and the browser
    warns early. Only a help: the server checks the goal again (core/categories.set_goal). #}
 {% set gid = goal_id | default("goal") %}
@@ -11,13 +11,14 @@
   <select class="input" name="field" data-goal-field>
     {% for field in goal_fields %}
     <option value="{{ field.key }}" data-unit="{{ field.unit }}" data-example="{{ field.example }}"
-            data-max="{{ field.max }}" {% if field.chosen %}selected{% endif %}>{{ field.label }}</option>
+            data-max-day="{{ field.max_day }}" data-max-week="{{ field.max_week }}" {% if field.chosen %}selected{% endif %}>{{ field.label }}</option>
     {% endfor %}
   </select>
 </label>
 {% elif goal_fields %}
 <input type="hidden" name="field" value="{{ goal_fields[0].key }}" data-goal-field
-       data-unit="{{ goal_fields[0].unit }}" data-example="{{ goal_fields[0].example }}" data-max="{{ goal_fields[0].max }}">
+       data-unit="{{ goal_fields[0].unit }}" data-example="{{ goal_fields[0].example }}"
+       data-max-day="{{ goal_fields[0].max_day }}" data-max-week="{{ goal_fields[0].max_week }}">
 {% endif %}
 
 <div class="field">
@@ -42,4 +43,6 @@
     <span class="muted"><span data-goal-unit>{{ goal_unit }}</span> <span data-goal-per>{{ per }}</span></span>
   </span>
   {% if error %}<span class="form-error field-error" id="{{ gid }}-error" role="alert">{{ error }}</span>{% endif %}
+  {# A goal saved before the limits got smaller: kept as it is, with a quiet note. #}
+  {% if over_limit and not error %}<span class="field__hint">{{ over_limit }}</span>{% endif %}
 </label>
