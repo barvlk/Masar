@@ -230,3 +230,41 @@ def test_export_has_the_new_columns() -> None:
     [row] = resources.export_rows("ali")
     assert (row["kind"], row["subject"], row["archived"]) == ("book", "رياضيات", "yes")
     assert list(row) == list(config.RESOURCE_EXPORT_COLUMNS)
+
+
+# ---------------- search includes the subject ----------------
+
+
+def test_search_finds_the_subject_too() -> None:
+    item = add("Lesson 3", subject="رياضيات")
+    assert resources.matches(item, "رياضيات")
+    assert resources.matches(item, "  رياضيات  ")  # outer spaces don't matter
+    assert resources.matches(item, "رياض")  # part of it is enough
+    assert not resources.matches(item, "فيزياء")
+
+
+@pytest.mark.parametrize("query", ["%", "_", "%_%"])
+def test_percent_and_underscore_are_plain_characters(query: str) -> None:
+    """Not SQL LIKE: "%" doesn't mean "anything", it finds only a real "%"."""
+    plain = add("Calculus", note="no symbols here")
+    marked = add("100% sure_thing", note="")
+    assert not resources.matches(plain, query)
+    assert resources.matches(marked, query) is (query in "100% sure_thing")
+
+
+# ---------------- same title ----------------
+
+
+def test_same_title_finds_another_resource_of_the_path() -> None:
+    first = add("Calculus")
+    assert resources.same_title("ali", "Study", "  calculus ") == first  # name_key
+    assert resources.same_title("ali", "Gym", "Calculus") is None  # another path
+    assert resources.same_title("ali", "Study", "Physics") is None
+    assert resources.same_title("ali", "Study", "Calculus", exclude_id=first.resource_id) is None
+
+
+def test_same_title_counts_the_archive_and_never_another_user() -> None:
+    first = add("Calculus")
+    resources.archive_resource("ali", first.resource_id)
+    assert resources.same_title("ali", "Study", "Calculus").resource_id == first.resource_id
+    assert resources.same_title("sara", "Study", "Calculus") is None

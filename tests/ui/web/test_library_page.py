@@ -173,7 +173,7 @@ def test_each_mistake_shows_under_its_own_field(client: TestClient) -> None:
     response = post(client, title="", url="javascript:alert(1)", rating="9")
     assert response.headers["HX-Retarget"] == "#resource-dialog-body"
     html = response.text
-    assert 'id="error-title"' in html and "العنوان من 1 إلى" in html
+    assert 'id="error-title"' in html and "اكتب عنوان للمصدر." in html
     assert (
         'id="error-url"' in html
         and labels.resource_message(resources.URL_SCHEME_ERROR, "ar") in html

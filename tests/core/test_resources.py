@@ -70,10 +70,15 @@ def test_arabic_text_is_kept() -> None:
     assert saved.note == "ممتاز"
 
 
-@pytest.mark.parametrize("title", ["", "   ", "x" * (config.RESOURCE_TITLE_MAX_LENGTH + 1)])
-def test_bad_titles_are_refused(title: str) -> None:
-    with pytest.raises(ResourceError, match=resources.TITLE_ERROR):
+@pytest.mark.parametrize("title", ["", "   ", "\t \n"])
+def test_an_empty_title_asks_for_one(title: str) -> None:
+    with pytest.raises(ResourceError, match=resources.TITLE_EMPTY_ERROR):
         add(title)
+
+
+def test_a_too_long_title_says_the_limit() -> None:
+    with pytest.raises(ResourceError, match=resources.TITLE_TOO_LONG_ERROR):
+        add("x" * (config.RESOURCE_TITLE_MAX_LENGTH + 1))
 
 
 def test_title_at_the_max_length_is_fine() -> None:

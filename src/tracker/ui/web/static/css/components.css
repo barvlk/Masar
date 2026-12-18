@@ -939,6 +939,14 @@ textarea.input {
   color: var(--danger);
 }
 
+/* A warning the user may go past (e.g. "same title"): calm accent, not the red error. */
+.form-warning {
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+
 /* Preset buttons (15, 30, 45...): big, easy to tap, wrapping onto a new line when needed. */
 .chips {
   display: flex;

@@ -39,7 +39,10 @@ from tracker.core.templates import Category
 from tracker.core.validation import ValidationError, parse_value
 from tracker.storage import database as db
 
-TITLE_ERROR = f"Title must be 1-{config.RESOURCE_TITLE_MAX_LENGTH} characters long."
+# Two messages, not one "1-100 characters": an empty title needs "write one", not a
+# number range that doesn't say what went wrong.
+TITLE_EMPTY_ERROR = "Write a title for the resource."
+TITLE_TOO_LONG_ERROR = f"A title can be at most {config.RESOURCE_TITLE_MAX_LENGTH} characters."
 URL_SCHEME_ERROR = "A link must start with http:// or https://"
 URL_INVALID_ERROR = "That doesn't look like a full link, e.g. https://example.com"
 URL_TOO_LONG_ERROR = f"A link can be at most {config.URL_MAX_LENGTH} characters."
@@ -247,17 +250,36 @@ def delete_resource(username: str, resource_id: str) -> None:
 
 
 def matches(resource: Resource, query: str) -> bool:
-    """True if `query` is in the resource's title or note ("" matches everything).
+    """True if `query` is in the resource's title, note or subject ("" matches everything).
 
     Compared with the same key as names (categories.name_key): case, extra spaces,
     short-vowel marks and أ/إ/آ, ة/ه, ى/ي don't matter, so "مذاكره" finds "مذاكرة".
+    The subject counts too: "رياضيات" finds a resource whose subject is رياضيات.
+
+    A plain Python "in" on text, not SQL LIKE: "%" and "_" are ordinary characters
+    here (no escaping needed), so searching "%" finds only a "%" in the text.
     """
     wanted = categories.name_key(query)
     if not wanted:
         return True
-    return wanted in categories.name_key(resource.title) or wanted in categories.name_key(
-        resource.note
-    )
+    searched = (resource.title, resource.note, resource.subject)
+    return any(wanted in categories.name_key(text) for text in searched)
+
+
+def same_title(
+    username: str, category_name: str, title: str, exclude_id: str = ""
+) -> Resource | None:
+    """Another of the user's resources in this path with the same title, or None.
+
+    Compared with name_key ("Calculus " = "calculus"), archived ones too: a title in
+    the archive is still "already saved". `exclude_id` skips the resource being edited.
+    A same title is ALLOWED (two books can share a name): this only lets the page warn.
+    """
+    wanted = categories.name_key(title)
+    for item in list_resources(username, category_name, include_archived=True):
+        if item.resource_id != exclude_id and categories.name_key(item.title) == wanted:
+            return item
+    return None
 
 
 def has_subject_field(category: Category) -> bool:
@@ -435,10 +457,15 @@ def validate_url(raw: str) -> str:
 
 
 def clean_title(raw: str) -> str:
-    """Return the title without outer spaces, or raise ResourceError if empty or too long."""
+    """Return the title without outer spaces, or raise ResourceError if empty or too long.
+
+    Only spaces counts as empty: strip() removes them first.
+    """
     title = raw.strip()
-    if not 1 <= len(title) <= config.RESOURCE_TITLE_MAX_LENGTH:
-        raise ResourceError(TITLE_ERROR)
+    if not title:
+        raise ResourceError(TITLE_EMPTY_ERROR)
+    if len(title) > config.RESOURCE_TITLE_MAX_LENGTH:
+        raise ResourceError(TITLE_TOO_LONG_ERROR)
     return title
 
 

@@ -6,13 +6,16 @@ name the resource they used. Earlier library tests are in test_library_page.py.
 import json
 import re
 from html import unescape
+from html.parser import HTMLParser
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import insert, select
 from support.users import PASSWORD, new_account
 
 from tracker.core import categories, entries, resources
 from tracker.core.templates import Field
+from tracker.storage import database as db
 from tracker.ui.web import labels, templating
 
 
@@ -387,7 +390,9 @@ def test_editing_an_entry_changes_or_removes_its_resource(client: TestClient) ->
 # ---------------- every page still opens ----------------
 
 
-@pytest.mark.parametrize("page", ["/today", "/categories", "/settings", "/library"])
+@pytest.mark.parametrize(
+    "page", ["/today", "/categories", "/settings", "/library", "/library?archived=1"]
+)
 def test_every_page_still_opens(client: TestClient, page: str) -> None:
     add("Calculus", kind="book", subject="رياضيات", rating="4")
     assert client.get(page).status_code == 200
@@ -408,3 +413,308 @@ def test_the_library_search_does_not_reuse_my_paths_search_class(client: TestCli
     add("Calculus")
     assert 'class="library-search"' in client.get("/library").text
     assert 'class="search"' in client.get("/categories").text
+
+
+# ---------------- the archive's path filters ----------------
+
+
+def filter_titles(html: str) -> list[str]:
+    """The names in the path filter row (the first <nav class="filters">), in order."""
+    row = html[html.index('<nav class="filters"') :]
+    row = row[: row.index("</nav>")]
+    links = re.findall(r"<a class=\"filter[^\"]*\"[^>]*>(.*?)</a>", row, re.DOTALL)
+    # Drop the icons (<svg>...</svg>) and spaces: keep the shown name only.
+    return [unescape(re.sub(r"<svg.*?</svg>", "", link, flags=re.DOTALL)).strip() for link in links]
+
+
+def old_archived_path(name: str) -> None:
+    """An archived custom path saved before names were checked against the templates'
+    Arabic titles (like the real "نوم" next to Sleep). The app can't make one any
+    more, so it is written straight into the test's database."""
+    with db.get_engine().begin() as conn:
+        user = conn.execute(select(db.users.c.id).where(db.users.c.username == "ali")).scalar()
+        path_id = conn.execute(
+            insert(db.categories).values(
+                user_id=user,
+                name=name,
+                name_key=categories.name_key(name),
+                archived=True,
+                position=99,
+            )
+        ).inserted_primary_key[0]
+        conn.execute(
+            insert(db.fields).values(category_id=path_id, key="hours", type="number", position=0)
+        )
+
+
+def old_path_resource(title: str) -> None:
+    """A resource in the old archived path "نوم" (written straight in, like the path)."""
+    with db.get_engine().begin() as conn:
+        user = conn.execute(select(db.users.c.id).where(db.users.c.username == "ali")).scalar()
+        old = conn.execute(select(db.categories.c.id).where(db.categories.c.name == "نوم")).scalar()
+        conn.execute(
+            insert(db.resources).values(id="b" * 32, user_id=user, category_id=old, title=title)
+        )
+
+
+def archived_resource(title: str, path: str = "Study") -> resources.Resource:
+    """One of ali's resources, moved to the archive."""
+    item = add(title, path=path)
+    return resources.archive_resource("ali", item.resource_id)
+
+
+def test_the_archive_lists_only_paths_with_archived_resources(client: TestClient) -> None:
+    categories.add_template("ali", "Gym")  # active, nothing archived
+    categories.add_template("ali", "Courses")
+    categories.archive_category("ali", "Courses")  # archived, but no resources
+    archived_resource("Old notes")  # Study: an archived resource
+    titles = filter_titles(client.get("/library?archived=1").text)
+    assert titles == ["الكل", "مذاكرة", "اخفِ المؤرشفة"]
+
+
+def test_an_archived_path_is_named_as_archived(client: TestClient) -> None:
+    categories.add_template("ali", "Gym")
+    add("Squats", path="Gym")
+    categories.archive_category("ali", "Gym")  # its resource is in the archive now
+    assert "النادي (مؤرشف)" in filter_titles(client.get("/library?archived=1").text)
+
+
+def test_the_archive_never_shows_one_name_twice(client: TestClient) -> None:
+    """The real case: Sleep (shown "نوم") is active, an old path named "نوم" is archived."""
+    categories.add_template("ali", "Sleep")
+    old_archived_path("نوم")
+    archived_resource("Bedtime app", path="Sleep")
+    old_path_resource("Old tip")
+    titles = filter_titles(client.get("/library?archived=1").text)
+    assert len(titles) == len(set(titles))
+    assert "نوم" in titles and "نوم (مؤرشف)" in titles
+
+
+def test_each_archive_filter_returns_only_its_own_resources(client: TestClient) -> None:
+    categories.add_template("ali", "Sleep")
+    old_archived_path("نوم")
+    archived_resource("Bedtime app", path="Sleep")
+    old_path_resource("Old tip")
+    add("Calculus")  # active: never in the archive
+    sleep = client.get("/library", params={"path": "Sleep", "archived": "1"}).text
+    old = client.get("/library", params={"path": "نوم", "archived": "1"}).text
+    assert "Bedtime app" in sleep and "Old tip" not in sleep and "Calculus" not in sleep
+    assert "Old tip" in old and "Bedtime app" not in old and "Calculus" not in old
+
+
+def test_the_open_archive_filter_stays_in_the_row(client: TestClient) -> None:
+    """A path with nothing archived, opened by its address: still shown as chosen."""
+    categories.add_template("ali", "Gym")
+    archived_resource("Old notes")
+    html = client.get("/library", params={"path": "Gym", "archived": "1"}).text
+    assert "النادي" in filter_titles(html)
+    assert "ما فيه مصادر هنا." in html
+
+
+# ---------------- "to try" ----------------
+
+
+def to_try_part(html: str) -> str:
+    """The "to try" section (empty if there is none)."""
+    return html[html.index('id="to-try-title"') :] if 'id="to-try-title"' in html else ""
+
+
+def main_part(html: str) -> str:
+    """The main list, before "to try"."""
+    return html.split('id="to-try-title"')[0]
+
+
+def test_an_unrated_resource_is_only_in_to_try(client: TestClient) -> None:
+    add("Rated", rating="3")
+    add("Untried")
+    html = client.get("/library").text
+    assert "Untried" in to_try_part(html) and "Untried" not in main_part(html)
+    assert "Rated" in main_part(html) and "Rated" not in to_try_part(html)
+
+
+def test_rating_from_the_card_moves_it_into_place(client: TestClient) -> None:
+    add("Five", rating="5")
+    add("Three", rating="3")
+    item = add("Untried")
+    html = client.post(f"/library/{item.resource_id}/rate", data={"rating": "4"}).text
+    main = main_part(html)
+    assert to_try_part(html) == ""
+    assert main.index("Five") < main.index("Untried") < main.index("Three")
+
+
+def test_rating_from_the_edit_window_moves_it_too(client: TestClient) -> None:
+    add("Five", rating="5")
+    item = add("Untried")
+    html = client.post(
+        f"/library/{item.resource_id}/edit", data=form(title="Untried", rating="5")
+    ).text
+    assert "Untried" in main_part(html) and to_try_part(html) == ""
+
+
+def test_removing_the_rating_sends_it_back_to_to_try(client: TestClient) -> None:
+    item = add("Was rated", rating="4")
+    html = client.post(f"/library/{item.resource_id}/edit", data=form(title="Was rated")).text
+    assert "Was rated" in to_try_part(html) and "Was rated" not in main_part(html)
+
+
+@pytest.mark.parametrize(
+    "params",
+    [{"path": "Gym"}, {"kind": "book"}, {"q": "squat"}],
+)
+def test_the_filters_work_on_to_try_too(client: TestClient, params: dict[str, str]) -> None:
+    categories.add_template("ali", "Gym")
+    add("Squat guide", path="Gym", kind="book")
+    add("Calculus notes", kind="explainer")
+    part = to_try_part(client.get("/library", params=params).text)
+    assert "Squat guide" in part and "Calculus notes" not in part
+
+
+# ---------------- the path list in the add/edit window ----------------
+
+
+class PathOptions(HTMLParser):
+    """Collects each <option> of <select name="path"> as {attribute: value}.
+
+    A real HTML parser reads attributes the way a browser does, so a glued
+    "data-has-subjectselected" is seen as ONE unknown attribute, not two.
+    """
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.options: dict[str, dict[str, str | None]] = {}
+        self._in_path_select = False
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        found = dict(attrs)
+        if tag == "select":
+            self._in_path_select = found.get("name") == "path"
+        elif tag == "option" and self._in_path_select:
+            self.options[found["value"]] = found
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag == "select":
+            self._in_path_select = False
+
+
+def path_options(html: str) -> dict[str, dict[str, str | None]]:
+    """{path value: its <option>'s attributes} in the window's path list."""
+    parser = PathOptions()
+    parser.feed(html)
+    return parser.options
+
+
+def test_the_parser_sees_glued_attributes_as_one() -> None:
+    """The bug's own HTML: proves these tests would have caught it."""
+    glued = '<select name="path"><option value="Study" data-has-subjectselected></select>'
+    assert path_options(glued)["Study"] == {"value": "Study", "data-has-subjectselected": None}
+
+
+def test_the_edit_window_picks_the_resources_own_path(client: TestClient) -> None:
+    categories.add_template("ali", "Sleep")  # listed before Study, so it would be "first"
+    item = add("Calculus", subject="رياضيات")
+    options = path_options(client.get(f"/library/{item.resource_id}/edit").text)
+    assert "selected" in options["Study"] and "data-has-subject" in options["Study"]
+    assert "selected" not in options["Sleep"] and "data-has-subject" not in options["Sleep"]
+    assert all("data-has-subjectselected" not in attrs for attrs in options.values())
+
+
+def test_the_add_window_picks_the_filtered_path(client: TestClient) -> None:
+    categories.add_template("ali", "Sleep")
+    options = path_options(client.get("/library/new", params={"path": "Study"}).text)
+    assert "selected" in options["Study"] and "data-has-subject" in options["Study"]
+    assert "selected" not in options["Sleep"]
+
+
+def test_a_path_without_subjects_is_picked_without_the_subject_mark(client: TestClient) -> None:
+    categories.add_template("ali", "Gym")
+    item = add("Squats", path="Gym")
+    for url in (f"/library/{item.resource_id}/edit", "/library/new?path=Gym"):
+        options = path_options(client.get(url).text)
+        assert "selected" in options["Gym"] and "data-has-subject" not in options["Gym"]
+        assert "selected" not in options["Study"] and "data-has-subject" in options["Study"]
+
+
+# ---------------- search includes the subject ----------------
+
+
+def test_the_search_finds_a_subject(client: TestClient) -> None:
+    add("Lesson 3", subject="رياضيات")
+    add("Squats note")
+    html = client.get("/library", params={"q": "رياضيات"}).text
+    assert "Lesson 3" in html and "Squats note" not in html
+    assert 'placeholder="ابحث في العناوين والملاحظات والمواد"' in html
+
+
+def test_searching_percent_does_not_find_everything(client: TestClient) -> None:
+    add("Calculus")
+    html = client.get("/library", params={"q": "%"}).text
+    assert "Calculus" not in html  # "%" is a plain character, not "anything"
+    assert "ما لقينا شي فيه «%»." in html
+
+
+# ---------------- same title: a warning, not a refusal ----------------
+
+
+def test_a_same_title_warns_first_then_saves(client: TestClient) -> None:
+    add("Calculus")
+    first = client.post("/library/new", data=form(title="calculus "))
+    assert first.headers["HX-Retarget"] == "#resource-dialog-body"
+    assert "عندك مصدر بنفس الاسم في هذا المسار" in first.text
+    assert 'name="_allow_same_title" value="calculus "' in first.text
+    assert "احفظه مع ذلك" in first.text
+    assert len(resources.list_resources("ali")) == 1  # nothing saved yet
+    client.post("/library/new", data=form(title="calculus ", _allow_same_title="calculus "))
+    assert len(resources.list_resources("ali")) == 2
+
+
+def test_the_ok_is_for_that_title_only(client: TestClient) -> None:
+    add("Calculus")
+    add("Physics")
+    response = client.post("/library/new", data=form(title="Physics", _allow_same_title="Calculus"))
+    assert "عندك مصدر بنفس الاسم" in response.text
+    assert len(resources.list_resources("ali")) == 2
+
+
+def test_another_path_or_title_saves_without_a_warning(client: TestClient) -> None:
+    categories.add_template("ali", "Gym")
+    add("Calculus")
+    client.post("/library/new", data=form(path="Gym", title="Calculus"))
+    client.post("/library/new", data=form(title="Physics"))
+    assert len(resources.list_resources("ali")) == 3
+
+
+def test_an_archived_same_title_says_so(client: TestClient) -> None:
+    item = add("Calculus")
+    resources.archive_resource("ali", item.resource_id)
+    response = client.post("/library/new", data=form(title="Calculus"))
+    assert "(في الأرشيف)" in response.text
+
+
+def test_editing_warns_only_when_the_title_or_path_changes(client: TestClient) -> None:
+    add("Calculus")
+    twin = add("Physics")
+    url = f"/library/{twin.resource_id}/edit"
+    renamed = client.post(url, data=form(title="Calculus"))
+    assert "عندك مصدر بنفس الاسم" in renamed.text
+    assert {r.title for r in resources.list_resources("ali")} == {"Calculus", "Physics"}
+    client.post(url, data=form(title="Calculus", _allow_same_title="Calculus"))
+    # Already twins: saving a new note doesn't ask again.
+    again = client.post(url, data=form(title="Calculus", note="better"))
+    assert "عندك مصدر بنفس الاسم" not in again.text
+    assert [
+        r.note for r in resources.list_resources("ali") if r.resource_id == twin.resource_id
+    ] == ["better"]
+
+
+# ---------------- the title messages ----------------
+
+
+@pytest.mark.parametrize("title", ["", "    "])
+def test_an_empty_title_asks_for_one(client: TestClient, title: str) -> None:
+    html = client.post("/library/new", data=form(title=title)).text
+    assert "اكتب عنوان للمصدر." in html and "بحد أقصى" not in html
+
+
+def test_a_long_title_says_the_limit(client: TestClient) -> None:
+    html = client.post("/library/new", data=form(title="x" * 101)).text
+    assert "العنوان بحد أقصى 100 حرف." in html and "اكتب عنوان" not in html

@@ -58,7 +58,7 @@ def test_wrong_answers_are_asked_again_without_losing_the_rest(ali: str) -> None
             "Good",
         )
     )
-    assert resources.TITLE_ERROR in console.screen
+    assert resources.TITLE_EMPTY_ERROR in console.screen
     assert resources.URL_SCHEME_ERROR in console.screen
     assert resources.URL_INVALID_ERROR in console.screen
     assert "rating:" in console.screen

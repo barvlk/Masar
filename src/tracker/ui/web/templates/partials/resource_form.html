@@ -27,9 +27,15 @@
     {# Each path carries its own examples: app.js puts them in the boxes when it is picked. #}
     <select class="input" name="path" data-resource-path{% if errors.path %} aria-invalid="true" aria-describedby="error-path"{% endif %}>
       {% for path in paths %}
+      {# The space before each optional attribute is INSIDE its block, on purpose.
+         templating.py turns on trim_blocks (drops the new line after a block tag) and
+         lstrip_blocks (drops the spaces before a block tag), so the line break and the
+         indentation between two blocks both vanish. A space written outside the blocks
+         was eaten too, and the two glued into one wrong attribute:
+         "data-has-subjectselected" (no option selected: the browser showed the first). #}
       <option value="{{ path.value }}" data-title-example="{{ path.title_example }}" data-note-example="{{ path.note_example }}"
               {%- if path.has_subject %} data-has-subject{% endif %}
-              {% if path.value == typed.path %}selected{% endif %}>{{ path.title }}</option>
+              {%- if path.value == typed.path %} selected{% endif %}>{{ path.title }}</option>
       {% endfor %}
     </select>
     {% if errors.path %}<span class="form-error field-error" id="error-path" role="alert">{{ errors.path }}</span>{% endif %}
@@ -41,6 +47,12 @@
            placeholder="{{ title_example }}" data-title-box
            {%- if errors.title %} aria-invalid="true" aria-describedby="error-title"{% endif %}>
     {% if errors.title %}<span class="form-error field-error" id="error-title" role="alert">{{ errors.title }}</span>{% endif %}
+    {% if same_title %}
+    {# A warning, not a mistake: the title is allowed. The hidden field says "I saw it,
+       for THIS title"; the next save goes through unless the title changes. #}
+    <span class="form-warning field-error" id="warning-title" role="status">{{ same_title }}</span>
+    <input type="hidden" name="_allow_same_title" value="{{ typed.title }}">
+    {% endif %}
   </label>
 
   <div class="field">
@@ -107,6 +119,6 @@
   </label>
 
   <div class="row">
-    <button class="btn btn--primary" type="submit">{{ icon("check") }}{{ t("save") }}</button>
+    <button class="btn btn--primary" type="submit">{{ icon("check") }}{{ t("library.save_anyway") if same_title else t("save") }}</button>
   </div>
 </form>

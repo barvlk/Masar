@@ -151,6 +151,12 @@ async def add(request: Request, username: str = CurrentUser) -> Response:
     view = _view_in(form)
     errors = _field_errors(username, typed, lang)
     saved = None
+    if not errors and is_htmx(request):
+        # Only with HTMX: a plain post has no window to show the warning in, so it
+        # just saves (a same title is allowed; the warning is a help, not a rule).
+        warning = _same_title_warning(username, typed, form, lang)
+        if warning:
+            return _form_again(_form(request, username, typed, {}, view, same_title=warning))
     if not errors:
         try:
             saved = resources.add_resource(username, **_details(typed))
@@ -215,6 +221,15 @@ async def edit(request: Request, resource_id: str, username: str = CurrentUser) 
     typed = {key: str(form.get(key, "")) for key in FIELDS}
     view = _view_in(form)
     errors = _field_errors(username, typed, lang)
+    # Warn only if the title or the path changed: saving a note on a resource that
+    # already shared its title shouldn't ask again every time.
+    changed = not (_same(typed["title"], item.title) and _same(typed["path"], item.category))
+    if not errors and changed and is_htmx(request):
+        warning = _same_title_warning(username, typed, form, lang, item.resource_id)
+        if warning:
+            return _form_again(
+                _form(request, username, typed, {}, view, resource_id, same_title=warning)
+            )
     if not errors:
         try:
             resources.update_resource(username, item.resource_id, **_details(typed))
@@ -324,6 +339,23 @@ def _body_response(
     return response
 
 
+def _same_title_warning(
+    username: str, typed: dict, form: FormData, lang: str, exclude_id: str = ""
+) -> str | None:
+    """The "you already have one with this title" warning, or None to save now.
+
+    None when there is no other resource with this title in this path, or when the
+    user already saw the warning FOR THIS TITLE: the form then carries it back in
+    _allow_same_title. Tied to the title, so changing it to another taken title
+    warns again instead of slipping through.
+    """
+    other = resources.same_title(username, typed["path"], typed["title"], exclude_id)
+    if other is None or _same(str(form.get("_allow_same_title", "")), typed["title"]):
+        return None
+    key = "library.same_title_archived" if other.hidden else "library.same_title"
+    return labels.t(key, lang)
+
+
 def _form_again(response: HTMLResponse) -> HTMLResponse:
     """Send a form with mistakes back into the window, not onto the library."""
     response.headers["HX-Retarget"] = "#resource-dialog-body"
@@ -336,9 +368,18 @@ def _form_again(response: HTMLResponse) -> HTMLResponse:
 
 def _body(username: str, view: View, lang: str) -> dict:
     """Everything the library's body shows for this view."""
-    paths = categories.list_categories(username, include_archived=view.archived)
-    chosen = _chosen_path(paths, view.path)
+    all_paths = categories.list_categories(username, include_archived=True)
     everything = resources.list_resources(username, include_archived=True)
+    # The library filters by the user's ACTIVE paths. The archive filters only by the
+    # paths that really have something in the archive: listing every path there (all
+    # of them, archived ones too) showed empty filters, and the template path "Sleep"
+    # next to an old archived path named "نوم", both shown as "نوم".
+    paths = _archive_paths(all_paths, everything) if view.archived else _active(all_paths)
+    # The chosen path is looked up among ALL the paths, and kept in the row even if
+    # it has nothing here, so the row always shows which filter is open.
+    chosen = _chosen_path(all_paths if view.archived else paths, view.path)
+    if chosen is not None and chosen not in paths:
+        paths = [*paths, chosen]
     in_view = [
         item
         for item in everything
@@ -388,6 +429,21 @@ def _body(username: str, view: View, lang: str) -> dict:
     }
 
 
+def _active(paths: list[Category]) -> list[Category]:
+    """Only the paths that aren't archived."""
+    return [item for item in paths if not item.archived]
+
+
+def _archive_paths(paths: list[Category], everything: list[Resource]) -> list[Category]:
+    """The paths that have at least one resource in the archive, in the user's order.
+
+    Matched with name_key, the same key the database keeps unique per user, so two
+    paths can never match one another ("Sleep" and "نوم" are different keys).
+    """
+    keys = {categories.name_key(item.category) for item in everything if item.hidden}
+    return [item for item in paths if categories.name_key(item.name) in keys]
+
+
 def _form(
     request: Request,
     username: str,
@@ -395,9 +451,11 @@ def _form(
     errors: dict,
     view: View,
     resource_id: str | None = None,
+    same_title: str | None = None,
 ) -> HTMLResponse:
     """The add window (or, with `resource_id`, the edit window): the user's active paths
-    to choose from, what was typed, and the messages."""
+    to choose from, what was typed, and the messages. `same_title` is the warning that
+    another resource of this path has the same title (saving again goes on)."""
     lang = lang_for(request)
     paths = categories.list_categories(username)
     # The examples follow the path: each option carries its own (app.js swaps them when
@@ -420,6 +478,7 @@ def _form(
         # Every field has a key (None = no mistake): the templates use StrictUndefined,
         # which turns a missing key into an error instead of silently showing nothing.
         "errors": {field: errors.get(field) for field in FORM_PARTS},
+        "same_title": same_title,
         "view": view,
         "editing": resource_id is not None,
         "action": f"/library/{resource_id}/edit" if resource_id else "/library/new",
@@ -505,8 +564,11 @@ def _chosen_path(paths: list[Category], wanted: str) -> Category | None:
 
 def _filter(path: Category, chosen: Category | None, view: View, lang: str) -> dict:
     """One path filter link: the path's shown name, its icon, and whether it is chosen."""
+    name = labels.category_name(path.name, lang)
     return {
-        "title": labels.category_name(path.name, lang),
+        # An archived path says so in its name: "نوم (مؤرشف)" can't be mistaken for
+        # the active "نوم" (the Sleep template) next to it.
+        "title": labels.t("library.archived_path", lang, name=name) if path.archived else name,
         "icon": labels.CATEGORY_ICONS.get(path.name, labels.DEFAULT_CATEGORY_ICON),
         "href": _page_url(replace(view, path=path.name)),
         "current": chosen is not None and chosen.name == path.name,

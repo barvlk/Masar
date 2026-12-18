@@ -415,6 +415,16 @@ TEXTS: dict[str, tuple[str, str]] = {
     "library.show_archived": ("اعرض المؤرشفة", "Show archived"),
     "library.hide_archived": ("اخفِ المؤرشفة", "Hide archived"),
     "library.archived": ("مؤرشف", "archived"),
+    "library.archived_path": ("{name} (مؤرشف)", "{name} (archived)"),
+    "library.same_title": (
+        "عندك مصدر بنفس الاسم في هذا المسار. تبي تحفظه مع ذلك؟",
+        "You already have a resource with this title in this path. Save it anyway?",
+    ),
+    "library.same_title_archived": (
+        "عندك مصدر بنفس الاسم في هذا المسار (في الأرشيف). تبي تحفظه مع ذلك؟",
+        "You already have a resource with this title in this path (archived). Save it anyway?",
+    ),
+    "library.save_anyway": ("احفظه مع ذلك", "Save anyway"),
     "library.rating": ("التقييم {rating} من 5", "Rated {rating} out of 5"),
     "library.unrated": ("بدون تقييم", "Not rated"),
     "library.empty": ("مكتبتك فاضية للحين.", "Your library is empty."),
@@ -474,7 +484,10 @@ TEXTS: dict[str, tuple[str, str]] = {
     ),
     "library.try_prompt": ("جربته؟ قيّمه", "Tried it? Rate it"),
     "library.search": ("ابحث", "Search"),
-    "library.search_placeholder": ("ابحث في العناوين والملاحظات", "Search titles and notes"),
+    "library.search_placeholder": (
+        "ابحث في العناوين والملاحظات والمواد",
+        "Search titles, notes and subjects",
+    ),
     "library.clear_search": ("امسح البحث", "Clear the search"),
     "library.no_results": ("ما لقينا شي فيه «{query}».", "Nothing matches “{query}”."),
     "library.used": ("استخدمته {count} · آخر مرة {when}", "Used {count} · last {when}"),
@@ -787,7 +800,8 @@ def account_message(message: str, lang: str) -> str:
 # core/resources.py messages, in Arabic. The rating one starts with "rating: " followed
 # by the scale's own message, so it is matched by its start (see resource_message).
 _RESOURCE_MESSAGES_AR = {
-    resources.TITLE_ERROR: f"العنوان من 1 إلى {config.RESOURCE_TITLE_MAX_LENGTH} حرف.",
+    resources.TITLE_EMPTY_ERROR: "اكتب عنوان للمصدر.",
+    resources.TITLE_TOO_LONG_ERROR: f"العنوان بحد أقصى {config.RESOURCE_TITLE_MAX_LENGTH} حرف.",
     resources.URL_SCHEME_ERROR: f"الرابط لازم يبدأ بـ {ltr('http://')} أو {ltr('https://')}",
     resources.URL_INVALID_ERROR: f"هذا ما يبدو رابط كامل، مثل {ltr('https://example.com')}",
     resources.URL_TOO_LONG_ERROR: f"الرابط بحد أقصى {config.URL_MAX_LENGTH} حرف.",
