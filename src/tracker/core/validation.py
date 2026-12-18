@@ -62,6 +62,17 @@ def parse_value(field_type: str, raw: str, unit: str | None = None) -> FieldValu
     return parser(text)
 
 
+def parse_number(raw: str, maximum: float) -> float:
+    """A number from 0 to `maximum`, for limits no field unit gives (a WEEKLY goal: 7 days).
+
+    The same forms and messages as a number field (Arabic digits work too).
+    """
+    text = raw.strip()
+    if not text:
+        raise ValidationError(REQUIRED_ERROR)
+    return _parse_number(text, maximum)
+
+
 def format_limit(number: float) -> str:
     """A limit for a message: 1440.0 -> "1,440", 7.5 -> "7.5"."""
     return f"{number:,.0f}" if number == int(number) else f"{number:,}"

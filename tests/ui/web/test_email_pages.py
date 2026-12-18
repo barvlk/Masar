@@ -251,6 +251,7 @@ def test_reset_logs_out_every_device(client: TestClient, anon: TestClient, outbo
     anon.post(
         "/reset", data={"token": token, "password": NEW_PASSWORD, "password_confirm": NEW_PASSWORD}
     )
+    del client.headers["HX-Request"]  # a page opened from the address bar, not by HTMX
     assert client.get("/today", follow_redirects=False).headers["location"] == "/login"
 
 

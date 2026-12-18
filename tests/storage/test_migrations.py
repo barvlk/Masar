@@ -175,3 +175,57 @@ def test_saved_settings_keep_their_look_and_get_amber(old_database: Engine) -> N
     assert row["accent"] == "amber"
     gone = {"background_kind", "background_value", "accent_mode", "accent_color"}
     assert gone.isdisjoint(row.keys())
+
+
+# ---------------- 0006: name keys the way people write Arabic ----------------
+
+
+def add_path(engine: Engine, name: str, key: str) -> None:
+    """A path for 'ali' (user 1) with the key an older version gave it."""
+    with engine.begin() as conn:
+        conn.execute(
+            text(
+                "INSERT INTO categories (user_id, name, name_key, archived, position) "
+                "VALUES (1, :name, :key, 0, 5)"
+            ),
+            {"name": name, "key": key},
+        )
+
+
+def keys(engine: Engine) -> dict[str, str]:
+    with engine.connect() as conn:
+        return dict(conn.execute(text("SELECT name, name_key FROM categories")).all())
+
+
+def test_name_keys_are_recomputed_and_names_kept(old_database: Engine) -> None:
+    run_with_emails(old_database, "0005", {"ali": "ali@example.com"})
+    add_path(old_database, "مذاكرة  عربي", "مذاكرة  عربي")
+    run(old_database, "upgrade", "0006")
+    assert keys(old_database)["مذاكرة  عربي"] == "مذاكره عربي"
+    run(old_database, "downgrade", "0005")
+    assert keys(old_database)["مذاكرة  عربي"] == "مذاكرة  عربي"
+
+
+def test_a_clash_stops_the_migration_and_changes_nothing(old_database: Engine) -> None:
+    """Two paths that only differ by ة/ه: which one to keep is the user's decision."""
+    run_with_emails(old_database, "0005", {"ali": "ali@example.com"})
+    add_path(old_database, "مذاكرة", "مذاكرة")
+    add_path(old_database, "مذاكره", "مذاكره")
+    before = keys(old_database)
+    with pytest.raises(RuntimeError, match="مذاكره"):
+        run(old_database, "upgrade", "0006")
+    assert keys(old_database) == before
+    assert version(old_database) == "0005"
+
+
+# ---------------- 0007: weekly goals, and the goal's field ----------------
+
+
+def test_old_goals_stay_daily_on_the_main_field(old_database: Engine) -> None:
+    run_with_emails(old_database, "0006", {"ali": "ali@example.com"})
+    with old_database.begin() as conn:
+        conn.execute(text("INSERT INTO goals (category_id, period, target) VALUES (1, 'day', 120)"))
+    run(old_database, "upgrade", "0007")
+    with old_database.connect() as conn:
+        row = conn.execute(text("SELECT period, target, field_id FROM goals")).one()
+    assert tuple(row) == ("day", 120, None)

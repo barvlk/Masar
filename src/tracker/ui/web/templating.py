@@ -144,6 +144,15 @@ def lang_for(request: Request) -> str:
     return appearance_for(request).language
 
 
+def is_htmx(request: Request) -> bool:
+    """True when HTMX sent the request (it adds the HX-Request header).
+
+    Without HTMX (it didn't load, or scripts are off) a form is a normal POST, and the
+    route answers with a redirect to the full page instead of a piece of HTML.
+    """
+    return request.headers.get("HX-Request") == "true"
+
+
 def _appearance_processor(request: Request) -> dict[str, Any]:
     """Add the shared values to EVERY template, full pages and HTMX partials alike.
 

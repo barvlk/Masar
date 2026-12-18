@@ -36,23 +36,30 @@
         <details class="goal-editor"{% if mistake %} open{% endif %}>
           <summary class="goal-editor__summary">
             {{ icon("target") }}
-            <span>{{ t("goal.daily_value", goal=card.goal_text) if card.goal else t("goal.none") }}</span>
+            <span>{{ t("goal.daily_value", goal=card.goal_text, per=card.goal_per) if card.goal else t("goal.none") }}</span>
             <span class="goal-editor__action">{{ t("goal.edit") if card.goal else t("goal.add") }}</span>
           </summary>
-          <form class="goal-editor__form" hx-post="/categories/goal"
-                hx-target="#categories-body" hx-swap="outerHTML">
+          {# method + action + csrf_token: without HTMX it is still a normal POST. #}
+          <form class="goal-editor__form" method="post" action="/categories/goal" data-goal-form
+                hx-post="/categories/goal" hx-target="#categories-body" hx-swap="outerHTML">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
             <input type="hidden" name="name" value="{{ card.name }}">
-            <input class="input goal-editor__input" name="goal" value="{{ mistake.typed if mistake else card.goal }}" dir="ltr"
-                   inputmode="decimal" aria-label="{{ t("goal.daily") }}"{% if card.goal_example %} placeholder="{{ card.goal_example }}"{% endif %}
-                   {%- if mistake %} aria-invalid="true" aria-describedby="goal-error-{{ loop.index }}"{% endif %}>
-            <span class="muted">{{ card.goal_unit }} {{ t("goal.per_day") }}</span>
-            <button class="btn btn--primary btn--small" type="submit">{{ t("save") }}</button>
-            {% if card.goal %}
-            <button class="btn btn--ghost btn--small" type="button"
-                    hx-post="/categories/goal" hx-vals='{{ {"name": card.name, "goal": ""} | tojson }}'
-                    hx-target="#categories-body" hx-swap="outerHTML">{{ t("goal.remove") }}</button>
-            {% endif %}
-            {% if mistake %}<p class="form-error field-error goal-editor__error" id="goal-error-{{ loop.index }}" role="alert">{{ mistake.message }}</p>{% endif %}
+            {% with goal = card.goal_form, value = mistake.typed if mistake else card.goal,
+                    error = mistake.message if mistake else none, goal_id = "goal-" ~ loop.index %}
+            {% with goal_fields = goal.goal_fields, goal_unit = goal.goal_unit, goal_example = goal.goal_example,
+                    goal_max = goal.goal_max, weekly = goal.weekly, per = goal.per,
+                    per_day = goal.per_day, per_week = goal.per_week %}
+            {% include "partials/goal_fields.html" %}
+            {% endwith %}
+            {% endwith %}
+            <div class="row">
+              <button class="btn btn--primary btn--small" type="submit">{{ t("save") }}</button>
+              {% if card.goal %}
+              <button class="btn btn--ghost btn--small" type="button"
+                      hx-post="/categories/goal" hx-vals='{{ {"name": card.name, "goal": ""} | tojson }}'
+                      hx-target="#categories-body" hx-swap="outerHTML">{{ t("goal.remove") }}</button>
+              {% endif %}
+            </div>
           </form>
         </details>
         {% endif %}

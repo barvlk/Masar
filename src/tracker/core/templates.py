@@ -36,10 +36,14 @@ class Category:
     fields: tuple[Field, ...]  # A tuple, not a list, so it can't be changed either
     # Archived = hidden from daily use but kept, so old entries still read correctly.
     archived: bool = False
-    # A daily target for the MAIN field, when it is a number (e.g. 120 minutes of study).
-    # Whether it is reached is computed from the entries (core/goals.py), never asked.
-    # None = no goal. Files saved before goals existed have no key and load as None.
-    daily_goal: float | None = None
+    # A target for one NUMBER field (e.g. 120 minutes of study a day). Whether it is
+    # reached is computed from the entries (core/goals.py), never asked. None = no goal.
+    goal: float | None = None
+    # "day" (a daily goal) or "week" (a weekly one, e.g. 5 lessons a week).
+    goal_period: str = "day"
+    # Which number field the goal counts (its key). None = the main field
+    # (core/quick_log.main_field), the first number field.
+    goal_field: str | None = None
 
 
 # Every activity uses the same "duration" field in minutes, so Phase 2 can compare

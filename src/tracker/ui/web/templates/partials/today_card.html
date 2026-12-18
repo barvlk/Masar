@@ -11,7 +11,10 @@
     </button>
   </div>
   {# The summary is a button: it opens today's entries, to fix or delete one. #}
+  {# aria-label: the button's text alone ("ما سجّلت اليوم") doesn't say what pressing it
+     does. Screen readers now hear "today's entries in Study: nothing yet". #}
   <button class="card-link" type="button"
+          aria-label="{{ t("entries.open_aria", name=card.title, summary=card.summary) }}"
           hx-get="/today/entries?category={{ card.name | urlencode }}" hx-target="#log-dialog-body" hx-swap="innerHTML">
     <span class="{{ 'category-card__summary' if card.logged_today else 'muted' }}">{{ card.summary }}</span>
     {% if card.today_count %}<span class="card-link__more">{{ icon("list") }}{{ t("entries.open") }}</span>{% endif %}
@@ -25,7 +28,7 @@
     {# Pressing the goal line opens the goal window, to change or remove it. #}
     <button class="goal__text" type="button" aria-label="{{ t("goal.edit") }}"
             hx-get="/today/goal?category={{ card.name | urlencode }}" hx-target="#log-dialog-body" hx-swap="innerHTML">
-      {% if card.goal.reached %}{{ icon("check") }}{{ t("goal.reached") }} · {% else %}{{ icon("target") }}{% endif %}{{ card.goal.text }}
+      {% if card.goal.reached %}{{ icon("check") }}{{ card.goal.reached_text }} · {% else %}{{ icon("target") }}{% endif %}{{ card.goal.text }}
     </button>
   </div>
   {% elif card.can_have_goal %}

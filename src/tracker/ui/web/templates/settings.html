@@ -23,8 +23,12 @@
     <h1 class="page-header__title">{{ t("settings.title") }}</h1>
   </header>
 
-  <form class="settings" hx-post="/settings/appearance" hx-target="#toasts" hx-swap="beforeend"
+  {# method + action + csrf_token: without HTMX this is still a normal POST, and the
+     server answers with a redirect back here (see routes/settings.save_appearance). #}
+  <form class="settings" method="post" action="/settings/appearance"
+        hx-post="/settings/appearance" hx-target="#toasts" hx-swap="beforeend"
         data-settings-form>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
 
     <section class="card settings-group">
       <h2 class="section-title">{{ t("settings.look") }}</h2>
@@ -58,8 +62,11 @@
         <span class="field__label" id="accent-label">{{ t("settings.accent") }}</span>
         <div class="swatches" role="radiogroup" aria-labelledby="accent-label">
           {% for name, colors in accent_choices %}
+          {# aria-label: the name in the page's language ("أزرق"), so a screen reader never
+             falls back to the value ("blue"). The value stays English: it is what is saved. #}
           <input type="radio" name="accent" id="accent-{{ name }}" value="{{ name }}"
                  {% if accent == name %}checked{% endif %}
+                 aria-label="{{ t("settings.accent." ~ name) }}"
                  data-dark="{{ colors.dark.accent }} {{ colors.dark.accent_text }} {{ colors.dark.accent_soft }}"
                  data-light="{{ colors.light.accent }} {{ colors.light.accent_text }} {{ colors.light.accent_soft }}">
           <label class="swatch" for="accent-{{ name }}" title="{{ t("settings.accent." ~ name) }}"
@@ -108,6 +115,42 @@
       {# The login name: shown only here, everywhere else we use the display name. #}
       <div><dt>{{ t("settings.login_name") }}</dt><dd dir="ltr">{{ username }}</dd></div>
     </dl>
+
+    {# Change password: a plain form (no HTMX), because success logs you out everywhere
+       and goes to the login page. The current password is checked first, through the
+       same lockout as the login form. #}
+    <details class="password-change"{% if password_errors %} open{% endif %}>
+      <summary class="goal-editor__summary">{{ icon("lock") }}<span>{{ t("password.change") }}</span></summary>
+      <form class="password-change__form" method="post" action="/settings/password">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        {% if password_errors %}
+        <ul class="form-error" role="alert">
+          {% for message in password_errors %}<li>{{ message }}</li>{% endfor %}
+        </ul>
+        {% endif %}
+        <label class="field">
+          <span class="field__label">{{ t("password.current") }}</span>
+          <input class="input" type="password" name="old_password" dir="ltr"
+                 autocomplete="current-password" required>
+        </label>
+        <label class="field">
+          <span class="field__label">{{ t("password.new") }}</span>
+          <input class="input" type="password" name="new_password" dir="ltr" autocomplete="new-password"
+                 minlength="8" maxlength="64" required aria-describedby="new-password-hint">
+          <span class="field__hint" id="new-password-hint">{{ t("signup.password_hint") }}</span>
+        </label>
+        <label class="field">
+          <span class="field__label">{{ t("signup.password_again") }}</span>
+          <input class="input" type="password" name="new_password_confirm" dir="ltr"
+                 autocomplete="new-password" required>
+        </label>
+        <p class="muted">{{ t("password.logout_note") }}</p>
+        <div class="row">
+          <button class="btn btn--primary" type="submit">{{ icon("check") }}{{ t("password.save") }}</button>
+        </div>
+      </form>
+    </details>
+
     <form method="post" action="/logout">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
       <button class="btn btn--secondary" type="submit">{{ icon("log-out") }}{{ t("logout.full") }}</button>

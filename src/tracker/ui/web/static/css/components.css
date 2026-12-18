@@ -368,8 +368,10 @@ p {
   stroke: var(--text-muted);
 }
 
+/* A day still to come: a plain, faded circle. (It was dashed, which looked like
+   something loading.) */
 .sig-dot--future {
-  stroke-dasharray: 3 4;
+  opacity: 0.45;
 }
 
 .sig-dot--today {
@@ -591,25 +593,16 @@ p {
   border-color: var(--accent-text);
 }
 
+/* The fold holds the shared goal fields (field, period, amount), one under the other. */
 .goal-editor__form {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2);
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--space-3);
   padding-top: var(--space-3);
   animation: toast-in var(--motion-normal) var(--ease);
 }
 
-.goal-editor__input {
-  width: 6rem;
-  min-height: 2.25rem;
-}
-
-/* A goal mistake: its own line, right under the box it is about, inside the tile. */
-.goal-editor__error {
-  flex-basis: 100%;
-  margin: 0;
-}
 
 /* This week's total, a quiet line under today's summary. */
 .card-week {
@@ -990,9 +983,35 @@ textarea.input {
 
 /* "تفاصيل أكثر": closed by default, the body slides in when opened. */
 .more__toggle {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  list-style: none; /* hides the browser's triangle: our chevron replaces it */
   cursor: pointer;
   color: var(--text-muted);
   transition: color var(--motion-fast) var(--ease);
+}
+
+.more__toggle::-webkit-details-marker {
+  display: none; /* the same, for Safari */
+}
+
+.more__toggle .icon {
+  transition: transform var(--motion-normal) var(--ease);
+}
+
+/* ---------- Arrows that follow the reading direction ----------
+   Lucide draws arrows for left-to-right pages. On an Arabic (rtl) page, "forward" is
+   to the LEFT and "back" to the RIGHT, so the same icon is mirrored here, by CSS,
+   instead of keeping a second icon for each language. */
+[dir="rtl"] .more__toggle .icon,
+[dir="rtl"] .btn--back .icon {
+  transform: scaleX(-1);
+}
+
+/* Open: the arrow points down, in both languages (this rule wins over the mirror). */
+.more[open] > .more__toggle .icon {
+  transform: rotate(90deg);
 }
 
 .more__toggle:hover {
@@ -2016,4 +2035,17 @@ ul.form-error {
 .swatches input:focus-visible + .swatch {
   outline: 2px solid var(--text);
   outline-offset: 4px;
+}
+
+/* Change password (settings, account): a fold, its fields one under the other. */
+.password-change {
+  margin-block: var(--space-3);
+}
+
+.password-change__form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding-top: var(--space-3);
+  max-width: 28rem;
 }

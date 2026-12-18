@@ -6,8 +6,13 @@
    the main field is required, since a remembered subject alone shouldn't enable save.
    Editing ("any"): any value counts. The server checks again anyway: the button is for
    comfort, not for safety. #}
-<form class="quick-log" hx-post="{{ action }}" hx-target="{{ target }}" hx-swap="{{ swap }}"
+{# method + action + csrf_token: if HTMX didn't load, the browser still sends a normal
+   POST (never a GET with the values in the address bar), and the server answers with a
+   redirect back to the full page. #}
+<form class="quick-log" method="post" action="{{ action }}"
+      hx-post="{{ action }}" hx-target="{{ target }}" hx-swap="{{ swap }}"
       data-needs-value="{{ 'any' if editing else 'main' }}">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
   {% if not editing %}
   {# Which path this is for. Its name may be Arabic or have spaces, so it travels in the
      form (escaped like any value), never inside the URL path. #}
@@ -15,13 +20,16 @@
   {% endif %}
   <header class="quick-log__header">
     {% if editing %}
-    <button class="btn btn--ghost btn--icon" type="button" aria-label="{{ t("entries.back") }}"
+    {# One icon for both languages: it points left ("back" in English), and CSS turns it
+       to the right on an Arabic page (.btn--back in components.css). #}
+    <button class="btn btn--ghost btn--icon btn--back" type="button" aria-label="{{ t("entries.back") }}"
             hx-get="/today/entries?category={{ category_name | urlencode }}"
-            hx-target="#log-dialog-body" hx-swap="innerHTML">{{ icon("chevron-right" if dir == "rtl" else "chevron-left") }}</button>
+            hx-target="#log-dialog-body" hx-swap="innerHTML">{{ icon("chevron-left") }}</button>
     {% endif %}
     <h2 class="card__title">{{ icon(icon_name) }}{{ t("quicklog.edit_title", name=title) if editing else title }}</h2>
     <button class="btn btn--ghost btn--icon" type="button" data-close-dialog aria-label="{{ t("close") }}">{{ icon("x") }}</button>
   </header>
+  {% if hint and not editing %}<p class="muted">{{ hint }}</p>{% endif %}
 
   <fieldset class="quick-log__main">
     <legend class="field__label">{{ main.label }}{% if main.unit %} ({{ main.unit }}){% endif %}</legend>
@@ -54,7 +62,9 @@
   {% if more %}
   {# Open by itself when editing an entry that has values in here. #}
   <details class="more"{% if editing and more | selectattr("value") | list %} open{% endif %}>
-    <summary class="more__toggle">{{ t("quicklog.more") }}</summary>
+    {# Our own arrow instead of the browser's triangle, which pointed right (▶) even on
+       an Arabic page. It points the way you read, and down once open (CSS). #}
+    <summary class="more__toggle">{{ icon("chevron-right") }}<span>{{ t("quicklog.more") }}</span></summary>
     <div class="more__body">
       {% for field in more %}
       {% if field.choices %}

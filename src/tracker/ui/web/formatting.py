@@ -99,3 +99,16 @@ def format_value(value: FieldValue, field: Field, lang: str) -> str:
         # of risking "2 كوب"-style mistakes: "الصفحات: 20".
         return f"{labels.field_title(field, lang)}: {format_number(value)}"
     return format_amount(value, field, lang)
+
+
+def format_goal_pair(done: float, goal: float, field: Field, lang: str) -> tuple[str, str]:
+    """The progress numbers of a goal, both in the SAME unit: ("0", "ساعتين").
+
+    A goal of 60 minutes or more is said in hours ("ساعتين", not "120 دقيقة"), like
+    the card's week line above it. The done part then carries its own unit, so
+    "45 دقيقة من ساعتين" can't be misread as 45 hours; nothing done yet is just "0".
+    """
+    if field.unit == "minutes" and goal >= 60:
+        done_text = format_total(done, field, lang) if done else format_number(0)
+        return done_text, format_total(goal, field, lang)
+    return format_number(done), format_amount(goal, field, lang)

@@ -29,6 +29,12 @@ def log_in(client: TestClient, username: str = "ali", password: str = PASSWORD) 
     client.post("/login", data={"username": username, "password": password, "csrf_token": token})
     # Login gives the session a new token, so read it again from an inside page.
     client.headers[csrf.HEADER] = csrf_from(client.get("/settings").text)
+    # Act like HTMX, as the pages do: the token in a header, and HX-Request. Without it,
+    # a form post is a plain one and gets a redirect (see templating.is_htmx).
+    client.headers[HTMX_HEADER] = "true"
+
+
+HTMX_HEADER = "HX-Request"
 
 
 def use_appearance(client: TestClient, chosen: appearance.Appearance) -> TestClient:

@@ -13,7 +13,7 @@ import hashlib
 from datetime import date
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
 from tracker import config
 from tracker.algorithms import streaks
@@ -22,15 +22,16 @@ from tracker.core.categories import CategoryError
 from tracker.core.entries import Entry, EntryError
 from tracker.core.templates import Category, Field
 from tracker.core.validation import FieldValue, ValidationError, parse_value
-from tracker.ui.web import auth, labels, week_view
+from tracker.ui.web import auth, goal_view, labels, week_view
 from tracker.ui.web.formatting import (
     count_phrase,
     format_amount,
+    format_goal_pair,
     format_number,
     format_total,
     format_value,
 )
-from tracker.ui.web.templating import lang_for, templates
+from tracker.ui.web.templating import is_htmx, lang_for, templates
 
 router = APIRouter(prefix="/today")
 
@@ -77,7 +78,7 @@ def log_form(request: Request, category: str = "", username: str = CurrentUser) 
 
 
 @router.post("/log", response_class=HTMLResponse)
-async def log_save(request: Request, username: str = CurrentUser) -> HTMLResponse:
+async def log_save(request: Request, username: str = CurrentUser) -> Response:
     """Check and save the quick log, then answer with the new card, week and a toast.
 
     On a mistake, the same window comes back with a message and what was typed
@@ -91,11 +92,15 @@ async def log_save(request: Request, username: str = CurrentUser) -> HTMLRespons
         values = _read_values(path, raw, lang)
         saved = entries.add_entry(username, path.name, values)
     except (ValidationError, EntryError) as error:
+        if not is_htmx(request):
+            return _back_to_today()  # no window to show the message in without HTMX
         response = _form(request, username, path, raw, error=_entry_message(error, lang))
         response.headers["HX-Retarget"] = "#log-dialog-body"
         response.headers["HX-Reswap"] = "innerHTML"
         return response
 
+    if not is_htmx(request):
+        return _back_to_today()
     day = entries.today(username)
     all_entries = entries.list_entries(username)
     paths = categories.list_categories(username)
@@ -147,7 +152,7 @@ def goal_form(request: Request, category: str = "", username: str = CurrentUser)
 
 
 @router.post("/goal", response_class=HTMLResponse)
-async def goal_save(request: Request, username: str = CurrentUser) -> HTMLResponse:
+async def goal_save(request: Request, username: str = CurrentUser) -> Response:
     """Save the goal (empty = remove), then redraw the card with its new goal bar.
 
     The rules (a number above 0, only for a number main field, only the user's own
@@ -157,20 +162,26 @@ async def goal_save(request: Request, username: str = CurrentUser) -> HTMLRespon
     form = await request.form()
     path = _users_path(username, str(form.get(CATEGORY_FIELD, "")))
     typed = str(form.get("goal", ""))
+    period = str(form.get("period", categories.DAILY))
+    field_key = str(form.get("field", ""))
     try:
-        path = categories.set_daily_goal(username, path.name, typed)
+        path = categories.set_goal(username, path.name, typed, period, field_key)
     except CategoryError as error:
+        if not is_htmx(request):
+            return _back_to_today()
         message = (
             labels.goal_message(error, lang)
             if isinstance(error, categories.GoalValueError)
             else labels.category_message(str(error), lang)
         )
-        response = _goal_form(request, path, typed, message)
+        response = _goal_form(request, path, typed, message, period, field_key)
         response.headers["HX-Retarget"] = "#log-dialog-body"
         response.headers["HX-Reswap"] = "innerHTML"
         return response
+    if not is_htmx(request):
+        return _back_to_today()
     day = entries.today(username)
-    key = "goal.saved" if path.daily_goal is not None else "goal.removed"
+    key = "goal.saved" if path.goal is not None else "goal.removed"
     context = {
         "card": _card(path, entries.list_entries(username), day, lang),
         "message": labels.t(key, lang),
@@ -182,25 +193,29 @@ async def goal_save(request: Request, username: str = CurrentUser) -> HTMLRespon
 
 
 def _goal_form(
-    request: Request, path: Category, typed: str | None = None, error: str | None = None
+    request: Request,
+    path: Category,
+    typed: str | None = None,
+    error: str | None = None,
+    period: str | None = None,
+    field_key: str | None = None,
 ) -> HTMLResponse:
-    """The goal window: the current goal (or what was just typed), and its unit."""
+    """The goal window: the amount, daily or weekly, and (if several) which number field.
+
+    After a mistake, what was typed and chosen comes back as it was.
+    """
     lang = lang_for(request)
-    main = quick_log.main_field(path)
-    current = format_number(path.daily_goal) if path.daily_goal is not None else ""
+    # A plain number ("1500", no thousands comma): the box is type="number" now.
+    current = goal_view.plain_number(path.goal) if path.goal is not None else ""
+    chosen_field = field_key if field_key is not None else goals.goal_field(path).name
     context = {
         "category_name": path.name,
         "card_id": card_id(path.name),
         "title": labels.category_name(path.name, lang),
         "icon_name": labels.CATEGORY_ICONS.get(path.name, labels.DEFAULT_CATEGORY_ICON),
-        "field_label": labels.field_title(main, lang),
-        "unit": labels.amount_word(main, lang),  # never empty: no unit -> the field's name
-        # The example comes from the field's own unit: 8 for hours, 120 for minutes.
-        # (It was always "120", copied from Study, so Sleep suggested 120 hours.)
-        "example": units.goal_example(main.unit),
-        "maximum": validation.format_limit(units.max_for(main.unit)),
+        **goal_view.goal_choices(path, chosen_field, period or path.goal_period, lang),
         "value": current if typed is None else typed,
-        "has_goal": path.daily_goal is not None,
+        "has_goal": path.goal is not None,
         "error": error,
     }
     return templates.TemplateResponse(request, "partials/goal_form.html", context)
@@ -225,7 +240,7 @@ def edit_form(request: Request, entry_id: str, username: str = CurrentUser) -> H
 
 
 @router.post("/entries/{entry_id}/edit", response_class=HTMLResponse)
-async def edit_save(request: Request, entry_id: str, username: str = CurrentUser) -> HTMLResponse:
+async def edit_save(request: Request, entry_id: str, username: str = CurrentUser) -> Response:
     """Save the edited values. What the form sends IS the entry: an emptied field is removed.
 
     On success, the window shows the updated list, and the card and week are redrawn.
@@ -238,9 +253,21 @@ async def edit_save(request: Request, entry_id: str, username: str = CurrentUser
         values = _read_values(path, raw, lang)
         entries.update_entry(username, entry.entry_id, values, replace=True)
     except (ValidationError, EntryError) as error:
+        if not is_htmx(request):
+            return _back_to_today()
         message = _entry_message(error, lang)
         return _form(request, username, path, raw, error=message, entry_id=entry.entry_id)
+    if not is_htmx(request):
+        return _back_to_today()
     return _entries_list(request, username, path, message=labels.t("entries.updated", lang))
+
+
+def _back_to_today() -> RedirectResponse:
+    """The answer to a plain form post (HTMX didn't load): show the Today page again.
+
+    303 makes the browser load it with GET, so a refresh doesn't send the form twice.
+    """
+    return RedirectResponse("/today", status_code=303)
 
 
 @router.post("/entries/{entry_id}/delete", response_class=HTMLResponse)
@@ -436,6 +463,9 @@ def _form(
         "card_id": card_id(path.name),
         "title": labels.category_name(path.name, lang),
         "icon_name": labels.CATEGORY_ICONS.get(path.name, labels.DEFAULT_CATEGORY_ICON),
+        # An entry has a date, not a time: a night's sleep counts on the day it is logged.
+        # The rule "log it on the day you woke up" keeps every night on one day only.
+        "hint": labels.t("quicklog.sleep_hint", lang) if path.name == "Sleep" else None,
         "main": _field_context(main, chosen, remembered, lang),
         "presets": [
             {"value": _form_value(value), "label": _after_label(value, main, lang)}
@@ -506,8 +536,9 @@ def _card(path: Category, all_entries: list[Entry], day: date, lang: str) -> dic
         times = count_phrase(len(today_entries), "time", lang)
         summary = labels.t("quicklog.times", lang, times=times)
     streak = streaks.current_streak((entry.date for entry in own), day)
-    progress = goals.daily_progress(path, today_entries, day)
-    week = [entry for entry in own if week_view.week_start(day) <= entry.date <= day]
+    # All the path's entries: a weekly goal adds up the whole week so far.
+    progress = goals.goal_progress(path, own, day)
+    week = [entry for entry in own if goals.week_start(day) <= entry.date <= day]
     return {
         "id": card_id(path.name),
         "name": path.name,
@@ -520,8 +551,9 @@ def _card(path: Category, all_entries: list[Entry], day: date, lang: str) -> dic
         "streak": streak,
         "streak_text": count_phrase(streak, "day", lang),
         # A daily goal only makes sense for a number main field ("120 minutes a day").
-        "can_have_goal": main.type == "number",
-        "goal": _goal_context(progress, main, lang),
+        # Any number field can carry the goal (the user picks which one).
+        "can_have_goal": any(field.type == "number" for field in path.fields),
+        "goal": _goal_context(progress, goals.goal_field(path), lang),
     }
 
 
@@ -558,20 +590,21 @@ def _week_summary(main: Field, week: list[Entry], lang: str) -> str | None:
     return labels.t("week.stat", lang, value=format_total(total, main, lang))
 
 
-def _goal_context(progress: goals.GoalProgress | None, main: Field, lang: str) -> dict | None:
-    """Today's progress toward the goal, ready to draw, or None without a goal."""
+def _goal_context(progress: goals.GoalProgress | None, field: Field, lang: str) -> dict | None:
+    """The progress toward the goal, ready to draw, or None without a goal."""
     if progress is None:
         return None
+    weekly = progress.period == "week"
+    # Both numbers in the same unit, the unit once at the end: "0 من ساعتين" (not
+    # "0 من 120 دقيقة" under a week line that says hours), see format_goal_pair.
+    done, goal = format_goal_pair(progress.done, progress.goal, field, lang)
     return {
         "done": progress.done,
         "goal": progress.goal,
         "reached": progress.reached,
-        # "45 من 120 دقيقة": the unit once, at the end.
+        "reached_text": labels.t("goal.reached_week" if weekly else "goal.reached", lang),
         "text": labels.t(
-            "goal.progress",
-            lang,
-            done=format_number(progress.done),
-            goal=format_amount(progress.goal, main, lang),
+            "goal.progress_week" if weekly else "goal.progress", lang, done=done, goal=goal
         ),
     }
 
@@ -579,7 +612,7 @@ def _goal_context(progress: goals.GoalProgress | None, main: Field, lang: str) -
 def _replaced_by_goal(field: Field, path: Category) -> bool:
     """The old manual "goal met?" question (goal_met) is hidden once the path has a
     daily goal: the goal is computed now, asking it too would only contradict it."""
-    return field.name == "goal_met" and field.type == "yes/no" and path.daily_goal is not None
+    return field.name == "goal_met" and field.type == "yes/no" and path.goal is not None
 
 
 def _after_label(value: FieldValue, field: Field, lang: str) -> str:

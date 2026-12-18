@@ -371,3 +371,54 @@ def test_new_lines_in_a_label_become_spaces() -> None:
     """Whitespace (new lines too) is squeezed BEFORE the check, so it isn't an error."""
     saved = categories.add_custom_category("ali", "صحة", [Field("field_1", "scale", None, "a\nb")])
     assert saved.fields[0].label == "a b"
+
+
+# ---------------- one name per user, the way people write Arabic (item 1) ----------------
+
+
+@pytest.mark.parametrize(
+    ("first", "second"),
+    [
+        ("نوم", "  نوم  "),  # spaces around
+        ("قراءة كتب", "قراءة   كتب"),  # spaces inside
+        ("مذاكرة", "مذاكره"),  # ة / ه
+        ("أكل", "اكل"),  # أ / ا
+        ("إنجليزي", "انجليزي"),  # إ / ا
+        ("مشى", "مشي"),  # ى / ي
+        ("نَوم", "نوم"),  # a short-vowel mark
+        ("نـــوم", "نوم"),  # the stretching "ـ"
+        ("Gym Day", "gym day"),  # letter case
+    ],
+)
+def test_names_written_two_ways_are_the_same_path(first: str, second: str) -> None:
+    assert categories.name_key(first) == categories.name_key(second)
+    categories.add_custom_category("ali", first, [PAGES])
+    with pytest.raises(CategoryError, match="already have a category"):
+        categories.add_custom_category("ali", second, [PAGES])
+
+
+def test_the_name_itself_is_kept_as_typed() -> None:
+    """Only the hidden comparison key is unified: the user sees what they wrote."""
+    categories.add_custom_category("ali", "مذاكرة", [PAGES])
+    assert categories.get_category("ali", "مذاكره").name == "مذاكرة"
+
+
+def test_different_names_stay_different() -> None:
+    assert categories.name_key("نوم") != categories.name_key("نور")
+
+
+def test_the_database_refuses_a_duplicate_key_too() -> None:
+    """Even if a bug skipped the check in Python, UNIQUE(user_id, name_key) stops it."""
+    categories.add_custom_category("ali", "نوم", [PAGES])
+    with pytest.raises(IntegrityError), db.get_engine().begin() as conn:
+        user_id = conn.execute(select(db.users.c.id).where(db.users.c.username == "ali")).scalar()
+        conn.execute(
+            db.categories.insert().values(
+                user_id=user_id, name="نَوم", name_key=categories.name_key("نَوم"), position=9
+            )
+        )
+
+
+def test_another_user_may_use_the_same_name() -> None:
+    categories.add_custom_category("ali", "نوم", [PAGES])
+    categories.add_custom_category("sara", "نوم", [PAGES])

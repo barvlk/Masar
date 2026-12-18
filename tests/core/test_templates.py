@@ -84,7 +84,9 @@ def test_template_converts_to_plain_dict() -> None:
             {"name": "quality", "type": "scale", "unit": None, "label": None},
         ),
         "archived": False,
-        "daily_goal": None,
+        "goal": None,
+        "goal_period": "day",
+        "goal_field": None,
     }
     assert json.loads(json.dumps(sleep))["fields"][0]["unit"] == "hours"
 

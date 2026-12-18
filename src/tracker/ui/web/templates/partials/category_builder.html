@@ -24,7 +24,12 @@
 </div>
 {% endmacro %}
 
-<form class="builder" hx-post="/categories/custom" hx-target="#categories-body" hx-swap="outerHTML">
+{# method + action + csrf_token: if HTMX didn't load, the browser still sends a normal
+   POST (never a GET with the values in the address bar), and the server answers with a
+   redirect back to the full page. #}
+<form class="builder" method="post" action="/categories/custom"
+      hx-post="/categories/custom" hx-target="#categories-body" hx-swap="outerHTML">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
   <header class="quick-log__header">
     <h2 class="card__title">{{ icon("sparkles") }}{{ t("builder.title") }}</h2>
     <button class="btn btn--ghost btn--icon" type="button" data-close-dialog aria-label="{{ t("close") }}">{{ icon("x") }}</button>

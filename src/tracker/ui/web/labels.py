@@ -15,7 +15,7 @@ import re
 
 from tracker import config
 from tracker.auth import accounts, rules
-from tracker.core import categories, profile, validation
+from tracker.core import categories, profile, units, validation
 from tracker.core.templates import Field
 
 LANGUAGES = ("ar", "en")
@@ -54,10 +54,14 @@ TEXTS: dict[str, tuple[str, str]] = {
     ),
     "quote.next": ("اقتباس جديد", "New quote"),
     "week.title": ("أسبوعك", "Your week"),
+    "entries.open_aria": (
+        "تسجيلات اليوم في {name}: {summary}",
+        "Today's entries in {name}: {summary}",
+    ),
     "week.count": ("{done} من {total} أيام", "{done} of {total} days"),
     "week.aria": (
-        "سجّلت {done} أيام من {total} هذا الأسبوع",
-        "Logged {done} of {total} days this week",
+        "سجّلت {days} من {total} هذا الأسبوع",
+        "Logged {days} of {total} this week",
     ),
     "today.my_categories": ("مساراتي", "My paths"),
     "today.streak": ("سلسلة {days}", "Streak: {days}"),
@@ -83,19 +87,30 @@ TEXTS: dict[str, tuple[str, str]] = {
     ),
     "quicklog.edit_title": ("تعديل: {name}", "Edit: {name}"),
     "goal.progress": ("{done} من {goal}", "{done} of {goal}"),
+    "goal.progress_week": ("{done} من {goal} هالأسبوع", "{done} of {goal} this week"),
     "goal.reached": ("حققت هدف اليوم", "Goal reached"),
-    "goal.set_hint": ("حدد هدف يومي", "Set a daily goal"),
-    "goal.daily": ("الهدف اليومي", "Daily goal"),
-    "goal.daily_value": ("الهدف اليومي: {goal}", "Daily goal: {goal}"),
-    "goal.none": ("بدون هدف يومي", "No daily goal"),
+    "goal.reached_week": ("حققت هدف الأسبوع", "Weekly goal reached"),
+    "goal.set_hint": ("حدد هدف", "Set a goal"),
+    "goal.daily": ("الهدف", "Goal"),
+    "goal.daily_value": ("الهدف: {goal} {per}", "Goal: {goal} {per}"),
+    "goal.none": ("بدون هدف", "No goal"),
+    "goal.period": ("كل", "Every"),
+    "goal.period.day": ("يوم", "day"),
+    "goal.period.week": ("أسبوع", "week"),
+    "goal.field": ("يحسب", "Counts"),
+    "goal.per_week": ("بالأسبوع", "per week"),
     "goal.edit": ("تعديل الهدف", "Edit goal"),
     "goal.add": ("حدد هدف", "Set a goal"),
     "goal.remove": ("شيل الهدف", "Remove goal"),
     "goal.per_day": ("باليوم", "per day"),
-    "goal.form_title": ("الهدف اليومي: {name}", "Daily goal: {name}"),
+    "quicklog.sleep_hint": (
+        "سجّل نومك بيوم صحيانك: نوم ليلة الخميس ينحسب ليوم الجمعة.",
+        "Log your sleep on the day you woke up: Thursday night counts for Friday.",
+    ),
+    "goal.form_title": ("الهدف: {name}", "Goal: {name}"),
     "goal.explain": (
-        "كم تبي توصل كل يوم في «{field}»؟ التطبيق يجمع تسجيلات اليوم ويقول لك إذا حققته.",
-        "How much “{field}” do you want each day? Today's entries are added up for you.",
+        "كم تبي توصل كل يوم أو كل أسبوع؟ التطبيق يجمع تسجيلاتك ويقول لك إذا حققته.",
+        "How much do you want each day, or each week? Your entries are added up for you.",
     ),
     "goal.saved": ("انحفظ الهدف", "Goal saved"),
     "goal.removed": ("انشال الهدف", "Goal removed"),
@@ -142,8 +157,8 @@ TEXTS: dict[str, tuple[str, str]] = {
         " {maximum} (already logged: {already})",
     ),
     "goal.range": (
-        "الهدف لازم يكون أكبر من 0 وبحد أقصى {maximum} {unit}",
-        "The goal must be above 0 and at most {maximum} {unit}",
+        "الهدف لازم يكون أكبر من 0 وبحد أقصى {maximum} {unit} {per}",
+        "The goal must be above 0 and at most {maximum} {unit} {per}",
     ),
     "buttons.title": ("الأزرار", "Buttons"),
     "buttons.new_category": ("مسار جديد", "New path"),
@@ -172,6 +187,14 @@ TEXTS: dict[str, tuple[str, str]] = {
     "settings.discard_and_go": ("تجاهل وكمّل", "Discard and go"),
     "settings.stay": ("ارجع", "Stay"),
     "settings.account": ("الحساب", "Account"),
+    "password.change": ("تغيير كلمة المرور", "Change password"),
+    "password.current": ("كلمة المرور الحالية", "Current password"),
+    "password.new": ("كلمة المرور الجديدة", "New password"),
+    "password.save": ("غيّر كلمة المرور", "Change password"),
+    "password.logout_note": (
+        "بعد التغيير بنطلّعك من كل الأجهزة، وبنرسل لإيميلك تنبيه.",
+        "After the change, every device is logged out and we email you a warning.",
+    ),
     "settings.name": ("الاسم", "Name"),
     "settings.age": ("العمر", "Age"),
     "settings.gender": ("الجنس", "Gender"),
@@ -593,7 +616,18 @@ def amount_word(field: Field, lang: str) -> str:
     "8 ساعة باليوم", and for a field "كتب" with no unit "2 كتب باليوم" instead of
     "2 باليوم", which read as if a word was missing.
     """
+    # One word for the same unit, however the path was made: "ساعات" typed as a unit, or
+    # a field with no unit called "الساعات", both read "ساعة باليوم" like the template.
+    key = units.unit_key(field.unit) or units.unit_key(_without_al(field.label or ""))
+    if key:
+        return unit_label(key, lang)
     return unit_label(field.unit, lang) or field_title(field, lang)
+
+
+def _without_al(word: str) -> str:
+    """ "الساعات" -> "ساعات": the Arabic "the" removed, to recognize a unit word."""
+    word = word.strip()
+    return word[2:] if word.startswith("ال") and len(word) > 3 else word
 
 
 def unit_label(unit: str | None, lang: str) -> str:
@@ -629,6 +663,8 @@ _ACCOUNT_MESSAGES_AR = {
     accounts.ALREADY_VERIFIED_MESSAGE: "إيميلك متأكد من قبل.",
     accounts.LOGIN_FAILED_MESSAGE: TEXTS["login.failed"][0],
     accounts.ACCOUNT_LOCKED_MESSAGE: TEXTS["login.locked"][0],
+    accounts.WRONG_CURRENT_PASSWORD_MESSAGE: "كلمة المرور الحالية غلط.",
+    accounts.SAME_PASSWORD_MESSAGE: "كلمة المرور الجديدة لازم تختلف عن الحالية.",
     profile.DISPLAY_NAME_ERROR: f"الاسم لازم يكون من 1 إلى {config.DISPLAY_NAME_MAX_LENGTH} حرف.",
     profile.DISPLAY_NAME_CHARS_ERROR: "الاسم فيه رموز مخفية ما نقبلها.",
     profile.AGE_ERROR: f"العمر رقم صحيح من {config.AGE_MIN} إلى {config.AGE_MAX}.",
@@ -686,9 +722,11 @@ def category_message(message: str, lang: str) -> str:
 
 
 def goal_message(error: categories.GoalValueError, lang: str) -> str:
-    """The goal's allowed range in `lang`, with its unit: "... at most 24 h"."""
+    """The goal's allowed range in `lang`: "... at most 24 ساعة باليوم" / "168 h per week"."""
     maximum = validation.format_limit(error.maximum)
-    return tidy(t("goal.range", lang, maximum=maximum, unit=unit_label(error.unit, lang)))
+    per = t("goal.per_week" if error.period == "week" else "goal.per_day", lang)
+    unit = unit_label(units.unit_key(error.unit) or error.unit, lang)
+    return tidy(t("goal.range", lang, maximum=maximum, unit=unit, per=per))
 
 
 def tidy(text: str) -> str:

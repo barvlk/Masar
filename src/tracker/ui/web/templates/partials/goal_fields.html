@@ -1,0 +1,45 @@
+{# The inside of a goal form, shared by the Today window and the My paths tile:
+   which field (only when the path has more than one number field), the amount, and
+   daily or weekly. Needs: goal_fields, goal_unit, goal_example, goal_max, weekly, per,
+   value, error, and goal_id (a unique prefix for the ids on this page).
+   type="number" with min/max/step: the phone shows a number keypad and the browser
+   warns early. Only a help: the server checks the goal again (core/categories.set_goal). #}
+{% set gid = goal_id | default("goal") %}
+{% if goal_fields | length > 1 %}
+<label class="field">
+  <span class="field__label">{{ t("goal.field") }}</span>
+  <select class="input" name="field" data-goal-field>
+    {% for field in goal_fields %}
+    <option value="{{ field.key }}" data-unit="{{ field.unit }}" data-example="{{ field.example }}"
+            data-max="{{ field.max }}" {% if field.chosen %}selected{% endif %}>{{ field.label }}</option>
+    {% endfor %}
+  </select>
+</label>
+{% elif goal_fields %}
+<input type="hidden" name="field" value="{{ goal_fields[0].key }}" data-goal-field
+       data-unit="{{ goal_fields[0].unit }}" data-example="{{ goal_fields[0].example }}" data-max="{{ goal_fields[0].max }}">
+{% endif %}
+
+<div class="field">
+  <span class="field__label" id="{{ gid }}-period-label">{{ t("goal.period") }}</span>
+  <div class="segmented" role="radiogroup" aria-labelledby="{{ gid }}-period-label">
+    <input type="radio" name="period" id="{{ gid }}-day" value="day" data-per="{{ per_day }}"
+           {% if not weekly %}checked{% endif %}>
+    <label for="{{ gid }}-day">{{ t("goal.period.day") }}</label>
+    <input type="radio" name="period" id="{{ gid }}-week" value="week" data-per="{{ per_week }}"
+           {% if weekly %}checked{% endif %}>
+    <label for="{{ gid }}-week">{{ t("goal.period.week") }}</label>
+  </div>
+</div>
+
+<label class="field">
+  <span class="field__label">{{ t("goal.daily") }}</span>
+  <span class="goal-form__row">
+    <input class="input goal-form__input" type="number" name="goal" value="{{ value }}" dir="ltr"
+           inputmode="decimal" min="0.1" max="{{ goal_max }}" step="any"
+           {%- if goal_example %} placeholder="{{ goal_example }}"{% endif %}
+           {%- if error %} aria-invalid="true" aria-describedby="{{ gid }}-error"{% endif %}>
+    <span class="muted"><span data-goal-unit>{{ goal_unit }}</span> <span data-goal-per>{{ per }}</span></span>
+  </span>
+  {% if error %}<span class="form-error field-error" id="{{ gid }}-error" role="alert">{{ error }}</span>{% endif %}
+</label>

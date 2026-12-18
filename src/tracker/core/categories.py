@@ -3,7 +3,7 @@
 Saved in the database, in three tables:
     categories  one row per path: user_id, name, name_key (casefolded), archived, position
     fields      the path's fields in order: key, label, type, unit, position
-    goals       the daily goal of a path (period "day"); weekly goals will use "week"
+    goals       the goal of a path: period "day" or "week", target, and its field
 
 Every function takes the username, and every query is limited to that user's id,
 so one user can never read or change another user's paths. A name is unique per
@@ -29,6 +29,8 @@ from tracker.core.templates import Category, Field
 from tracker.storage import database as db
 
 DAILY = "day"  # goals.period for a daily goal
+WEEKLY = "week"  # goals.period for a weekly goal
+GOAL_PERIODS = (DAILY, WEEKLY)
 
 CATEGORY_NAME_ERROR = f"Category name must be 1-{config.CATEGORY_NAME_MAX_LENGTH} characters long."
 CATEGORY_NAME_CHARS_ERROR = "Category name can't contain control characters."
@@ -55,9 +57,10 @@ FIELD_LABEL_ERROR = (
     "without control characters."
 )
 FIELD_LABEL_DUPLICATE_ERROR = "Two fields can't both be called {name}."
-GOAL_NEEDS_NUMBER_ERROR = "A daily goal needs a path whose main field is a number."
-# Filled with the main field's own limit (24 for hours...), from core/units.py.
-GOAL_VALUE_ERROR = "The daily goal must be a number above 0 and at most {maximum}."
+GOAL_NEEDS_NUMBER_ERROR = "A goal needs a number field."
+GOAL_PERIOD_ERROR = "A goal is daily or weekly."
+# Filled with the field's own limit (24 hours a day, 168 a week...), from core/units.py.
+GOAL_VALUE_ERROR = "The goal must be a number above 0 and at most {maximum}."
 
 _FIELD_NAME_REGEX = re.compile(r"[a-z][a-z0-9_]*")
 
@@ -72,9 +75,10 @@ class GoalValueError(CategoryError):
     Keeps `maximum` and `unit` so the web page can say the range in Arabic, with the unit.
     """
 
-    def __init__(self, maximum: float, unit: str | None) -> None:
+    def __init__(self, maximum: float, unit: str | None, period: str = "day") -> None:
         self.maximum = maximum
         self.unit = unit
+        self.period = period
         super().__init__(GOAL_VALUE_ERROR.format(maximum=validation.format_limit(maximum)))
 
 
@@ -159,11 +163,20 @@ def fields_from_labels(specs: list[tuple[str, str, str | None]]) -> list[Field]:
 
 
 def set_daily_goal(username: str, name: str, goal: str) -> Category:
-    """Set (or, with an empty `goal`, remove) the daily goal of one of the user's paths.
+    """A daily goal for the path's main field (the CLI and older code call this)."""
+    return set_goal(username, name, goal)
 
-    The goal is for the path's MAIN field (core/quick_log.main_field), which must be a
-    number: "120 minutes a day" makes sense, "4 out of 5 focus a day" doesn't.
+
+def set_goal(
+    username: str, name: str, goal: str, period: str = DAILY, field_key: str | None = None
+) -> Category:
+    """Set (or, with an empty `goal`, remove) the goal of one of the user's paths.
+
+    period: "day" (e.g. 120 minutes a day) or "week" (e.g. 5 lessons a week).
+    field_key: which NUMBER field the goal counts; None or "" = the main field (the first
+    number). A path has ONE goal: setting a new one replaces the old, whatever its period.
     `goal` is the typed text, so Arabic digits work too. Returns the updated path.
+    The limit follows the unit: 24 hours a day, so 168 a week (core/units.py).
     """
     # Imported here: quick_log imports entries, which imports this module (a cycle).
     from tracker.core import quick_log
@@ -172,30 +185,66 @@ def set_daily_goal(username: str, name: str, goal: str) -> Category:
         category = get_category(username, name)  # archived paths can't get a goal
     except CategoryError:
         raise CategoryError(CATEGORY_NOT_FOUND_ERROR.format(name=name.strip())) from None
+    if period not in GOAL_PERIODS:
+        raise CategoryError(GOAL_PERIOD_ERROR)  # only from a tampered form
+    field = _goal_field(category, field_key, quick_log.main_field(category))
     value: float | None = None
     if goal.strip():
-        main = quick_log.main_field(category)
-        if main.type != "number":
+        if field.type != "number":
             raise CategoryError(GOAL_NEEDS_NUMBER_ERROR)
-        # The same limit as one entry: a goal of 30 hours of sleep a day can't be met.
-        maximum = units.max_for(main.unit)
-        try:
-            value = float(validation.parse_value("number", goal, main.unit))
-        except validation.ValidationError:
-            raise GoalValueError(maximum, main.unit) from None
-        if value <= 0:
-            raise GoalValueError(maximum, main.unit)
+        value = _goal_value(goal, field, period)
 
     with db.get_engine().begin() as conn:
         row = _find_row(conn, username, category.name)
         if row is None:  # deleted a moment ago, between the read and now
             raise CategoryError(CATEGORY_NOT_FOUND_ERROR.format(name=name.strip()))
-        # Replace = delete the old daily goal, then add the new one (if any).
-        goals = db.goals.c
-        conn.execute(delete(db.goals).where(goals.category_id == row.id, goals.period == DAILY))
+        # Replace = delete the old goal (daily OR weekly), then add the new one (if any).
+        conn.execute(delete(db.goals).where(db.goals.c.category_id == row.id))
         if value is not None:
-            conn.execute(insert(db.goals).values(category_id=row.id, period=DAILY, target=value))
-    return Category(category.name, category.fields, category.archived, value)
+            field_id = conn.execute(
+                select(db.fields.c.id).where(
+                    db.fields.c.category_id == row.id, db.fields.c.key == field.name
+                )
+            ).scalar_one()
+            conn.execute(
+                insert(db.goals).values(
+                    category_id=row.id, period=period, target=value, field_id=field_id
+                )
+            )
+    if value is None:
+        return Category(category.name, category.fields, category.archived)
+    return Category(category.name, category.fields, category.archived, value, period, field.name)
+
+
+def _goal_field(category: Category, field_key: str | None, main: Field) -> Field:
+    """The field a goal counts: the one named `field_key`, or the main field.
+
+    Raises CategoryError for a key that isn't a NUMBER field of this path (only a
+    tampered form can send one: the page lists number fields only).
+    """
+    if not field_key:
+        return main
+    for field in category.fields:
+        if field.name == field_key and field.type == "number":
+            return field
+    raise CategoryError(GOAL_NEEDS_NUMBER_ERROR)
+
+
+def _goal_value(goal: str, field: Field, period: str) -> float:
+    """The typed goal as a number above 0, within its unit's limit for the period.
+
+    A day: the same limit as one entry (30 hours of sleep a day can't be met).
+    A week: seven days of it (24 hours -> 168 a week).
+    """
+    days = 7 if period == WEEKLY else 1
+    maximum = units.max_for(field.unit) * days
+    try:
+        number = validation.parse_number(goal, maximum)
+    except validation.ValidationError:
+        raise GoalValueError(maximum, field.unit, period) from None
+    if number <= 0:
+        raise GoalValueError(maximum, field.unit, period)
+    return number
 
 
 def archive_category(username: str, name: str) -> Category:
@@ -227,10 +276,26 @@ def tidy_name(name: str) -> str:
     return re.sub(" {2,}", " ", name.strip())
 
 
+# Arabic letters people write in more than one way, made the same for COMPARING only
+# (the name is still saved and shown exactly as typed): "مذاكره" = "مذاكرة",
+# "إنجليزي" = "انجليزي", "مستوى" = "مستوي". str.maketrans builds the swap table once.
+_SAME_LETTER = str.maketrans({"أ": "ا", "إ": "ا", "آ": "ا", "ٱ": "ا", "ة": "ه", "ى": "ي"})
+# Short-vowel marks (fatha, damma, kasra, sukun, shadda...) and the stretching line
+# "ـ": they change how a word looks, not which word it is.
+_MARKS = re.compile("[\u064b-\u0652\u0670\u0640]")
+
+
 def name_key(name: str) -> str:
-    """The form used to compare names: "  Study " and "STUDY" both become "study"."""
+    """The form used to compare names, so the same name can't be added twice.
+
+    "  Study " = "STUDY" = "study", and "مذاكرة" = "مذاكره" = "مُذاكرة".
+    Saved in categories.name_key, where the database's UNIQUE(user_id, name_key) rule
+    refuses a second one even if two requests arrive at the same moment.
+    Keep in step with migration 0006, which computed the keys of existing paths.
+    """
     # casefold() is a stronger lower(): it also matches letters like "ß" and "ss".
-    return tidy_name(name).casefold()
+    text = tidy_name(name).casefold()
+    return _MARKS.sub("", text).translate(_SAME_LETTER)
 
 
 _name_key = name_key  # the old private name, still used inside this module
@@ -309,10 +374,12 @@ def _save_new_category(username: str, category: Category) -> None:
                     for position, field in enumerate(category.fields)
                 ],
             )
-            if category.daily_goal is not None:
+            if category.goal is not None:
+                # New paths come from templates and the builder, which have no goal field
+                # of their own: NULL = the main field.
                 conn.execute(
                     insert(db.goals).values(
-                        category_id=category_id, period=DAILY, target=category.daily_goal
+                        category_id=category_id, period=category.goal_period, target=category.goal
                     )
                 )
     except IntegrityError:
@@ -357,16 +424,22 @@ def _build_categories(conn: Connection, rows: list[Row[Any]]) -> list[Category]:
             Field(field.key, field.type, field.unit, field.label)
         )
     goals = db.goals.c
+    # LEFT OUTER JOIN (isouter): a goal with no field (NULL = main field) is kept too.
     goal_rows = conn.execute(
-        select(goals.category_id, goals.target).where(
-            goals.category_id.in_(ids), goals.period == DAILY
-        )
+        select(goals.category_id, goals.period, goals.target, db.fields.c.key)
+        .select_from(db.goals.join(db.fields, goals.field_id == db.fields.c.id, isouter=True))
+        .where(goals.category_id.in_(ids))
     )
     # A comprehension, not dict(result): a result has a .keys() method (its column
     # names), so dict() would mistake it for a dictionary and fail.
-    daily_goals = {row.category_id: row.target for row in goal_rows}
+    goal_of = {row.category_id: (row.target, row.period, row.key) for row in goal_rows}
     return [
-        Category(row.name, tuple(fields_by_path[row.id]), row.archived, daily_goals.get(row.id))
+        Category(
+            row.name,
+            tuple(fields_by_path[row.id]),
+            row.archived,
+            *goal_of.get(row.id, (None, DAILY, None)),
+        )
         for row in rows
     ]
 

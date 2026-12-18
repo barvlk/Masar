@@ -4,7 +4,7 @@ from datetime import date, timedelta
 
 import pytest
 
-from tracker.ui.web.week_view import build_week, week_start
+from tracker.ui.web.week_view import WEEKDAY_NAMES, build_week, week_start
 
 THURSDAY = date(2026, 12, 17)
 SUNDAY = date(2026, 12, 13)
@@ -59,3 +59,21 @@ def test_the_week_starts_where_the_reader_starts() -> None:
     english = [day["x"] for day in build_week([], THURSDAY, "en")["week_days"]]
     assert arabic == sorted(arabic, reverse=True)
     assert english == sorted(english)
+
+
+def test_monday_is_written_with_a_plain_alif() -> None:
+    """ "اثنين" (همزة وصل), not "إثنين"."""
+    assert WEEKDAY_NAMES["ar"][0] == "اثنين"
+    assert not any(name.startswith("إ") for name in WEEKDAY_NAMES["ar"])
+
+
+@pytest.mark.parametrize(
+    ("logged", "spoken"),
+    [(0, "0 يوم"), (1, "يوم واحد"), (2, "يومين"), (3, "3 أيام"), (7, "7 أيام")],
+)
+def test_the_week_count_is_said_in_proper_arabic(logged: int, spoken: str) -> None:
+    """The old label said "2 أيام"; the count now goes through count_phrase like the rest."""
+    first = week_start(date(2026, 12, 18))
+    days = [first + timedelta(days=offset) for offset in range(logged)]
+    week = build_week(days, first + timedelta(days=6), "ar")
+    assert week["week_aria"] == f"سجّلت {spoken} من 7 هذا الأسبوع"

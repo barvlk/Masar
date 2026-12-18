@@ -5,6 +5,8 @@ The save button only appears when something differs from what is saved.
 Saved with the account (user_settings) and in a cookie for the login pages.
 The accent color is saved with the account only (the login pages keep the theme's own).
 
+Also here: POST /settings/password, to change the password (the current one first).
+
 Also here: POST /appearance/theme and /appearance/language, the sun/moon and language
 buttons on the login pages. They are on a PUBLIC router (no login needed: you choose
 them before logging in), and like every POST they are CSRF-checked app-wide.
@@ -12,12 +14,14 @@ them before logging in), and like every POST they are CSRF-checked app-wide.
 
 from datetime import date
 
-from fastapi import APIRouter, Depends, Request
-from fastapi.responses import HTMLResponse, Response
+from fastapi import APIRouter, BackgroundTasks, Depends, Request
+from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
+from tracker.auth import accounts
 from tracker.core import profile, user_settings
+from tracker.services import notices
 from tracker.ui.web import accents, appearance, auth, labels
-from tracker.ui.web.templating import appearance_for, templates
+from tracker.ui.web.templating import appearance_for, is_htmx, templates
 
 router = APIRouter(prefix="/settings")
 public_router = APIRouter()
@@ -28,11 +32,51 @@ FONT_SIZE_KEYS = ("small", "medium", "large")  # labels.py: settings.font.small,
 @router.get("", response_class=HTMLResponse)
 def settings_page(request: Request, username: str = Depends(auth.current_user)) -> HTMLResponse:
     """Render the settings page, with the saved choices already selected."""
+    return _page(request, username)
+
+
+@router.post("/password", response_class=HTMLResponse)
+async def change_password(
+    request: Request, background: BackgroundTasks, username: str = Depends(auth.current_user)
+) -> Response:
+    """Change the password after checking the current one (CLAUDE.md: the account is the
+    user's own). The rules and the lockout live in auth/accounts.change_password:
+    5 wrong "current password" tries lock the account, like the login form.
+
+    On success: every session ends (this browser too), the owner gets a warning email
+    (a stranger at an unlocked computer can't change it unnoticed), and we go to login.
+    """
+    lang = appearance_for(request).language
+    form = await request.form()
+    old = str(form.get("old_password", ""))
+    new = str(form.get("new_password", ""))
+    if new != str(form.get("new_password_confirm", "")):
+        return _page(request, username, 400, [labels.t("signup.passwords_differ", lang)])
+    try:
+        accounts.change_password(username, old, new)
+    except accounts.AccountError as error:
+        messages = [labels.account_message(message, lang) for message in error.messages]
+        return _page(request, username, 400, messages)
+    address = accounts.account_summary(username)["email"]
+    # After the reply, and quietly: a mail problem must not undo or hide the change.
+    background.add_task(
+        notices.send_quietly, notices.password_changed_message, username, address, lang
+    )
+    auth.log_out(request)  # its server session is already gone; empty the cookie too
+    auth.set_notice(request, "login.password_changed")
+    return RedirectResponse(auth.LOGIN_PATH, status_code=303)
+
+
+def _page(
+    request: Request, username: str, status: int = 200, password_errors: list[str] | None = None
+) -> HTMLResponse:
+    """The settings page; `password_errors` are shown in the change-password form."""
     saved = profile.get_profile(username)
     return templates.TemplateResponse(
         request,
         "settings.html",
         {
+            "password_errors": password_errors or [],
             "active_nav": "settings",
             "themes": appearance.THEMES,
             "font_sizes": list(zip(appearance.FONT_SCALES, FONT_SIZE_KEYS, strict=True)),
@@ -46,11 +90,12 @@ def settings_page(request: Request, username: str = Depends(auth.current_user)) 
                 for name in accents.NAMES
             ],
         },
+        status_code=status,
     )
 
 
 @router.post("/appearance", response_class=HTMLResponse)
-async def save_appearance(request: Request) -> HTMLResponse:
+async def save_appearance(request: Request) -> Response:
     """Check the submitted choices, save them (account + cookie), and answer with a toast.
 
     Every value goes through appearance.from_mapping, so a tampered form can only
@@ -61,6 +106,11 @@ async def save_appearance(request: Request) -> HTMLResponse:
     form = await request.form()
     new = appearance.from_mapping({key: str(value) for key, value in form.items()})
     _keep_accent(request, str(form.get("accent", "")))
+    if not is_htmx(request):
+        # A plain form post (no HTMX): save, then show the settings page again.
+        redirect = RedirectResponse("/settings", status_code=303)
+        _keep(request, redirect, new)
+        return redirect
 
     message = labels.t("saved", new.language)
     response = templates.TemplateResponse(request, "partials/toast.html", {"message": message})

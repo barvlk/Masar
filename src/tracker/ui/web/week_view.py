@@ -13,8 +13,9 @@ from collections.abc import Iterable
 from datetime import date, timedelta
 from itertools import pairwise
 
-from tracker import config
+from tracker.core.goals import week_start  # one definition of "this week", in core
 from tracker.ui.web import labels
+from tracker.ui.web.formatting import count_phrase
 
 DAYS_IN_WEEK = 7
 DAY_WIDTH = 100  # the SVG is 700 wide: one 100-wide column per day
@@ -22,15 +23,9 @@ CHART_WIDTH = DAY_WIDTH * DAYS_IN_WEEK
 
 # Short day names, indexed by date.weekday() (Monday = 0 ... Sunday = 6).
 WEEKDAY_NAMES = {
-    "ar": ("إثنين", "ثلاثاء", "أربعاء", "خميس", "جمعة", "سبت", "أحد"),
+    "ar": ("اثنين", "ثلاثاء", "أربعاء", "خميس", "جمعة", "سبت", "أحد"),
     "en": ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"),
 }
-
-
-def week_start(day: date) -> date:
-    """The first day of the week that contains `day` (a Sunday, with WEEK_START = 6)."""
-    # weekday() - WEEK_START, wrapped into 0..6, is how many days we are past the start.
-    return day - timedelta(days=(day.weekday() - config.WEEK_START) % DAYS_IN_WEEK)
 
 
 def build_week(logged: Iterable[date], today: date, lang: str) -> dict[str, object]:
@@ -59,10 +54,19 @@ def build_week(logged: Iterable[date], today: date, lang: str) -> dict[str, obje
         {"x1": left["x"], "x2": right["x"], "done": left["state"] == right["state"] == "done"}
         for left, right in pairwise(days)  # (Sun, Mon), (Mon, Tue), ...
     ]
+    logged_count = sum(day["state"] == "done" for day in days)
     return {
         "week_days": days,
         "week_segments": segments,
-        "week_logged_days": sum(day["state"] == "done" for day in days),
+        "week_logged_days": logged_count,
+        # For screen readers: "سجّلت يومين من 7 هذا الأسبوع". count_phrase follows the
+        # Arabic rules (1 يوم واحد, 2 يومين, 3-10 أيام, 11+ يوم): "2 أيام" was wrong.
+        "week_aria": labels.t(
+            "week.aria",
+            lang,
+            days=count_phrase(logged_count, "day", lang),
+            total=DAYS_IN_WEEK,
+        ),
         "chart_width": CHART_WIDTH,
     }
 

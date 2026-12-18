@@ -13,6 +13,7 @@ from tracker.core import categories, entries
 from tracker.ui.web import labels
 from tracker.ui.web.appearance import Appearance
 from tracker.ui.web.routes.today import card_id
+from tracker.ui.web.templating import STATIC_DIR
 
 STUDY = {"_category": "Study"}
 
@@ -347,7 +348,7 @@ def test_number_boxes_are_left_to_right(client: TestClient, anon: TestClient) ->
 
 def test_without_a_goal_the_card_offers_to_set_one(client: TestClient) -> None:
     html = client.get("/today").text
-    assert "حدد هدف يومي" in html
+    assert "حدد هدف" in html
     assert "<progress" not in html
 
 
@@ -355,7 +356,8 @@ def test_goal_progress_on_the_card(client: TestClient) -> None:
     categories.set_daily_goal("ali", "Study", "120")
     html = log(client, duration="45").text
     assert '<progress class="goal__bar" value="45.0" max="120.0">' in html
-    assert "45 من 120 دقيقة" in html
+    # A 120-minute goal is said in hours; what's done keeps its own unit.
+    assert "45 دقيقة من ساعتين" in html
     assert "حققت هدف اليوم" not in html
 
 
@@ -364,7 +366,7 @@ def test_goal_reached_after_several_sessions(client: TestClient) -> None:
     log(client, duration="60")
     html = log(client, duration="60").text
     assert "goal--reached" in html
-    assert "حققت هدف اليوم · 120 من 120 دقيقة" in html
+    assert "حققت هدف اليوم · ساعتين من ساعتين" in html
 
 
 def test_old_goal_question_disappears_once_there_is_a_goal(anon: TestClient) -> None:
@@ -462,7 +464,7 @@ def test_set_a_goal_opens_a_window_from_the_card(client: TestClient) -> None:
     html = client.get("/today").text
     assert "/today/goal?category=Study" in html
     window = client.get("/today/goal", params={"category": "Study"}).text
-    assert "الهدف اليومي: مذاكرة" in window
+    assert "الهدف: مذاكرة" in window
     assert 'name="goal"' in window and 'dir="ltr"' in window
 
 
@@ -470,9 +472,9 @@ def test_saving_a_goal_redraws_the_card(client: TestClient) -> None:
     add("45")
     response = client.post("/today/goal", data={"_category": "Study", "goal": "120"})
     assert response.headers["HX-Trigger"] == "close-dialog"
-    assert "45 من 120 دقيقة" in response.text
+    assert "45 دقيقة من ساعتين" in response.text
     assert "انحفظ الهدف" in response.text
-    assert categories.get_category("ali", "Study").daily_goal == 120.0
+    assert categories.get_category("ali", "Study").goal == 120.0
 
 
 def test_goal_window_shows_the_current_goal_and_can_remove_it(client: TestClient) -> None:
@@ -481,7 +483,7 @@ def test_goal_window_shows_the_current_goal_and_can_remove_it(client: TestClient
     assert 'value="90"' in window
     assert "شيل الهدف" in window
     client.post("/today/goal", data={"_category": "Study", "goal": ""})
-    assert categories.get_category("ali", "Study").daily_goal is None
+    assert categories.get_category("ali", "Study").goal is None
 
 
 def test_bad_goal_comes_back_into_the_window(client: TestClient) -> None:
@@ -495,7 +497,7 @@ def test_goal_of_someone_elses_path_is_404(client: TestClient) -> None:
     new_account("sara", PASSWORD)
     categories.add_template("sara", "Water")
     assert client.post("/today/goal", data={"_category": "Water", "goal": "8"}).status_code == 404
-    assert categories.get_category("sara", "Water").daily_goal is None
+    assert categories.get_category("sara", "Water").goal is None
 
 
 def test_goal_from_today_needs_the_csrf_token(client: TestClient) -> None:
@@ -629,3 +631,156 @@ def test_zero_minutes_of_study_is_not_saved_and_not_a_streak(client: TestClient)
 def test_water_cups_must_be_above_zero_too(client: TestClient) -> None:
     categories.add_template("ali", "Water")
     assert "(أكبر من 0 وحتى 50)" in client.get("/today/log", params={"category": "Water"}).text
+
+
+# ---------------- batch 3: arrows, number keypad, weekday names ----------------
+
+
+def test_every_number_box_opens_the_number_keypad(client: TestClient) -> None:
+    """inputmode="decimal": a phone shows digits and a point, not letters."""
+    html = client.get("/today/log", params={"category": "Study"}).text
+    other = re.search(r'<input[^>]*name="duration__other"[^>]*>', html)
+    assert other is not None
+    assert 'inputmode="decimal"' in other.group(0)
+    goal = client.get("/today/goal", params={"category": "Study"}).text
+    assert re.search(r'<input[^>]*name="goal"[^>]*inputmode="decimal"', goal)
+
+
+def test_the_more_arrow_is_ours_and_follows_the_reading_direction(client: TestClient) -> None:
+    html = client.get("/today/log", params={"category": "Study"}).text
+    summary = html[html.index('<summary class="more__toggle">') :]
+    assert summary.index("<svg") < summary.index("</summary>")  # our chevron, not the ▶
+    css = (STATIC_DIR / "css" / "components.css").read_text(encoding="utf-8")
+    assert '[dir="rtl"] .more__toggle .icon' in css
+    assert "scaleX(-1)" in css
+    assert ".more[open] > .more__toggle .icon" in css
+
+
+def test_one_back_icon_for_both_languages(client: TestClient) -> None:
+    """The same icon in Arabic and English; CSS mirrors it on an Arabic page."""
+    log(client, duration="45")
+    entry = entries.list_entries("ali", "Study")[0]
+    arabic = client.get(f"/today/entries/{entry.entry_id}/edit").text
+    english = (
+        use_appearance(client, Appearance(language="en"))
+        .get(f"/today/entries/{entry.entry_id}/edit")
+        .text
+    )
+    for html in (arabic, english):
+        assert "btn--back" in html
+    left = (STATIC_DIR / "icons" / "chevron-left.svg").read_text(encoding="utf-8")
+    path = re.search(r'<path d="([^"]+)"', left).group(1)
+    assert path in arabic and path in english
+
+
+# ---------------- forms that work without HTMX (item 3) ----------------
+
+
+@pytest.mark.parametrize(
+    ("page", "action"),
+    [
+        ("/today/log?category=Study", "/today/log"),
+        ("/today/goal?category=Study", "/today/goal"),
+    ],
+)
+def test_today_forms_post_with_the_token_even_without_htmx(
+    client: TestClient, page: str, action: str
+) -> None:
+    html = client.get(page).text
+    form = html[html.index("<form") : html.index(">", html.index("<form"))]
+    assert 'method="post"' in form and f'action="{action}"' in form
+    assert 'name="csrf_token"' in html
+
+
+def test_a_plain_post_saves_and_goes_back_to_today(client: TestClient) -> None:
+    """HTMX didn't load: the browser posts the form itself, and gets the full page back."""
+    del client.headers["HX-Request"]
+    response = client.post("/today/log", data={**STUDY, "duration": "45"}, follow_redirects=False)
+    assert response.status_code == 303 and response.headers["location"] == "/today"
+    assert len(entries.list_entries("ali")) == 1
+
+
+def test_a_plain_post_still_needs_the_csrf_token(client: TestClient) -> None:
+    del client.headers["HX-Request"]
+    del client.headers["X-CSRF-Token"]
+    response = client.post("/today/log", data={**STUDY, "duration": "45"})
+    assert response.status_code == 403
+    assert entries.list_entries("ali") == []
+
+
+# ---------------- weekly goals and the goal's field, on the Today page ----------------
+
+
+def test_goal_window_offers_daily_or_weekly_and_a_number_box(client: TestClient) -> None:
+    window = client.get("/today/goal?category=Study").text
+    assert 'name="period" id="goal-day" value="day"' in window
+    assert 'name="period" id="goal-week" value="week"' in window
+    # Item 2: a number box with limits; the server checks them again.
+    box = window[window.index('name="goal"') - 80 : window.index('name="goal"') + 300]
+    assert 'type="number"' in box and 'min="0.1"' in box and 'max="1440"' in box
+    assert 'step="any"' in box and 'inputmode="decimal"' in box
+
+
+def test_a_weekly_goal_shows_this_weeks_progress(client: TestClient) -> None:
+    response = client.post("/today/goal", data={**STUDY, "goal": "300", "period": "week"})
+    assert response.status_code == 200
+    html = log(client, duration="45").text
+    assert "45 دقيقة من 5 ساعات هالأسبوع" in html
+
+
+def test_a_weekly_goal_past_its_limit_comes_back_with_the_weekly_limit(client: TestClient) -> None:
+    response = client.post("/today/goal", data={**STUDY, "goal": "20000", "period": "week"})
+    assert "10,080" in response.text or "10080" in response.text
+    assert "بالأسبوع" in response.text
+    assert categories.get_category("ali", "Study").goal is None
+
+
+def test_a_path_with_two_number_fields_asks_which_one(client: TestClient) -> None:
+    from tracker.core.templates import Field
+
+    categories.add_custom_category(
+        "ali",
+        "قراءة",
+        [
+            Field("pages", "number", "pages", "الصفحات"),
+            Field("minutes", "number", "minutes", "الوقت"),
+        ],
+    )
+    window = client.get("/today/goal?category=" + "قراءة").text
+    assert '<select class="input" name="field"' in window
+    assert 'value="minutes"' in window
+    client.post("/today/goal", data={"_category": "قراءة", "goal": "30", "field": "minutes"})
+    assert categories.get_category("ali", "قراءة").goal_field == "minutes"
+
+
+# ---------------- the week, the card and sleep (items 4, 9, 10, 7) ----------------
+
+
+def test_the_week_says_two_days_in_proper_arabic(client: TestClient) -> None:
+    entries.add_entry("ali", "Study", {"duration": "30"}, entries.today("ali"))
+    yesterday = entries.today("ali") - timedelta(days=1)
+    from tracker.ui.web.week_view import week_start
+
+    if yesterday >= week_start(entries.today("ali")):
+        entries.add_entry("ali", "Study", {"duration": "30"}, yesterday)
+        assert 'aria-label="سجّلت يومين من 7 هذا الأسبوع"' in client.get("/today").text
+    else:  # today is the week's first day: only one day can be logged so far
+        assert 'aria-label="سجّلت يوم واحد من 7 هذا الأسبوع"' in client.get("/today").text
+
+
+def test_a_future_day_is_a_plain_faded_dot() -> None:
+    css = (STATIC_DIR / "css" / "components.css").read_text(encoding="utf-8")
+    rule = css[css.index(".sig-dot--future") :]
+    rule = rule[: rule.index("}")]
+    assert "opacity" in rule and "dasharray" not in rule
+
+
+def test_the_card_button_has_a_name_that_says_what_it_opens(client: TestClient) -> None:
+    html = client.get("/today").text
+    assert 'aria-label="تسجيلات اليوم في مذاكرة: ' in html
+
+
+def test_sleep_window_says_which_day_a_night_counts_for(client: TestClient) -> None:
+    categories.add_template("ali", "Sleep")
+    assert "سجّل نومك بيوم صحيانك" in client.get("/today/log?category=Sleep").text
+    assert "سجّل نومك بيوم صحيانك" not in client.get("/today/log?category=Study").text

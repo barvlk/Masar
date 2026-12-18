@@ -377,6 +377,33 @@ document.addEventListener("click", function (event) {
   if (undo) undo.closest(".toast").classList.add("toast--gone");
 });
 
+// ---------- Goal form: the unit, "per day/week" and the limit follow the choices ----------
+// The server draws them for the current choice; when the user picks another field or
+// period, we update them here so the form never says "hours per day" for a weekly
+// minutes goal. Only words and the browser's max change: the server checks again.
+function syncGoalForm(form) {
+  var field = form.querySelector("[data-goal-field]");
+  var chosen = field && field.tagName === "SELECT" ? field.selectedOptions[0] : field;
+  var period = form.querySelector('input[name="period"]:checked');
+  if (!chosen || !period) return;
+  var unit = form.querySelector("[data-goal-unit]");
+  var per = form.querySelector("[data-goal-per]");
+  var box = form.querySelector('input[name="goal"]');
+  if (unit) unit.textContent = chosen.dataset.unit;
+  if (per) per.textContent = period.dataset.per;
+  if (box) {
+    // A weekly goal can be up to 7 days' worth.
+    var days = period.value === "week" ? 7 : 1;
+    box.max = String(Number(chosen.dataset.max) * days);
+    box.placeholder = chosen.dataset.example || "";
+  }
+}
+
+document.addEventListener("change", function (event) {
+  var form = event.target.closest("[data-goal-form]");
+  if (form) syncGoalForm(form);
+});
+
 // ---------- Toasts remove themselves after fading out ----------
 document.addEventListener("animationend", function (event) {
   // Toasts and the welcome message remove themselves once they have faded out.

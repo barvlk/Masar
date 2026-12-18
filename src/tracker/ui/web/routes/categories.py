@@ -15,16 +15,16 @@ from collections.abc import Callable, Iterable
 from datetime import date
 
 from fastapi import APIRouter, Depends, Request
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
 from tracker import config
-from tracker.core import categories, profile, quick_log, suggestions, units
+from tracker.core import categories, goals, profile, suggestions
 from tracker.core import templates as category_templates
 from tracker.core.categories import CategoryError
 from tracker.core.templates import Category, Field
-from tracker.ui.web import auth, labels
-from tracker.ui.web.formatting import format_amount, format_number
-from tracker.ui.web.templating import lang_for, templates
+from tracker.ui.web import auth, goal_view, labels
+from tracker.ui.web.formatting import format_total
+from tracker.ui.web.templating import is_htmx, lang_for, templates
 
 router = APIRouter(prefix="/categories")
 
@@ -76,7 +76,7 @@ def custom_form(request: Request, name: str = "", username: str = CurrentUser) -
 
 
 @router.post("/custom", response_class=HTMLResponse)
-async def add_custom(request: Request, username: str = CurrentUser) -> HTMLResponse:
+async def add_custom(request: Request, username: str = CurrentUser) -> Response:
     """Save a custom category. On a mistake, the window comes back with what was typed.
 
     The form sends one label, type and unit per field row, in order (getlist keeps
@@ -102,6 +102,8 @@ async def add_custom(request: Request, username: str = CurrentUser) -> HTMLRespo
         None if label.strip() else labels.t(missing, lang) for label, _type, _unit in rows
     ]
     if name_error or any(row_errors):
+        if not is_htmx(request):
+            return RedirectResponse("/categories", status_code=303)
         return _builder_again(request, name, rows, row_errors, name_error=name_error)
 
     specs = [
@@ -113,12 +115,16 @@ async def add_custom(request: Request, username: str = CurrentUser) -> HTMLRespo
         fields = categories.fields_from_labels(specs)
         added = categories.add_custom_category(username, name, fields)
     except CategoryError as error:
+        if not is_htmx(request):
+            return RedirectResponse("/categories", status_code=303)
         message = _error(error, request)
         if _is_about_the_name(error):
             # Next to the name box (and focused by app.js), not at the top of the window,
             # where it was out of sight while the user was down at the button.
             return _builder_again(request, name, rows, row_errors, name_error=message)
         return _builder_again(request, name, rows, row_errors, error=message)
+    if not is_htmx(request):
+        return RedirectResponse("/categories", status_code=303)  # plain post: no HTMX
     toast = labels.t("categories.added", lang_for(request), name=added.name)
     response = _body(request, username, toast=toast)
     response.headers["HX-Trigger"] = "close-dialog"
@@ -126,20 +132,26 @@ async def add_custom(request: Request, username: str = CurrentUser) -> HTMLRespo
 
 
 @router.post("/goal", response_class=HTMLResponse)
-async def set_goal(request: Request, username: str = CurrentUser) -> HTMLResponse:
+async def set_goal(request: Request, username: str = CurrentUser) -> Response:
     """Set or remove (empty goal) a path's daily goal, then redraw the body + a toast."""
     form = await request.form()
     goal = str(form.get("goal", ""))
     name = str(form.get("name", ""))
+    period = str(form.get("period", categories.DAILY))
+    field_key = str(form.get("field", ""))
     try:
-        changed = categories.set_daily_goal(username, name, goal)
+        changed = categories.set_goal(username, name, goal, period, field_key)
     except CategoryError as error:
+        if not is_htmx(request):
+            return RedirectResponse("/categories", status_code=303)
         # The message goes INSIDE that path's tile, its goal form stays open, and what
         # was typed stays in the box (before, the form closed and the message was at the
         # top of the page, far from the box it was about).
         goal_error = {"name": name, "message": _error(error, request), "typed": goal}
         return _body(request, username, goal_error=goal_error)
-    key = "goal.saved" if changed.daily_goal is not None else "goal.removed"
+    if not is_htmx(request):
+        return RedirectResponse("/categories", status_code=303)
+    key = "goal.saved" if changed.goal is not None else "goal.removed"
     return _body(request, username, toast=labels.t(key, lang_for(request)))
 
 
@@ -281,17 +293,24 @@ def _card(category: Category, lang: str) -> dict:
 
 
 def _goal_fields(category: Category, lang: str) -> dict:
-    """What the goal line of a tile needs. Only paths whose main field is a number can
-    have a daily goal ("120 minutes a day"); for the others the line isn't shown."""
-    main = quick_log.main_field(category)
-    goal = category.daily_goal
+    """What the goal line of a tile needs. A path with at least one number field can
+    have a goal ("120 minutes a day", "10 hours a week"); for the others it isn't shown."""
+    can_have_goal = any(field.type == "number" for field in category.fields)
+    goal = category.goal
+    weekly = category.goal_period == categories.WEEKLY
+    field = goals.goal_field(category)
     return {
-        "can_have_goal": main.type == "number",
-        "goal": format_number(goal) if goal is not None else "",
-        "goal_text": format_amount(goal, main, lang) if goal is not None else "",
-        "goal_unit": labels.amount_word(main, lang),  # never empty (no unit: the field name)
-        # The example in the empty box follows the unit (8 hours, 120 minutes...).
-        "goal_example": units.goal_example(main.unit),
+        "can_have_goal": can_have_goal,
+        "goal": goal_view.plain_number(goal) if goal is not None else "",
+        # Said like the Today card: 120 minutes -> "ساعتين".
+        "goal_text": format_total(goal, field, lang) if goal is not None else "",
+        "goal_per": labels.t("goal.per_week" if weekly else "goal.per_day", lang),
+        # The form's choices, the counted field picked (the chosen one, else the main).
+        "goal_form": (
+            goal_view.goal_choices(category, field.name, category.goal_period, lang)
+            if can_have_goal
+            else {}
+        ),
     }
 
 

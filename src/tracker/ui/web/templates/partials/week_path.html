@@ -11,7 +11,7 @@
     <span class="muted">{{ t("week.count", done=week_logged_days | num, total=7 | num) }}</span>
   </div>
   <svg class="week-path__drawing" viewBox="0 0 {{ chart_width }} 40" role="img"
-       aria-label="{{ t("week.aria", done=week_logged_days | num, total=7 | num) }}">
+       aria-label="{{ week_aria }}">
     {% for segment in week_segments %}
     <line class="sig-line{% if segment.done %} sig-line--done{% endif %}"
           x1="{{ segment.x1 }}" y1="20" x2="{{ segment.x2 }}" y2="20" />

@@ -208,8 +208,16 @@ goals = Table(
     metadata,
     Column("id", Integer, primary_key=True),
     Column("category_id", Integer, ForeignKey("categories.id", ondelete=CASCADE), nullable=False),
-    Column("period", String(4), nullable=False),  # "day" now; "week" with step E10
+    Column("period", String(4), nullable=False),  # "day" or "week" (one goal per path)
     Column("target", Float, nullable=False),
+    # The number field the goal counts. NULL = the path's main field (the first number).
+    # SET NULL: if a field were ever deleted, the goal falls back to the main field.
+    Column(
+        "field_id",
+        Integer,
+        ForeignKey("fields.id", ondelete="SET NULL", name="fk_goals_field_id_fields"),
+        nullable=True,
+    ),
     UniqueConstraint("category_id", "period", name="one_goal_per_period"),
     CheckConstraint("period IN ('day', 'week')", name="period_known"),
     CheckConstraint("target > 0", name="target_positive"),

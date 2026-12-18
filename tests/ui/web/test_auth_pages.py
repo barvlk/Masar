@@ -254,6 +254,7 @@ def test_not_you_logout_then_the_form_is_back(client: TestClient) -> None:
 def test_logout_ends_the_session(client: TestClient) -> None:
     response = client.post("/logout", follow_redirects=False)
     assert response.headers["location"] == "/login"
+    del client.headers["HX-Request"]  # a page opened from the address bar, not by HTMX
     assert client.get("/settings", follow_redirects=False).status_code == 303
 
 
@@ -283,6 +284,7 @@ def test_logout_is_not_a_get_link(client: TestClient) -> None:
 
 def test_deleted_account_ends_the_session(client: TestClient) -> None:
     accounts.delete_account("ali", PASSWORD, "ali")
+    del client.headers["HX-Request"]  # a page opened from the address bar, not by HTMX
     assert client.get("/settings", follow_redirects=False).status_code == 303
 
 

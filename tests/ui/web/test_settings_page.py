@@ -4,11 +4,13 @@ import re
 
 import pytest
 from fastapi.testclient import TestClient
-from support.users import new_account
+from support.users import PASSWORD, email_of, new_account
 from support.web_client import log_in, make_client, use_appearance
 
+from tracker.auth import accounts
 from tracker.core import profile, user_settings
-from tracker.ui.web import accents, appearance, csrf
+from tracker.services.mailer import MemoryMailer
+from tracker.ui.web import accents, appearance, csrf, labels
 from tracker.ui.web.app import MAX_REQUEST_BYTES
 from tracker.ui.web.appearance import Appearance
 
@@ -362,3 +364,101 @@ def test_a_body_without_a_size_is_refused(client: TestClient) -> None:
 
     response = client.post("/settings/appearance", content=pieces())
     assert response.status_code == 411
+
+
+# ---------------- the look form works without HTMX (item 3) ----------------
+
+
+def test_settings_form_posts_with_the_token_even_without_htmx(client: TestClient) -> None:
+    html = client.get("/settings").text
+    start = html.index('<form class="settings"')
+    form = html[start : html.index(">", start)]
+    assert 'method="post"' in form and 'action="/settings/appearance"' in form
+    assert 'name="csrf_token"' in html[start : start + 600]
+
+
+def test_a_plain_post_saves_and_comes_back_to_settings(client: TestClient) -> None:
+    del client.headers["HX-Request"]
+    response = client.post(
+        "/settings/appearance",
+        data={"theme": "light", "font_scale": "1", "language": "ar", "accent": "blue"},
+        follow_redirects=False,
+    )
+    assert response.status_code == 303 and response.headers["location"] == "/settings"
+    assert appearance.COOKIE_NAME in response.cookies
+    assert user_settings.get_accent("ali") == "blue"
+
+
+# ---------------- accessible names (item 10) ----------------
+
+
+def test_each_color_has_an_arabic_name_for_screen_readers(client: TestClient) -> None:
+    html = client.get("/settings").text
+    assert re.search(r'value="blue"\s+aria-label="أزرق"', html)
+
+
+# ---------------- change password (item 11) ----------------
+
+NEW_PASSWORD = "Changed456"
+
+
+def change(client: TestClient, old: str, new: str, again: str | None = None):
+    data = {
+        "old_password": old,
+        "new_password": new,
+        "new_password_confirm": new if again is None else again,
+    }
+    return client.post("/settings/password", data=data, follow_redirects=False)
+
+
+def test_settings_offer_to_change_the_password(client: TestClient) -> None:
+    html = client.get("/settings").text
+    assert 'action="/settings/password"' in html
+    assert 'name="old_password"' in html and 'autocomplete="current-password"' in html
+
+
+def test_changing_the_password_logs_out_and_warns_the_owner(
+    client: TestClient, outbox: MemoryMailer
+) -> None:
+    response = change(client, PASSWORD, NEW_PASSWORD)
+    assert response.status_code == 303 and response.headers["location"] == "/login"
+    assert accounts.login("ali", NEW_PASSWORD) == "ali"
+    assert outbox.sent[-1]["To"] == email_of("ali")
+    # This browser's session is gone too: an inside page sends it to the login page.
+    del client.headers["HX-Request"]
+    assert client.get("/today", follow_redirects=False).headers["location"] == "/login"
+
+
+def test_a_wrong_current_password_changes_nothing(client: TestClient) -> None:
+    response = change(client, "Wrong12345", NEW_PASSWORD)
+    assert response.status_code == 400
+    assert "كلمة المرور الحالية غلط." in response.text
+    assert accounts.login("ali", PASSWORD) == "ali"
+
+
+def test_the_two_new_passwords_must_match(client: TestClient) -> None:
+    response = change(client, PASSWORD, NEW_PASSWORD, again="Other4567")
+    assert response.status_code == 400
+    assert labels.t("signup.passwords_differ", "ar") in response.text
+
+
+def test_a_weak_new_password_is_refused(client: TestClient) -> None:
+    response = change(client, PASSWORD, "short")
+    assert response.status_code == 400
+    assert accounts.login("ali", PASSWORD) == "ali"
+
+
+def test_guessing_the_current_password_locks_the_account(client: TestClient) -> None:
+    """Without the lockout, someone at an unlocked computer could guess forever."""
+    for _ in range(5):
+        change(client, "Wrong12345", NEW_PASSWORD)
+    response = change(client, PASSWORD, NEW_PASSWORD)
+    assert response.status_code == 400
+    with pytest.raises(accounts.LoginError):
+        accounts.login("ali", NEW_PASSWORD)
+
+
+def test_changing_the_password_needs_the_csrf_token(client: TestClient) -> None:
+    del client.headers[csrf.HEADER]
+    assert change(client, PASSWORD, NEW_PASSWORD).status_code == 403
+    assert accounts.login("ali", PASSWORD) == "ali"

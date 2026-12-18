@@ -6,6 +6,7 @@ from tracker.core.templates import Field
 from tracker.ui.web.formatting import (
     count_phrase,
     format_amount,
+    format_goal_pair,
     format_number,
     format_total,
     format_value,
@@ -130,3 +131,20 @@ def test_minutes_become_hours_from_an_hour(minutes: float, expected: str) -> Non
 def test_other_units_are_counted_as_usual() -> None:
     assert format_total(3, Field("cups", "number", "cups"), "ar") == "3 أكواب"
     assert format_total(240, MINUTES, "en") == "4 h"
+
+
+# ---------------- goal progress in one unit (item 5) ----------------
+
+
+@pytest.mark.parametrize(
+    ("done", "goal", "expected"),
+    [
+        (0, 120, ("0", "ساعتين")),
+        (45, 120, ("45 دقيقة", "ساعتين")),
+        (90, 120, ("1.5 ساعة", "ساعتين")),
+        (20, 45, ("20", "45 دقيقة")),  # under an hour: minutes, as before
+    ],
+)
+def test_goal_pair_speaks_hours_for_long_goals(done: float, goal: float, expected) -> None:  # noqa: ANN001
+    minutes = Field("duration", "number", "minutes")
+    assert format_goal_pair(done, goal, minutes, "ar") == expected

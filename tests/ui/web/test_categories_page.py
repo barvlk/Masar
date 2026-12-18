@@ -264,22 +264,23 @@ def test_english_search_and_messages(client: TestClient) -> None:
 
 def test_tile_offers_a_daily_goal_for_number_paths(client: TestClient) -> None:
     html = client.get("/categories").text
-    assert "بدون هدف يومي" in html
+    assert "بدون هدف" in html
     assert 'hx-post="/categories/goal"' in html
 
 
 def test_set_a_goal(client: TestClient) -> None:
     response = client.post("/categories/goal", data={"name": "Study", "goal": "120"})
-    assert "الهدف اليومي: 120 دقيقة" in response.text
+    # 120 minutes are said in hours, like the Today card (item 5).
+    assert "الهدف: ساعتين باليوم" in response.text
     assert "انحفظ الهدف" in response.text
-    assert categories.get_category("ali", "Study").daily_goal == 120.0
+    assert categories.get_category("ali", "Study").goal == 120.0
 
 
 def test_remove_a_goal(client: TestClient) -> None:
     categories.set_daily_goal("ali", "Study", "120")
     response = client.post("/categories/goal", data={"name": "Study", "goal": ""})
     assert "انشال الهدف" in response.text
-    assert categories.get_category("ali", "Study").daily_goal is None
+    assert categories.get_category("ali", "Study").goal is None
 
 
 def test_bad_goal_shows_an_arabic_message(client: TestClient) -> None:
@@ -291,7 +292,7 @@ def test_a_sleep_goal_above_24_hours_is_refused(client: TestClient) -> None:
     categories.add_template("ali", "Sleep")
     response = client.post("/categories/goal", data={"name": "Sleep", "goal": "30"})
     assert "وبحد أقصى 24 ساعة" in response.text
-    assert categories.get_category("ali", "Sleep").daily_goal is None
+    assert categories.get_category("ali", "Sleep").goal is None
 
 
 def test_the_goal_example_follows_the_unit(client: TestClient) -> None:
@@ -314,7 +315,7 @@ def test_cannot_set_someone_elses_goal(client: TestClient) -> None:
     new_account("sara", PASSWORD)
     categories.add_template("sara", "Gym")
     client.post("/categories/goal", data={"name": "Gym", "goal": "60"})
-    assert categories.get_category("sara", "Gym").daily_goal is None
+    assert categories.get_category("sara", "Gym").goal is None
 
 
 def test_goal_needs_the_csrf_token(client: TestClient) -> None:
@@ -387,9 +388,63 @@ def test_a_number_field_without_a_unit_names_itself(client: TestClient) -> None:
     """The bug: "الأسبوع: 2" and "باليوم" with nothing before it."""
     custom(client, "كتبي", ("كتب", "number", ""))
     html = client.get("/categories").text
-    assert "كتب باليوم" in html
+    assert "<span data-goal-unit>كتب</span> <span data-goal-per>باليوم</span>" in html
     log = client.post(
         "/today/log", data={"_category": "كتبي", "field_1": "other", "field_1__other": "2"}
     )
     assert log.status_code == 200
     assert "الأسبوع، كتب: 2" in client.get("/today").text
+
+
+# ---------------- goals on My paths: weekly, a field, and without HTMX ----------------
+
+
+def test_goal_fold_offers_daily_or_weekly(client: TestClient) -> None:
+    html = client.get("/categories").text
+    assert 'value="week"' in html and 'type="number"' in html
+    assert 'action="/categories/goal"' in html and 'method="post"' in html
+
+
+def test_set_a_weekly_goal_from_the_tile(client: TestClient) -> None:
+    response = client.post(
+        "/categories/goal", data={"name": "Study", "goal": "600", "period": "week"}
+    )
+    assert "الهدف: 10 ساعات بالأسبوع" in response.text
+    assert categories.get_category("ali", "Study").goal_period == "week"
+
+
+def test_a_plain_goal_post_goes_back_to_my_paths(client: TestClient) -> None:
+    del client.headers["HX-Request"]
+    response = client.post(
+        "/categories/goal", data={"name": "Study", "goal": "90"}, follow_redirects=False
+    )
+    assert response.status_code == 303 and response.headers["location"] == "/categories"
+    assert categories.get_category("ali", "Study").goal == 90
+
+
+def test_builder_form_works_without_htmx(client: TestClient) -> None:
+    window = client.get("/categories/custom").text
+    form = window[window.index("<form") : window.index(">", window.index("<form"))]
+    assert 'method="post"' in form and 'action="/categories/custom"' in form
+    assert 'name="csrf_token"' in window
+    del client.headers["HX-Request"]
+    response = client.post(
+        "/categories/custom",
+        data={"name": "كتبي", "field_label": "كتب", "field_type": "number", "field_unit": ""},
+        follow_redirects=False,
+    )
+    assert response.status_code == 303
+    assert categories.get_category("ali", "كتبي").name == "كتبي"
+
+
+def test_a_field_called_hours_reads_like_the_hours_unit(client: TestClient) -> None:
+    """Item 5: a custom field "الساعات" with no unit says "ساعة باليوم", like Sleep."""
+    custom(client, "نومي", ("الساعات", "number", ""))
+    html = client.get("/categories").text
+    assert "<span data-goal-unit>ساعة</span>" in html
+
+
+def test_same_name_written_another_way_is_refused_in_the_page(client: TestClient) -> None:
+    custom(client, "مذاكرة عربي", ("كتب", "number", ""))
+    response = custom(client, "مذاكره  عربي", ("كتب", "number", ""))
+    assert "عندك مسار اسمه" in response.text
