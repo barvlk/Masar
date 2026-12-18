@@ -1,0 +1,209 @@
+"""The weekly summary on the Reports page (step R1), as ready-to-show text and numbers.
+
+analysis/reports.build_weekly_report already computes the numbers (Phase 2): each
+path's totals, the change from the week before, the days logged, the streaks. This
+module only turns that DATA into what the page shows, in the user's language:
+"6 ساعات", "↑ 20%", "5 من 7 أيام". Every decision is made here, so it is tested
+without HTML (like week_view.py for "your week").
+
+Which week: the address may ask for one (?week=2026-12-06). Without it, the LAST
+COMPLETE week is shown: two days of this week against a full week would always look
+like a big drop on a Monday. This week can still be opened (marked "so far").
+"""
+
+from datetime import date, timedelta
+
+from tracker.analysis import reports
+from tracker.analysis.reports import CategorySummary, FieldSummary, WeeklyReport
+from tracker.core import categories, entries, goals
+from tracker.core.entries import Entry
+from tracker.core.templates import Category, Field
+from tracker.ui.web import labels
+from tracker.ui.web.formatting import count_phrase, format_number, format_total
+
+ONE_WEEK = timedelta(days=7)
+# A change smaller than this (in %) is shown as "about the same": +0.4% is noise.
+SAME_BELOW = 1.0
+
+
+def build_report(username: str, wanted: date | None, lang: str) -> dict:
+    """Everything templates/reports.html needs for the week that contains `wanted`.
+
+    `wanted` is None for the default week (the last complete one). A week after this
+    one can't be asked for: the route sends it here as None (see routes/reports.py).
+    """
+    report = reports.build_weekly_report(username, wanted)
+    this_week = goals.week_start(report.today)
+    if wanted is None and not _any_logged(report):
+        # A new user has nothing last week: open on this week rather than an empty page.
+        current = reports.build_weekly_report(username, this_week)
+        if _any_logged(current):
+            report = current
+    all_entries = entries.list_entries(username)
+    paths = {path.name: path for path in categories.list_categories(username)}
+    return {
+        "week_title": week_title(report.week_start, report.week_end, lang),
+        "so_far": report.week_start == this_week,  # this week isn't over yet
+        "previous_href": _href(report.week_start - ONE_WEEK),
+        # No "next" after this week: the future has nothing to show.
+        "next_href": _href(report.week_start + ONE_WEEK) if report.week_start < this_week else None,
+        "cards": [
+            _card(summary, paths[summary.name], all_entries, report, lang)
+            for summary in report.categories
+        ],
+    }
+
+
+def week_title(start: date, end: date, lang: str) -> str:
+    """ "7 - 13 ديسمبر", or "28 نوفمبر - 4 ديسمبر" across two months (the year too
+    when the week crosses into a new year)."""
+    if start.year != end.year:
+        return f"{_day_month(start, lang)} {start.year} - {_day_month(end, lang)} {end.year}"
+    if start.month != end.month:
+        return f"{_day_month(start, lang)} - {_day_month(end, lang)}"
+    return f"{start.day} - {_day_month(end, lang)}"
+
+
+def change_badge(change_pct: float | None, lang: str) -> dict:
+    """The change from last week as {"text", "direction"} ("up", "down", "same", "none").
+
+    None (no data last week, or last week was 0) says so in words instead of a number.
+    The arrow tells the direction; the CSS only colors it gently (more isn't always
+    better: more screen time is not a win), so no red/green "judgment" colors.
+    """
+    if change_pct is None:
+        return {"text": labels.t("reports.no_compare", lang), "direction": "none"}
+    if abs(change_pct) < SAME_BELOW:
+        return {"text": labels.t("reports.same", lang), "direction": "same"}
+    arrow, direction = ("↑", "up") if change_pct > 0 else ("↓", "down")
+    return {"text": f"{arrow} {format_number(round(abs(change_pct)))}%", "direction": direction}
+
+
+def field_value(summary: FieldSummary, field: Field, lang: str) -> str | None:
+    """A field's main number this week, worded by its type, or None if no data.
+
+    number: the total in the friendliest unit ("6 ساعات"); scale: the average out of 5
+    ("3.8 من 5"); yes/no: the share of "yes" days ("71% من الأيام").
+    """
+    if summary.value is None:
+        return None
+    if summary.type == "number":
+        return format_total(summary.value, field, lang)
+    if summary.type == "scale":
+        return labels.t("reports.out_of_5", lang, value=format_number(round(summary.value, 1)))
+    return labels.t("reports.yes_share", lang, percent=format_number(round(summary.value * 100)))
+
+
+# ---------------- one path ----------------
+
+
+def _card(
+    summary: CategorySummary,
+    path: Category,
+    all_entries: list[Entry],
+    report: WeeklyReport,
+    lang: str,
+) -> dict:
+    """One path's card: its name, days logged, each field's number and change, its goal."""
+    fields = {field.name: field for field in path.fields}
+    # Nothing at all the week before: say it once for the card, not on every row.
+    no_compare = all(item.previous is None for item in summary.fields)
+    rows = [
+        _row(item, fields[item.name], lang, compare=not no_compare)
+        for item in summary.fields
+        # A field with nothing this week AND last week has nothing to say.
+        if item.value is not None or item.previous is not None
+    ]
+    return {
+        "title": labels.category_name(path.name, lang),
+        "icon": labels.CATEGORY_ICONS.get(path.name, labels.DEFAULT_CATEGORY_ICON),
+        "days": labels.t("reports.days", lang, days=format_number(summary.days_logged), total="7"),
+        "empty": summary.days_logged == 0,
+        "no_compare": labels.t("reports.no_compare", lang)
+        if no_compare and summary.days_logged
+        else None,
+        "rows": rows,
+        # A goal line on an empty week only repeats "nothing logged".
+        "goal": None if summary.days_logged == 0 else _goal_line(path, all_entries, report, lang),
+    }
+
+
+def _row(summary: FieldSummary, field: Field, lang: str, compare: bool = True) -> dict:
+    """One field's line: its name, this week's number (or "nothing"), and the change.
+
+    compare=False leaves the change out (the card already says there's nothing to
+    compare with). "a day" is left out when it equals the total (one day logged).
+    """
+    value = field_value(summary, field, lang)
+    per_day = None
+    if (
+        summary.per_day is not None
+        and field.type == "number"
+        and round(summary.per_day, 1) != round(summary.value or 0, 1)
+    ):
+        per_day = labels.t(
+            "reports.per_day", lang, value=format_total(round(summary.per_day, 1), field, lang)
+        )
+    return {
+        "label": labels.field_title(field, lang),
+        "value": value or labels.t("reports.nothing", lang),
+        "per_day": per_day,
+        # No arrow when this week is empty: "↓ 100%" would only repeat "nothing".
+        "change": change_badge(summary.change_pct, lang) if value is not None and compare else None,
+    }
+
+
+def _goal_line(
+    path: Category, all_entries: list[Entry], report: WeeklyReport, lang: str
+) -> str | None:
+    """How the goal went this week, or None if the path has no goal.
+
+    Daily goal: on how many days it was reached, out of the days that have passed.
+    Weekly goal: the week's total against it (up to today in an unfinished week).
+    """
+    if path.goal is None:
+        return None
+    last = min(report.week_end, report.today)
+    if last < report.week_start:  # can't happen from the page, but never divide by 0
+        return None
+    if path.goal_period == "week":
+        progress = goals.goal_progress(path, all_entries, last)
+        key = "reports.week_goal_reached" if progress.reached else "reports.week_goal"
+        field = goals.goal_field(path)
+        return labels.t(
+            key,
+            lang,
+            done=format_total(progress.done, field, lang),
+            goal=format_total(progress.goal, field, lang),
+        )
+    passed = (last - report.week_start).days + 1
+    reached = sum(
+        goals.goal_progress(path, all_entries, report.week_start + timedelta(days=n)).reached
+        for n in range(passed)
+    )
+    if reached == 0:
+        return labels.t("reports.day_goal_none", lang)
+    return labels.t(
+        "reports.day_goal",
+        lang,
+        days=count_phrase(reached, "day", lang) or format_number(reached),
+        total=format_number(passed),
+    )
+
+
+# ---------------- small helpers ----------------
+
+
+def _any_logged(report: WeeklyReport) -> bool:
+    """True if any path has at least one entry in the report's week."""
+    return any(summary.days_logged for summary in report.categories)
+
+
+def _day_month(day: date, lang: str) -> str:
+    """ "13 ديسمبر" / "13 Dec"."""
+    return f"{day.day} {labels.month_name(day.month, lang)}"
+
+
+def _href(start: date) -> str:
+    """The Reports address for the week starting on `start`."""
+    return f"/reports?week={start.isoformat()}"

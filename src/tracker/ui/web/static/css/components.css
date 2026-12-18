@@ -2371,3 +2371,117 @@ ul.form-error {
 .resource--archived {
   opacity: 0.85;
 }
+
+/* ---------- Reports (R1: the weekly summary) ---------- */
+/* The week switcher: arrow, the week's dates, arrow. The empty span on the last week
+   keeps the same width as an arrow, so the title doesn't jump when "next" disappears. */
+.week-switch {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-top: var(--section-gap);
+}
+
+.week-switch__arrow {
+  min-width: 2.75rem;
+}
+
+.week-switch__title {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+
+.report-note {
+  text-align: center;
+  font-size: var(--text-sm);
+}
+
+.report-cards {
+  display: grid;
+  gap: var(--space-4);
+  margin-top: var(--section-gap);
+}
+
+.report-card__days {
+  font-size: var(--text-sm);
+  white-space: nowrap;
+}
+
+/* A path with nothing this week steps back a little: it's there, but not the focus. */
+.report-card--empty {
+  opacity: 0.85;
+}
+
+.report-rows {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+}
+
+/* Label on one side, the number on the other; on a narrow phone they stack. */
+.report-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-3);
+}
+
+.report-row dd {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-2);
+  margin: 0;
+}
+
+.report-row__value {
+  font-weight: 600;
+}
+
+.report-row__per-day {
+  font-size: var(--text-sm);
+}
+
+/* The change from last week. No red/green: more isn't always better (more gaming,
+   less sleep), so the arrow tells the direction and the color stays calm. */
+.report-change {
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-pill);
+  background: var(--surface-2);
+  font-size: var(--text-sm);
+  white-space: nowrap;
+}
+
+.report-change--up,
+.report-change--down {
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+
+.report-change--none {
+  color: var(--text-muted);
+  white-space: normal;
+}
+
+.report-card__goal {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: var(--space-4);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--border);
+  font-size: var(--text-sm);
+}
+
+.report-card__goal .icon {
+  color: var(--accent-text);
+}
+
+.report-card__note {
+  margin-top: var(--space-3);
+  font-size: var(--text-sm);
+}

@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+{# Reports, step R1: one week's summary in numbers, one card per path. No charts yet (R2).
+   All the numbers and words come ready from ui/web/report_view.py; the page only lays them
+   out. The arrows are plain links (?week=...): no JavaScript, and the week can be bookmarked.
+   Path and field names typed by the user go through Jinja's autoescape like everywhere. #}
+
+{% block title %}{{ t("reports.title") }} · {{ t("app.name") }}{% endblock %}
+
+{% block content %}
+  <header class="page-header">
+    <div>
+      <h1 class="page-header__title">{{ t("reports.title") }}</h1>
+      <p class="muted">{{ t("reports.lead") }}</p>
+    </div>
+  </header>
+
+  {% if not has_paths %}
+  <p class="empty muted">{{ t("reports.no_paths") }}</p>
+  {% else %}
+  {# The week switcher. In RTL "previous" sits on the right, where reading starts. #}
+  <nav class="week-switch" aria-label="{{ t("reports.title") }}">
+    <a class="btn btn--ghost btn--icon week-switch__arrow" href="{{ previous_href }}"
+       aria-label="{{ t("reports.previous") }}" title="{{ t("reports.previous") }}">{{ icon("chevron-right") }}</a>
+    <div class="week-switch__title">
+      <strong>{{ week_title }}</strong>
+      {% if so_far %}<span class="muted">{{ t("reports.so_far") }}</span>{% endif %}
+    </div>
+    {% if next_href %}
+    <a class="btn btn--ghost btn--icon week-switch__arrow" href="{{ next_href }}"
+       aria-label="{{ t("reports.next") }}" title="{{ t("reports.next") }}">{{ icon("chevron-left") }}</a>
+    {% else %}
+    {# Keeps the title centered when there is no "next" arrow. #}
+    <span class="week-switch__arrow" aria-hidden="true"></span>
+    {% endif %}
+  </nav>
+  {% if so_far %}<p class="muted report-note">{{ t("reports.so_far_note") }}</p>{% endif %}
+
+  <div class="report-cards">
+    {% for card in cards %}
+    <article class="card report-card{% if card.empty %} report-card--empty{% endif %}">
+      <header class="card__header">
+        <h2 class="card__title">{{ icon(card.icon) }}<span>{{ card.title }}</span></h2>
+        <span class="muted report-card__days">{{ card.days }}</span>
+      </header>
+      {% if card.empty and not card.rows %}
+      <p class="muted">{{ t("reports.empty_week") }}</p>
+      {% endif %}
+      {% if card.rows %}
+      <dl class="report-rows">
+        {% for row in card.rows %}
+        <div class="report-row">
+          <dt class="muted">{{ row.label }}</dt>
+          <dd>
+            <span class="report-row__value">{{ row.value }}</span>
+            {% if row.per_day %}<span class="muted report-row__per-day">{{ row.per_day }}</span>{% endif %}
+            {% if row.change %}
+            <span class="report-change report-change--{{ row.change.direction }}"
+                  title="{{ t("reports.change_aria") }}">{{ row.change.text }}</span>
+            {% endif %}
+          </dd>
+        </div>
+        {% endfor %}
+      </dl>
+      {% endif %}
+      {% if card.no_compare %}<p class="muted report-card__note">{{ card.no_compare }}</p>{% endif %}
+      {% if card.goal %}
+      <p class="report-card__goal">{{ icon("target") }}<span>{{ card.goal }}</span></p>
+      {% endif %}
+    </article>
+    {% endfor %}
+  </div>
+  {% endif %}
+{% endblock %}

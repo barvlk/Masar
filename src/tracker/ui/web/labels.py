@@ -56,6 +56,42 @@ TEXTS: dict[str, tuple[str, str]] = {
     "nav.friends": ("الأصحاب", "Friends"),
     "nav.settings": ("الإعدادات", "Settings"),
     "nav.soon": ("قريبًا", "Soon"),
+    # ---- reports page (R1: the weekly summary) ----
+    "reports.title": ("التقارير", "Reports"),
+    "reports.lead": (
+        "كيف كان أسبوعك، مقارنة بالأسبوع اللي قبله.",
+        "How your week went, compared with the week before.",
+    ),
+    "reports.previous": ("الأسبوع اللي قبله", "Previous week"),
+    "reports.next": ("الأسبوع اللي بعده", "Next week"),
+    "reports.so_far": ("هذا الأسبوع، للحين", "This week, so far"),
+    "reports.so_far_note": (
+        "الأسبوع ما خلص، فالأرقام والمقارنة بتتغير.",
+        "The week isn't over: the numbers and the comparison will change.",
+    ),
+    "reports.days": ("{days} من {total} أيام", "{days} of {total} days"),
+    "reports.per_day": ("تقريبًا {value} باليوم", "about {value} a day"),
+    "reports.out_of_5": ("{value} من 5", "{value} out of 5"),
+    "reports.yes_share": ("{percent}% من الأيام", "{percent}% of days"),
+    "reports.nothing": ("ما سجلت", "Nothing logged"),
+    "reports.no_compare": ("ما فيه أسبوع قبله للمقارنة", "Nothing to compare with"),
+    "reports.same": ("نفس الأسبوع اللي قبله تقريبًا", "About the same as last week"),
+    "reports.change_aria": ("التغير عن الأسبوع اللي قبله", "Change from last week"),
+    "reports.empty_week": ("ما سجلت في هذا المسار هالأسبوع.", "Nothing logged here this week."),
+    "reports.day_goal": ("وصلت هدفك {days} من {total}", "Goal reached on {days} of {total}"),
+    "reports.day_goal_none": (
+        "ما وصلت هدفك اليومي هالأسبوع",
+        "Daily goal not reached this week",
+    ),
+    "reports.week_goal": ("هدف الأسبوع: {done} من {goal}", "Weekly goal: {done} of {goal}"),
+    "reports.week_goal_reached": (
+        "وصلت هدف الأسبوع: {done} من {goal} ✓",
+        "Weekly goal reached: {done} of {goal} ✓",
+    ),
+    "reports.no_paths": (
+        "ما عندك مسارات للحين. أضف مسار وسجّل فيه، وبعدها يطلع تقريرك هنا.",
+        "You have no paths yet. Add one and log in it, and your report shows up here.",
+    ),
     # ---- today ----
     "today.title": ("اليوم", "Today"),
     "today.page_title": ("نظام التصميم", "Design system"),
@@ -673,6 +709,31 @@ def t(key: str, lang: str, **params: object) -> str:
     """
     text = _pick(TEXTS[key], lang)
     return text.format(**params) if params else text
+
+
+# Gregorian month names (the app's dates are Gregorian, like the rest of the site).
+MONTH_NAMES: dict[str, tuple[str, ...]] = {
+    "ar": (
+        "يناير",
+        "فبراير",
+        "مارس",
+        "أبريل",
+        "مايو",
+        "يونيو",
+        "يوليو",
+        "أغسطس",
+        "سبتمبر",
+        "أكتوبر",
+        "نوفمبر",
+        "ديسمبر",
+    ),
+    "en": ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"),
+}
+
+
+def month_name(month: int, lang: str) -> str:
+    """A month's name (1 = January) in `lang`."""
+    return MONTH_NAMES["en" if lang == "en" else "ar"][month - 1]
 
 
 def category_name(key: str, lang: str) -> str:
