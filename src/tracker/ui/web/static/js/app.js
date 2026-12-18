@@ -100,9 +100,85 @@ function setupSettingsForm() {
     updateSaveBar();
   });
 
-  // Leaving the page with unsaved changes asks first, so nothing is lost by mistake.
+  // ---- Leaving with unsaved changes ----
+  // A link in the menu: our own window asks "save and go / discard and go / stay".
+  // (Before, only the browser's "beforeunload" guarded the page: the click seemed to do
+  // nothing, with no word about the unsaved changes.)
+  var unsavedDialog = document.getElementById("unsaved-dialog");
+  var leavingTo = null; // where the user wanted to go
+  var leaving = false; // true once they chose to go: don't ask a second time
+
+  function isDirty() {
+    return snapshot() !== saved;
+  }
+
+  // Shake the save bar and bring it into view: "this is what is waiting".
+  function callSaveBar() {
+    var still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    saveBar.scrollIntoView({ block: "center", behavior: still ? "auto" : "smooth" });
+    saveBar.classList.add("is-calling");
+    setTimeout(function () {
+      saveBar.classList.remove("is-calling");
+    }, 1500);
+    if (still) return; // no shaking for people who asked for less motion
+    // The Web Animations API: a one-time shake that doesn't touch the bar's CSS animation.
+    saveBar.animate(
+      [
+        { transform: "translateX(0)" },
+        { transform: "translateX(-6px)" },
+        { transform: "translateX(6px)" },
+        { transform: "translateX(-4px)" },
+        { transform: "translateX(0)" },
+      ],
+      { duration: 400, easing: "ease-in-out" }
+    );
+  }
+
+  document.addEventListener("click", function (event) {
+    var link = event.target.closest("a[href]");
+    if (!link || leaving || !isDirty() || !unsavedDialog) return;
+    // Opening in a new tab (Ctrl / Cmd / Shift / middle click) keeps this page as it is.
+    if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    if (link.target === "_blank") return;
+    event.preventDefault(); // stay here until the user chooses
+    leavingTo = link.href;
+    callSaveBar();
+    unsavedDialog.showModal();
+  });
+
+  if (unsavedDialog) {
+    unsavedDialog.addEventListener("close", function () {
+      if (!leaving) leavingTo = null; // "stay" (or Esc): forget the link
+    });
+
+    unsavedDialog.querySelector("[data-unsaved-discard]").addEventListener("click", function () {
+      leaving = true; // so beforeunload doesn't ask again
+      window.location.assign(leavingTo);
+    });
+
+    unsavedDialog.querySelector("[data-unsaved-save]").addEventListener("click", function () {
+      leaving = true;
+      unsavedDialog.close();
+      form.requestSubmit(); // the normal save (HTMX), with its CSRF token
+    });
+
+    // When that save answers OK, go where the user wanted, before HTMX reloads the page
+    // (a language change answers with HX-Refresh, which would keep us here).
+    form.addEventListener("htmx:beforeOnLoad", function (event) {
+      if (!leavingTo) return;
+      if (event.detail.xhr.status === 200) {
+        event.preventDefault(); // skip the toast and the refresh: we are leaving anyway
+        window.location.assign(leavingTo);
+      } else {
+        leaving = false; // the save failed: stay, and let the page show why
+        leavingTo = null;
+      }
+    });
+  }
+
+  // Closing the tab or reloading: only the browser can ask then (its own box).
   window.addEventListener("beforeunload", function (event) {
-    if (snapshot() !== saved) event.preventDefault();
+    if (!leaving && isDirty()) event.preventDefault();
   });
 }
 
@@ -158,6 +234,7 @@ document.addEventListener("click", function (event) {
     var template = form.querySelector("[data-field-row-template]");
     rows.appendChild(template.content.cloneNode(true));
     rows.lastElementChild.querySelector("input").focus();
+    syncRemoveButtons(rows);
     return;
   }
   var remove = event.target.closest("[data-remove-field]");
@@ -165,7 +242,32 @@ document.addEventListener("click", function (event) {
     var list = remove.closest("[data-field-rows]");
     // Keep at least one row: a category needs a field.
     if (list.children.length > 1) remove.closest(".field-row").remove();
+    syncRemoveButtons(list);
   }
+});
+
+// The trash button of the ONLY row is disabled (and says why on hover): before, it
+// looked usable but did nothing, while the message said "or remove the field".
+function syncRemoveButtons(list) {
+  var only = list.children.length === 1;
+  list.querySelectorAll("[data-remove-field]").forEach(function (button) {
+    button.disabled = only;
+    if (only) button.title = button.dataset.onlyTitle;
+    else button.removeAttribute("title");
+  });
+}
+
+// ---------- After HTMX brings back a mistake, go to it ----------
+// The first box marked aria-invalid gets the focus and is scrolled into view, so the
+// message next to it is seen (it used to be out of sight, at the top of the window).
+document.addEventListener("htmx:afterSwap", function (event) {
+  var target = event.detail.target;
+  target.querySelectorAll("[data-field-rows]").forEach(syncRemoveButtons);
+  var wrong = target.querySelector('[aria-invalid="true"]');
+  if (!wrong) return;
+  var still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  wrong.focus({ preventScroll: true });
+  wrong.scrollIntoView({ block: "center", behavior: still ? "auto" : "smooth" });
 });
 
 // ---------- Sun / moon buttons (account pages) ----------

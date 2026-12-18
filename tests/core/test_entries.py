@@ -447,11 +447,15 @@ def test_units_that_aren_t_time_are_checked_one_entry_at_a_time() -> None:
         entries.add_entry("ali", "Water", {"cups": "51"})
 
 
-def test_zero_hours_is_refused_but_zero_cups_is_fine() -> None:
+def test_zero_is_refused_for_known_units_but_not_custom_ones() -> None:
     with pytest.raises(entries.EntryError, match="above 0"):
         entries.add_entry("ali", "Sleep", {"hours": "0"})
     categories.add_template("ali", "Water")
-    entries.add_entry("ali", "Water", {"cups": "0"})
+    with pytest.raises(entries.EntryError, match="above 0"):
+        entries.add_entry("ali", "Water", {"cups": "0"})
+    fields = categories.fields_from_labels([("سجاير", "number", "سجارة")])
+    categories.add_custom_category("ali", "التدخين", fields)
+    entries.add_entry("ali", "التدخين", {"field_1": "0"})
 
 
 def test_an_entry_can_t_be_edited_to_zero_minutes() -> None:

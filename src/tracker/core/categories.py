@@ -107,9 +107,9 @@ def get_category(username: str, name: str, include_archived: bool = False) -> Ca
     An archived category raises CategoryError unless include_archived=True,
     so nothing new can be logged into it by mistake.
     """
-    wanted = name.strip().casefold()
+    wanted = name_key(name)
     for category in list_categories(username, include_archived=True):
-        if category.name.casefold() == wanted:
+        if name_key(category.name) == wanted:
             if category.archived and not include_archived:
                 raise CategoryError(CATEGORY_ARCHIVED_ERROR.format(name=category.name))
             return category
@@ -133,7 +133,7 @@ def add_custom_category(username: str, name: str, fields: list[Field]) -> Catego
     Field names like "Pages Read" are turned into "pages_read" first.
     Raises CategoryError on the first problem found.
     """
-    category = Category(name.strip(), tuple(_clean_field(field) for field in fields))
+    category = Category(tidy_name(name), tuple(_clean_field(field) for field in fields))
     _check_custom_category(category)
     _save_new_category(username, category)
     return category
@@ -217,9 +217,23 @@ def normalize_field_name(raw: str) -> str:
 # ---------------- helpers ----------------
 
 
-def _name_key(name: str) -> str:
+def tidy_name(name: str) -> str:
+    """A name as it is saved: outer spaces gone, inner runs of spaces made one.
+
+    "  نوم   يومي " -> "نوم يومي", so two names that only differ in spaces are the same.
+    Only plain spaces are joined: a line break or tab inside the name must stay, so the
+    hidden-characters check still refuses it (str.split() would have hidden it).
+    """
+    return re.sub(" {2,}", " ", name.strip())
+
+
+def name_key(name: str) -> str:
     """The form used to compare names: "  Study " and "STUDY" both become "study"."""
-    return name.strip().casefold()
+    # casefold() is a stronger lower(): it also matches letters like "ß" and "ss".
+    return tidy_name(name).casefold()
+
+
+_name_key = name_key  # the old private name, still used inside this module
 
 
 def _user_id(conn: Connection, username: str) -> int | None:

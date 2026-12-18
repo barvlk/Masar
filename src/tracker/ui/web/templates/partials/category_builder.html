@@ -3,7 +3,7 @@
    empty row from the <template> below (app.js), up to max_fields.
    A row with a problem gets aria-invalid (a red border) and its message right under it;
    app.js removes both as soon as the box is typed in. #}
-{% macro field_row(label="", field_type="number", unit="", error=None, index=0) %}
+{% macro field_row(label="", field_type="number", unit="", error=None, index=0, only=False) %}
 <div class="field-row">
   <input class="input" name="field_label" value="{{ label }}" maxlength="{{ max_length }}"
          placeholder="{{ t("builder.field_example") }}" aria-label="{{ t("builder.field_name") }}"
@@ -15,7 +15,11 @@
   </select>
   <input class="input field-row__unit" name="field_unit" value="{{ unit or '' }}" maxlength="{{ max_length }}"
          placeholder="{{ t("builder.unit_example") }}" aria-label="{{ t("builder.unit") }}">
-  <button class="btn btn--ghost btn--icon" type="button" data-remove-field aria-label="{{ t("builder.remove_field") }}">{{ icon("trash-2") }}</button>
+  {# The only row can't be removed (a path needs a field): the button is disabled and
+     says why on hover. app.js keeps this right as rows are added and removed. #}
+  <button class="btn btn--ghost btn--icon" type="button" data-remove-field aria-label="{{ t("builder.remove_field") }}"
+          data-only-title="{{ t("builder.keep_one_field") }}"
+          {%- if only %} disabled title="{{ t("builder.keep_one_field") }}"{% endif %}>{{ icon("trash-2") }}</button>
   {% if error %}<p class="form-error field-error field-row__error" id="row-error-{{ index }}" role="alert">{{ error }}</p>{% endif %}
 </div>
 {% endmacro %}
@@ -39,7 +43,7 @@
   <fieldset class="builder__fields">
     <legend class="field__label">{{ t("builder.fields") }}</legend>
     <div class="field-rows" data-field-rows data-max="{{ max_fields }}">
-      {% for label, field_type, unit, error in rows %}{{ field_row(label, field_type, unit, error, loop.index) }}{% endfor %}
+      {% for label, field_type, unit, error in rows %}{{ field_row(label, field_type, unit, error, loop.index, rows | length == 1) }}{% endfor %}
     </div>
     <template data-field-row-template>{{ field_row() }}</template>
     <button class="btn btn--ghost" type="button" data-add-field>{{ icon("plus") }}{{ t("builder.add_field") }}</button>

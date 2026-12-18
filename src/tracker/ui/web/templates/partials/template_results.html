@@ -27,8 +27,14 @@
 </div>
 {% endif %}
 
+{% if query_taken %}
+{# The searched name is already one of the user's paths: say so, instead of offering
+   to make it again (that could only end in "you already have…"). #}
+<p class="muted results__note">{{ icon("check") }}{{ t("categories.query_taken", query=query) }}</p>
+{% else %}
 <button class="custom-cta" type="button"
         hx-get="/categories/custom?name={{ query | urlencode }}" hx-target="#category-dialog-body">
   {{ icon("sparkles") }}
   {% if query %}{{ t("categories.custom_named", query=query) }}{% else %}{{ t("categories.custom") }}{% endif %}
 </button>
+{% endif %}

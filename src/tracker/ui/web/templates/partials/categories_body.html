@@ -30,8 +30,10 @@
           {% endfor %}
         </ul>
         {% if card.can_have_goal %}
-        {# The daily goal: shown, and changed in a small fold. Empty + save = no goal. #}
-        <details class="goal-editor">
+        {# The daily goal: shown, and changed in a small fold. Empty + save = no goal.
+           After a mistake the fold stays open, with what was typed and the message under it. #}
+        {% set mistake = goal_error if goal_error and goal_error.name == card.name else none %}
+        <details class="goal-editor"{% if mistake %} open{% endif %}>
           <summary class="goal-editor__summary">
             {{ icon("target") }}
             <span>{{ t("goal.daily_value", goal=card.goal_text) if card.goal else t("goal.none") }}</span>
@@ -40,8 +42,9 @@
           <form class="goal-editor__form" hx-post="/categories/goal"
                 hx-target="#categories-body" hx-swap="outerHTML">
             <input type="hidden" name="name" value="{{ card.name }}">
-            <input class="input goal-editor__input" name="goal" value="{{ card.goal }}" dir="ltr"
-                   inputmode="decimal" aria-label="{{ t("goal.daily") }}"{% if card.goal_example %} placeholder="{{ card.goal_example }}"{% endif %}>
+            <input class="input goal-editor__input" name="goal" value="{{ mistake.typed if mistake else card.goal }}" dir="ltr"
+                   inputmode="decimal" aria-label="{{ t("goal.daily") }}"{% if card.goal_example %} placeholder="{{ card.goal_example }}"{% endif %}
+                   {%- if mistake %} aria-invalid="true" aria-describedby="goal-error-{{ loop.index }}"{% endif %}>
             <span class="muted">{{ card.goal_unit }} {{ t("goal.per_day") }}</span>
             <button class="btn btn--primary btn--small" type="submit">{{ t("save") }}</button>
             {% if card.goal %}
@@ -49,6 +52,7 @@
                     hx-post="/categories/goal" hx-vals='{{ {"name": card.name, "goal": ""} | tojson }}'
                     hx-target="#categories-body" hx-swap="outerHTML">{{ t("goal.remove") }}</button>
             {% endif %}
+            {% if mistake %}<p class="form-error field-error goal-editor__error" id="goal-error-{{ loop.index }}" role="alert">{{ mistake.message }}</p>{% endif %}
           </form>
         </details>
         {% endif %}

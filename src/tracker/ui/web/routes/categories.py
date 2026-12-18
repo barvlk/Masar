@@ -10,7 +10,8 @@ and a toast. Re-drawing the body keeps every part in step (a template added from
 gallery leaves the gallery and joins "your categories") without the page reloading.
 """
 
-from collections.abc import Callable
+import re
+from collections.abc import Callable, Iterable
 from datetime import date
 
 from fastapi import APIRouter, Depends, Request
@@ -54,8 +55,11 @@ def search(request: Request, q: str = "", username: str = CurrentUser) -> HTMLRe
 async def add_template(request: Request, username: str = CurrentUser) -> HTMLResponse:
     """Add a template to the user's categories."""
     form = await request.form()
+    name = str(form.get("name", ""))
     try:
-        added = categories.add_template(username, str(form.get("name", "")))
+        # "Sleep" shows as "نوم": a custom path called "نوم" is the same path to the user.
+        _refuse_same_name(username, _all_titles(name))
+        added = categories.add_template(username, name)
     except CategoryError as error:
         return _body(request, username, error=_error(error, request), add_open=True)
     lang = lang_for(request)
@@ -92,9 +96,10 @@ async def add_custom(request: Request, username: str = CurrentUser) -> HTMLRespo
         )
     )
     name_error = None if name.strip() else labels.t("builder.name_missing", lang)
+    # With one row only, "or remove the field" would be wrong: the last one can't go.
+    missing = "builder.field_name_missing_only" if len(rows) == 1 else "builder.field_name_missing"
     row_errors = [
-        None if label.strip() else labels.t("builder.field_name_missing", lang)
-        for label, _type, _unit in rows
+        None if label.strip() else labels.t(missing, lang) for label, _type, _unit in rows
     ]
     if name_error or any(row_errors):
         return _builder_again(request, name, rows, row_errors, name_error=name_error)
@@ -104,10 +109,16 @@ async def add_custom(request: Request, username: str = CurrentUser) -> HTMLRespo
         for label, field_type, unit in rows
     ]
     try:
+        _refuse_same_name(username, [name])
         fields = categories.fields_from_labels(specs)
         added = categories.add_custom_category(username, name, fields)
     except CategoryError as error:
-        return _builder_again(request, name, rows, row_errors, error=_error(error, request))
+        message = _error(error, request)
+        if _is_about_the_name(error):
+            # Next to the name box (and focused by app.js), not at the top of the window,
+            # where it was out of sight while the user was down at the button.
+            return _builder_again(request, name, rows, row_errors, name_error=message)
+        return _builder_again(request, name, rows, row_errors, error=message)
     toast = labels.t("categories.added", lang_for(request), name=added.name)
     response = _body(request, username, toast=toast)
     response.headers["HX-Trigger"] = "close-dialog"
@@ -119,10 +130,15 @@ async def set_goal(request: Request, username: str = CurrentUser) -> HTMLRespons
     """Set or remove (empty goal) a path's daily goal, then redraw the body + a toast."""
     form = await request.form()
     goal = str(form.get("goal", ""))
+    name = str(form.get("name", ""))
     try:
-        changed = categories.set_daily_goal(username, str(form.get("name", "")), goal)
+        changed = categories.set_daily_goal(username, name, goal)
     except CategoryError as error:
-        return _body(request, username, error=_error(error, request))
+        # The message goes INSIDE that path's tile, its goal form stays open, and what
+        # was typed stays in the box (before, the form closed and the message was at the
+        # top of the page, far from the box it was about).
+        goal_error = {"name": name, "message": _error(error, request), "typed": goal}
+        return _body(request, username, goal_error=goal_error)
     key = "goal.saved" if changed.daily_goal is not None else "goal.removed"
     return _body(request, username, toast=labels.t(key, lang_for(request)))
 
@@ -161,16 +177,19 @@ def _body(
     toast: str | None = None,
     error: str | None = None,
     add_open: bool = False,
+    goal_error: dict | None = None,
 ) -> HTMLResponse:
     """The page body, re-drawn, with an optional toast (good news) or error line.
 
     add_open keeps the "add" list unfolded (after adding from it).
+    goal_error ({name, message, typed}) shows a goal mistake inside that path's tile.
     """
     context = {
         **_body_context(username, lang_for(request)),
         "toast": toast,
         "error": error,
         "add_open": add_open,
+        "goal_error": goal_error,
     }
     return templates.TemplateResponse(request, "partials/categories_body.html", context)
 
@@ -226,6 +245,7 @@ def _body_context(username: str, lang: str) -> dict:
         "toast": None,
         "error": None,
         "add_open": False,
+        "goal_error": None,
         **_results_context(username, "", lang),
     }
 
@@ -243,6 +263,9 @@ def _results_context(username: str, query: str, lang: str) -> dict:
         "query": query.strip(),
         "mode": mode,
         "results": [_template_card(name, name.casefold() in taken, lang) for name in names],
+        # The searched name is already one of the user's paths ("نوم" = Sleep too):
+        # no "make «نوم» a custom path" button, which would only end in an error.
+        "query_taken": bool(query.strip()) and _same_name_path(username, [query]) is not None,
     }
 
 
@@ -266,7 +289,7 @@ def _goal_fields(category: Category, lang: str) -> dict:
         "can_have_goal": main.type == "number",
         "goal": format_number(goal) if goal is not None else "",
         "goal_text": format_amount(goal, main, lang) if goal is not None else "",
-        "goal_unit": labels.unit_label(main.unit, lang),
+        "goal_unit": labels.amount_word(main, lang),  # never empty (no unit: the field name)
         # The example in the empty box follows the unit (8 hours, 120 minutes...).
         "goal_example": units.goal_example(main.unit),
     }
@@ -289,6 +312,55 @@ def _field_chip(field: Field, lang: str) -> dict:
         "type": labels.field_type_label(field.type, lang),
         "icon": labels.field_type_icon(field.type),
     }
+
+
+def _all_titles(name: str) -> list[str]:
+    """A path's name as stored and as shown in each language: Sleep, نوم."""
+    return [name, labels.category_name(name, "ar"), labels.category_name(name, "en")]
+
+
+def _same_name_path(username: str, names: Iterable[str]) -> Category | None:
+    """The user's path (archived ones too) that any of `names` would be confused with.
+
+    Compared the way the user reads them: spaces tidied, case ignored, and each path
+    under ALL its names (a template is "Sleep" in English and "نوم" in Arabic).
+    core/categories.py checks the stored name too; this adds the translated names,
+    which only the web interface knows.
+    """
+    wanted = {categories.name_key(name) for name in names if name.strip()}
+    for path in categories.list_categories(username, include_archived=True):
+        if wanted & {categories.name_key(title) for title in _all_titles(path.name)}:
+            return path
+    return None
+
+
+def _refuse_same_name(username: str, names: Iterable[str]) -> None:
+    """Raise the usual "you already have…" CategoryError if a name is taken in any language."""
+    path = _same_name_path(username, names)
+    if path is None:
+        return
+    message = (
+        categories.CATEGORY_IN_ARCHIVE_ERROR if path.archived else categories.CATEGORY_EXISTS_ERROR
+    )
+    raise CategoryError(message.format(name=path.name))
+
+
+# Messages about the path's NAME (shown next to the name box, not at the top).
+_NAME_MESSAGES = (
+    categories.CATEGORY_NAME_ERROR,
+    categories.CATEGORY_NAME_CHARS_ERROR,
+    categories.CATEGORY_EXISTS_ERROR,
+    categories.CATEGORY_IN_ARCHIVE_ERROR,
+)
+
+
+def _is_about_the_name(error: CategoryError) -> bool:
+    """True if this error is about the path's name. "{name}" in a message matches any text."""
+    for message in _NAME_MESSAGES:
+        pattern = re.escape(message).replace(re.escape("{name}"), ".+")
+        if re.fullmatch(pattern, str(error)):
+            return True
+    return False
 
 
 def _error(error: CategoryError, request: Request) -> str:

@@ -113,8 +113,8 @@ UNIT_MAX: Final[dict[str, int]] = {
 }
 # Units of TIME: a day has only 24 hours, so for these the TOTAL of one field over
 # one day is checked too (20 hours of sleep + another 10 the same day is refused).
-# They must also be ABOVE 0: "0 minutes of study" isn't studying, yet it would count
-# the day in the streak and in "your week".
+# Every unit in UNIT_MAX must also be ABOVE 0: "0 minutes of study" isn't studying,
+# yet it would count the day in the streak and in "your week" (core/units.allows_zero).
 TIME_UNITS: Final[frozenset[str]] = frozenset({"minutes", "hours"})
 # Profile (set at sign-up): the name we call the user by, their age and gender.
 # Age and gender let later steps suggest categories; they are never shown to anyone else.

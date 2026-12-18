@@ -53,11 +53,12 @@ def is_time(unit: str | None) -> bool:
 
 
 def allows_zero(unit: str | None) -> bool:
-    """False for time units (0 minutes isn't an activity); True for the rest.
+    """False for the units we know (0 minutes, 0 cups, 0 pages isn't something you did).
 
-    A unit the user made up may well mean "0 is the goal" (0 cigarettes, 0 sodas).
+    True for a unit the user made up, or no unit: it may well mean "0 is the goal"
+    (0 cigarettes, 0 sodas), or a side count like "breaks: 0".
     """
-    return not is_time(unit)
+    return unit_key(unit) is None
 
 
 def in_range(number: float, unit: str | None) -> bool:

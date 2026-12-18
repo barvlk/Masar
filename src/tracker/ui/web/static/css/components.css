@@ -605,6 +605,12 @@ p {
   min-height: 2.25rem;
 }
 
+/* A goal mistake: its own line, right under the box it is about, inside the tile. */
+.goal-editor__error {
+  flex-basis: 100%;
+  margin: 0;
+}
+
 /* This week's total, a quiet line under today's summary. */
 .card-week {
   display: flex;
@@ -1729,10 +1735,13 @@ ul.form-error {
 }
 
 /* The save bar sits in the page, right under the options it is about: it never floats
-   over a setting (it used to cover "language"). Hidden = display: none, so it takes
-   NO space either (it used to leave an empty gap above the account card). */
+   over a setting (it used to cover "language"). Hidden = invisible but still in its
+   place (visibility, not display: none): when it appeared or went away, everything
+   under it moved, and the page jumped. Now the space is always kept. */
 .save-bar {
-  display: none;
+  display: flex;
+  visibility: hidden;
+  opacity: 0;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
@@ -1745,8 +1754,21 @@ ul.form-error {
 }
 
 .save-bar.is-visible {
-  display: flex;
+  visibility: visible;
+  opacity: 1;
   animation: toast-in var(--motion-normal) var(--ease);
+}
+
+/* "Look here": while the user tries to leave with unsaved changes, the bar's border
+   lights up in the accent color (app.js also shakes it, unless motion is reduced). */
+.save-bar.is-calling {
+  border-color: var(--accent);
+  transition: border-color var(--motion-normal) var(--ease);
+}
+
+/* A small window (a question), not a full sheet. */
+.sheet--small {
+  max-width: 28rem;
 }
 
 /* ---------- Toast ---------- */
@@ -1758,7 +1780,11 @@ ul.form-error {
   /* Centered in BOTH directions: stretched edge to edge, then its items centered.
      (Moving it by half its width only works in one direction.) */
   inset-inline: 0;
-  z-index: 10;
+  /* On a wide screen, the toasts sit over the CONTENT column, at its top center, always
+     in the same place (centered over the whole window, they landed over the middle of
+     the cards). The phone rule below puts them back to the full width. */
+  inset-inline-start: var(--sidebar-width);
+  z-index: 50; /* above everything on the page (sticky bars, the save bar) */
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -1787,12 +1813,19 @@ ul.form-error {
 }
 
 /* A toast with an "undo" button: clickable (the toast area itself lets clicks
-   through), and it stays 6 seconds instead of 2.5, so there is time to press it. */
+   through), and it stays 8 seconds instead of 2.5, so there is time to press it. */
 .toast--action {
   pointer-events: auto;
   animation:
     toast-drop-in var(--motion-normal) var(--ease),
-    toast-drop-out var(--motion-normal) var(--ease) 6s forwards;
+    toast-drop-out var(--motion-normal) var(--ease) 8s forwards;
+}
+
+/* While the mouse is on it (or the keyboard is on its button), the countdown waits:
+   paused animations don't move on, so the fade-out starts only after leaving. */
+.toast--action:hover,
+.toast--action:focus-within {
+  animation-play-state: paused;
 }
 
 .toast__undo {
@@ -1908,6 +1941,7 @@ ul.form-error {
 
   .toasts {
     inset-block-start: var(--space-3);
+    inset-inline-start: 0; /* no sidebar on a phone: the full width */
   }
 
   .save-bar {

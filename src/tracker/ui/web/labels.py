@@ -164,6 +164,13 @@ TEXTS: dict[str, tuple[str, str]] = {
     "settings.font.large": ("كبير", "Large"),
     "settings.language": ("اللغة", "Language"),
     "settings.unsaved": ("عندك تغييرات ما انحفظت", "You have unsaved changes"),
+    "settings.unsaved_leave": (
+        "لو طلعت الحين، تضيع التغييرات اللي سويتها في المظهر.",
+        "If you leave now, your changes to the look are lost.",
+    ),
+    "settings.save_and_go": ("احفظ وكمّل", "Save and go"),
+    "settings.discard_and_go": ("تجاهل وكمّل", "Discard and go"),
+    "settings.stay": ("ارجع", "Stay"),
     "settings.account": ("الحساب", "Account"),
     "settings.name": ("الاسم", "Name"),
     "settings.age": ("العمر", "Age"),
@@ -388,6 +395,10 @@ TEXTS: dict[str, tuple[str, str]] = {
     ),
     "categories.suggested": ("مقترح لك", "Suggested for you"),
     "categories.taken": ("عندك", "Added"),
+    "categories.query_taken": (
+        "عندك مسار اسمه «{query}». تلقاه فوق في مساراتك.",
+        "You already have a path named “{query}”. It's above, in your paths.",
+    ),
     "categories.custom_named": (
         "سوّ «{query}» مسار خاص بحقولك",
         "Build “{query}” as your own path",
@@ -417,6 +428,12 @@ TEXTS: dict[str, tuple[str, str]] = {
     "builder.field_name_missing": (
         "اكتب اسم الحقل، أو شيل الحقل.",
         "Type a field name, or remove the field.",
+    ),
+    # The only row can't be removed (a path needs a field), so don't suggest it.
+    "builder.field_name_missing_only": ("اكتب اسم الحقل.", "Type a field name."),
+    "builder.keep_one_field": (
+        "المسار يحتاج حقل واحد على الأقل",
+        "A path needs at least one field",
     ),
     "builder.submit": ("أضف المسار", "Add path"),
 }
@@ -568,6 +585,15 @@ def field_type_label(field_type: str, lang: str) -> str:
 def field_type_icon(field_type: str) -> str:
     """The icon of a field type, the same in every language."""
     return FIELD_TYPES[field_type][1]
+
+
+def amount_word(field: Field, lang: str) -> str:
+    """The word after a number of this field: its unit, or (no unit) the field's own name.
+
+    "8 ساعة باليوم", and for a field "كتب" with no unit "2 كتب باليوم" instead of
+    "2 باليوم", which read as if a word was missing.
+    """
+    return unit_label(field.unit, lang) or field_title(field, lang)
 
 
 def unit_label(unit: str | None, lang: str) -> str:

@@ -194,7 +194,7 @@ def _goal_form(
         "title": labels.category_name(path.name, lang),
         "icon_name": labels.CATEGORY_ICONS.get(path.name, labels.DEFAULT_CATEGORY_ICON),
         "field_label": labels.field_title(main, lang),
-        "unit": labels.unit_label(main.unit, lang),
+        "unit": labels.amount_word(main, lang),  # never empty: no unit -> the field's name
         # The example comes from the field's own unit: 8 for hours, 120 for minutes.
         # (It was always "120", copied from Study, so Sleep suggested 120 hours.)
         "example": units.goal_example(main.unit),
@@ -550,8 +550,10 @@ def _week_summary(main: Field, week: list[Entry], lang: str) -> str | None:
         days = len({entry.date for entry in week})
         return labels.t("week.stat_days", lang, days=count_phrase(days, "day", lang))
     total = sum(float(e.values[main.name]) for e in week if main.name in e.values)
-    if main.unit is not None and count_phrase(total, main.unit, lang) is None:
-        label = labels.field_title(main, lang)  # a unit the user typed: name the field
+    if main.unit is None or count_phrase(total, main.unit, lang) is None:
+        # No unit, or one the user typed: name the field ("الأسبوع، كتب: 2"), because
+        # "الأسبوع: 2" alone didn't say 2 of what.
+        label = labels.field_title(main, lang)
         return labels.t("week.stat_labeled", lang, label=label, amount=format_number(total))
     return labels.t("week.stat", lang, value=format_total(total, main, lang))
 

@@ -98,17 +98,19 @@ def test_decimals_and_the_exact_limit_are_accepted(unit: str, raw: str) -> None:
     assert 0 < parse_value("number", raw, unit) <= config.UNIT_MAX[unit]
 
 
-@pytest.mark.parametrize("unit", ["hours", "minutes", "دقايق", "ساعات"])
+@pytest.mark.parametrize(
+    "unit", ["hours", "minutes", "دقايق", "ساعات", "cups", "pages", "lessons", "steps"]
+)
 @pytest.mark.parametrize("raw", ["0", "0.0", "٠", ".0"])
-def test_zero_time_is_refused(unit: str, raw: str) -> None:
+def test_zero_is_refused_for_known_units(unit: str, raw: str) -> None:
     """The bug: "0 minutes of study" was saved and counted the day in the streak."""
     with pytest.raises(ValidationError, match=re.escape(validation.ZERO_ERROR)):
         parse_value("number", raw, unit)
 
 
-@pytest.mark.parametrize("unit", ["cups", "pages", "km", None])
-def test_zero_is_fine_for_units_that_aren_t_time(unit: str | None) -> None:
-    """0 cigarettes or 0 cups can be a real answer."""
+@pytest.mark.parametrize("unit", ["سجارة", "km", None])
+def test_zero_is_fine_for_the_user_s_own_units(unit: str | None) -> None:
+    """0 cigarettes can be the best answer of the day."""
     assert parse_value("number", "0", unit) == 0
 
 

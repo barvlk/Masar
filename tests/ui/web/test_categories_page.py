@@ -159,7 +159,7 @@ def test_row_without_a_name_gets_its_own_message(client: TestClient) -> None:
     the field is there, only its name is missing. Now the row itself says so."""
     response = custom(client, "قراءتي", ("الصفحات", "number", ""), ("", "text", ""))
     assert "اكتب اسم الحقل، أو شيل الحقل." in response.text
-    assert "المسار يحتاج" not in response.text
+    assert "المسار يحتاج من 1 إلى" not in response.text  # not the "1-10 fields" message
     # The empty box (the 2nd row) is the red one, pointing at its own message.
     assert 'aria-invalid="true" aria-describedby="row-error-2"' in response.text
     assert 'id="row-error-2"' in response.text
@@ -320,3 +320,76 @@ def test_cannot_set_someone_elses_goal(client: TestClient) -> None:
 def test_goal_needs_the_csrf_token(client: TestClient) -> None:
     del client.headers["X-CSRF-Token"]
     assert client.post("/categories/goal", data={"name": "Study", "goal": "1"}).status_code == 403
+
+
+# ---------------- same names, errors in place, the last field (fix batch 2) ----------------
+
+
+def test_a_custom_path_can_t_take_a_template_s_arabic_name(client: TestClient) -> None:
+    """The bug: "نوم" (custom) next to Sleep, which also shows as "نوم"."""
+    categories.add_template("ali", "Sleep")
+    response = custom(client, "  نوم ", ("الساعات", "number", "ساعة"))
+    assert "عندك مسار اسمه" in response.text
+    assert 'aria-invalid="true" aria-describedby="name-error"' in response.text  # next to the name
+    assert [c.name for c in categories.list_categories("ali")].count("نوم") == 0
+
+
+def test_a_template_can_t_join_a_custom_path_of_the_same_name(client: TestClient) -> None:
+    custom(client, "نوم", ("الساعات", "number", "ساعة"))
+    client.post("/categories/templates", data={"name": "Sleep"})
+    assert "Sleep" not in [c.name for c in categories.list_categories("ali")]
+
+
+@pytest.mark.parametrize("typed", ["study", " STUDY ", "مذاكرة", "  مذاكرة  "])
+def test_same_name_ignores_spaces_case_and_language(client: TestClient, typed: str) -> None:
+    response = custom(client, typed, ("x", "number", ""))
+    assert "عندك مسار اسمه" in response.text
+
+
+def test_extra_inner_spaces_are_the_same_name(client: TestClient) -> None:
+    custom(client, "قراءة يومية", ("x", "number", ""))
+    response = custom(client, "قراءة    يومية", ("x", "number", ""))
+    assert "عندك مسار اسمه" in response.text
+
+
+def test_search_for_a_name_i_have_offers_no_custom_button(client: TestClient) -> None:
+    """Study is ali's: searching "مذاكرة" shows "you have it", not "make «مذاكرة»"."""
+    html = client.get("/categories/search", params={"q": "مذاكرة"}).text
+    assert "عندك مسار اسمه «مذاكرة»" in html
+    assert "custom-cta" not in html
+    other = client.get("/categories/search", params={"q": "رسم"}).text
+    assert "custom-cta" in other
+
+
+def test_a_goal_mistake_stays_in_its_tile_with_what_was_typed(client: TestClient) -> None:
+    response = client.post("/categories/goal", data={"name": "Study", "goal": "5000"})
+    html = response.text
+    tile = html[html.index('value="Study"') :]
+    tile = tile[: tile.index("</article>")]
+    assert 'value="5000"' in tile  # what was typed stays
+    assert 'aria-invalid="true"' in tile
+    assert "وبحد أقصى 1,440 دقيقة" in tile
+    assert '<p class="form-error" role="alert">' not in html  # not at the top any more
+    start = html.rfind("<details", 0, html.index('value="Study"'))
+    assert html[start : html.index(">", start)].endswith(" open")  # the fold stays open
+
+
+def test_the_only_field_row_can_t_be_removed_and_isn_t_told_to(client: TestClient) -> None:
+    response = custom(client, "قراءتي", ("", "number", ""))
+    assert "اكتب اسم الحقل." in response.text
+    assert "أو شيل الحقل" not in response.text
+    assert "data-remove-field" in response.text
+    row = response.text[response.text.index("data-remove-field") :]
+    assert " disabled" in row[: row.index(">")]
+
+
+def test_a_number_field_without_a_unit_names_itself(client: TestClient) -> None:
+    """The bug: "الأسبوع: 2" and "باليوم" with nothing before it."""
+    custom(client, "كتبي", ("كتب", "number", ""))
+    html = client.get("/categories").text
+    assert "كتب باليوم" in html
+    log = client.post(
+        "/today/log", data={"_category": "كتبي", "field_1": "other", "field_1__other": "2"}
+    )
+    assert log.status_code == 200
+    assert "الأسبوع، كتب: 2" in client.get("/today").text

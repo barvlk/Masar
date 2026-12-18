@@ -626,6 +626,6 @@ def test_zero_minutes_of_study_is_not_saved_and_not_a_streak(client: TestClient)
     assert entries.list_entries("ali", "Study") == []
 
 
-def test_a_box_for_a_unit_that_allows_zero_says_0(client: TestClient) -> None:
+def test_water_cups_must_be_above_zero_too(client: TestClient) -> None:
     categories.add_template("ali", "Water")
-    assert "(0 – 50)" in client.get("/today/log", params={"category": "Water"}).text
+    assert "(أكبر من 0 وحتى 50)" in client.get("/today/log", params={"category": "Water"}).text

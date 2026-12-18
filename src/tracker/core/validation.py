@@ -18,7 +18,7 @@ FieldValue = float | int | bool | str
 REQUIRED_ERROR = "A value is required."
 NUMBER_ERROR = "Enter a number, like 45 or 7.5."
 NEGATIVE_ERROR = "The number can't be negative."
-ZERO_ERROR = "The number must be above 0."  # time units: 0 minutes isn't an activity
+ZERO_ERROR = "The number must be above 0."  # known units: 0 minutes isn't an activity
 # Filled with the field's own limit (24 for hours, 1,440 for minutes...): see core/units.py.
 NUMBER_TOO_BIG_ERROR = "The number can be at most {maximum}."
 SCALE_ERROR = f"Enter a whole number from {config.SCALE_MIN} to {config.SCALE_MAX}."

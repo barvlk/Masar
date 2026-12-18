@@ -228,14 +228,39 @@ def test_english_error_messages(anon: TestClient) -> None:
 # ---------------- bug 4: the save bar never covers a setting ----------------
 
 
-def test_save_bar_sits_in_the_page_and_takes_no_space_when_hidden() -> None:
-    """It used to float (sticky) over the language choice, and to keep an empty gap."""
+def test_save_bar_keeps_its_place_so_the_page_never_jumps() -> None:
+    """It used to float over the language choice (sticky), then to vanish with
+    display: none, which made the page jump each time it came or went. Now it is hidden
+    with visibility, so its space stays the same."""
     from tracker.ui.web.templating import STATIC_DIR
 
     css = (STATIC_DIR / "css" / "components.css").read_text(encoding="utf-8")
     block = css[css.index(".save-bar {") : css.index("}", css.index(".save-bar {"))]
-    assert "display: none" in block
+    assert "visibility: hidden" in block
+    assert "display: none" not in block
     assert "sticky" not in block and "fixed" not in block
+    shown = css[css.index(".save-bar.is-visible {") :]
+    assert "display" not in shown[: shown.index("}")]  # only visibility/opacity change
+
+
+def test_leaving_with_changes_has_its_own_window(client: TestClient) -> None:
+    """Our window with three clear choices, instead of a click that seemed to do nothing."""
+    html = client.get("/settings").text
+    assert 'id="unsaved-dialog"' in html
+    for marker in ("data-unsaved-save", "data-unsaved-discard", "data-close-dialog"):
+        assert marker in html[html.index('id="unsaved-dialog"') :]
+    assert "احفظ وكمّل" in html and "تجاهل وكمّل" in html
+
+
+def test_toasts_stay_over_the_content_and_wait_under_the_pointer() -> None:
+    from tracker.ui.web.templating import STATIC_DIR
+
+    css = (STATIC_DIR / "css" / "components.css").read_text(encoding="utf-8")
+    toasts = css[css.index(".toasts {") : css.index("}", css.index(".toasts {"))]
+    assert "inset-inline-start: var(--sidebar-width)" in toasts
+    action = css[css.index(".toast--action {") : css.index("}", css.index(".toast--action {"))]
+    assert "8s forwards" in action
+    assert ".toast--action:hover" in css and "animation-play-state: paused" in css
 
 
 def test_save_bar_comes_right_after_the_options(client: TestClient) -> None:
