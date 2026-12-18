@@ -1,0 +1,66 @@
+{# The library's body: the filters and the list. The page includes it, and after a
+   resource is added the server answers with it again (outerHTML), with a toast. #}
+<div id="library-body">
+  {% if toast %}
+    {% set message = toast %}
+    <div hx-swap-oob="beforeend:#toasts">{% include "partials/toast.html" %}</div>
+  {% endif %}
+  {% if filters %}
+  <nav class="filters" aria-label="{{ t("library.filter") }}">
+    <a class="filter" href="/library{% if all_href %}?{{ all_href | urlencode }}{% endif %}"
+       {% if not chosen %}aria-current="true"{% endif %}>{{ t("library.all") }}</a>
+    {% for item in filters %}
+    <a class="filter{% if item.archived %} filter--archived{% endif %}" href="/library?{{ item.href | urlencode }}"
+       {% if item.current %}aria-current="true"{% endif %}>{{ icon(item.icon) }}{{ item.title }}</a>
+    {% endfor %}
+    <a class="filter filter--switch" href="/library{% if archived_href %}?{{ archived_href | urlencode }}{% endif %}">
+      {{ icon("archive") }}{{ t("library.hide_archived") if archived else t("library.show_archived") }}
+    </a>
+  </nav>
+  {% endif %}
+
+  {% if resources %}
+  <ul class="resources">
+    {% for item in resources %}
+    <li class="card resource">
+      <div class="resource__head">
+        <h2 class="resource__title">
+          {% if item.url %}
+          {# A new tab, and noopener/noreferrer: the other site can't reach back into
+             this page (window.opener) or learn our address. #}
+          <a href="{{ item.url }}" target="_blank" rel="noopener noreferrer">{{ item.title }}</a>
+          {% else %}
+          {{ item.title }}
+          {% endif %}
+        </h2>
+        <span class="stars" role="img" aria-label="{{ item.rating_text }}">
+          {% for star in [1, 2, 3, 4, 5] %}<span class="star{% if item.rating and star <= item.rating %} star--on{% endif %}">{{ icon("star") }}</span>{% endfor %}
+        </span>
+      </div>
+      {% if item.host %}<p class="resource__host muted" dir="ltr">{{ item.host }}</p>{% endif %}
+      {% if item.note %}<p class="resource__note">{{ item.note }}</p>{% endif %}
+      <p class="chip resource__path">{{ icon(item.path_icon) }}{{ item.path_title }}{% if item.path_archived %} · {{ t("library.archived") }}{% endif %}</p>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <div class="empty">
+    <span class="icon-badge icon-badge--big">{{ icon("library-big") }}</span>
+    {% if has_any %}
+    {# There are resources, just none for this filter. #}
+    <p><strong>{{ t("library.none_here") }}</strong></p>
+    {% else %}
+    <p><strong>{{ t("library.empty") }}</strong></p>
+    {% if can_add %}
+    <p class="muted">{{ t("library.empty_text") }}</p>
+    <button class="btn btn--primary" type="button" hx-get="/library/new"
+            hx-target="#resource-dialog-body">{{ icon("plus") }}{{ t("library.add_first") }}</button>
+    {% else %}
+    {# A resource belongs to a path: without any path, there is nowhere to put one. #}
+    <p class="muted">{{ t("library.needs_path") }}</p>
+    <a class="btn btn--secondary" href="/categories">{{ icon("layout-grid") }}{{ t("library.go_paths") }}</a>
+    {% endif %}
+    {% endif %}
+  </div>
+  {% endif %}
+</div>

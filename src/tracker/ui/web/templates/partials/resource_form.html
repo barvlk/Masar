@@ -1,0 +1,76 @@
+{# Add a resource: the path, a title (the only thing required), a link, a rating and a note.
+   After a mistake the window comes back with what was typed, and each message sits
+   under ITS field (errors.title, errors.url...), not at the top.
+   The limits here (maxlength, required, type="url") only help the browser warn early;
+   the server checks everything again (core/resources.py).
+   method + action + csrf_token: without HTMX this is still a normal POST, answered by a
+   redirect back to /library. #}
+<form class="quick-log" method="post" action="/library/new"
+      hx-post="/library/new" hx-target="#library-body" hx-swap="outerHTML">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  {# The filter that was open, so the library comes back the way it was. #}
+  <input type="hidden" name="_filter" value="{{ filter or '' }}">
+  <header class="quick-log__header">
+    <h2 class="card__title">{{ icon("library-big") }}{{ t("library.add") }}</h2>
+    <button class="btn btn--ghost btn--icon" type="button" data-close-dialog aria-label="{{ t("close") }}">{{ icon("x") }}</button>
+  </header>
+
+  {% if errors.form %}<p class="form-error" role="alert">{{ errors.form }}</p>{% endif %}
+
+  <label class="field">
+    <span class="field__label">{{ t("library.path") }}</span>
+    {# Each path carries its own examples: app.js puts them in the boxes when it is picked. #}
+    <select class="input" name="path" data-resource-path{% if errors.path %} aria-invalid="true" aria-describedby="error-path"{% endif %}>
+      {% for path in paths %}
+      <option value="{{ path.value }}" data-title-example="{{ path.title_example }}" data-note-example="{{ path.note_example }}"
+              {% if path.value == typed.path %}selected{% endif %}>{{ path.title }}</option>
+      {% endfor %}
+    </select>
+    {% if errors.path %}<span class="form-error field-error" id="error-path" role="alert">{{ errors.path }}</span>{% endif %}
+  </label>
+
+  <label class="field">
+    <span class="field__label">{{ t("library.res_title") }}</span>
+    <input class="input" name="title" value="{{ typed.title }}" maxlength="{{ title_max }}" required autofocus
+           placeholder="{{ title_example }}" data-title-box
+           {%- if errors.title %} aria-invalid="true" aria-describedby="error-title"{% endif %}>
+    {% if errors.title %}<span class="form-error field-error" id="error-title" role="alert">{{ errors.title }}</span>{% endif %}
+  </label>
+
+  <label class="field">
+    <span class="field__label">{{ t("library.link") }} <span class="muted">{{ t("optional") }}</span></span>
+    {# dir="ltr": a link reads left to right even on an Arabic page. #}
+    <input class="input" type="url" name="url" value="{{ typed.url }}" maxlength="{{ url_max }}" dir="ltr"
+           inputmode="url" placeholder="https://" autocomplete="off"
+           {%- if errors.url %} aria-invalid="true" aria-describedby="error-url"{% endif %}>
+    {% if errors.url %}<span class="form-error field-error" id="error-url" role="alert">{{ errors.url }}</span>{% endif %}
+  </label>
+
+  <div class="field">
+    <span class="field__label" id="rating-label">{{ t("library.your_rating") }} <span class="muted">{{ t("optional") }}</span></span>
+    {# Radios that look like buttons (the .chips style of the quick log). "Not yet" is a
+       real choice too: you often save something before trying it. #}
+    <div class="chips" role="radiogroup" aria-labelledby="rating-label"
+         {%- if errors.rating %} aria-describedby="error-rating"{% endif %}>
+      <input type="radio" name="rating" id="rating-none" value="" {% if not typed.rating %}checked{% endif %}>
+      <label for="rating-none">{{ t("library.not_yet") }}</label>
+      {% for value in ["1", "2", "3", "4", "5"] %}
+      <input type="radio" name="rating" id="rating-{{ value }}" value="{{ value }}" {% if typed.rating == value %}checked{% endif %}>
+      <label for="rating-{{ value }}" aria-label="{{ t("library.rating", rating=value) }}">{{ value }} {{ icon("star") }}</label>
+      {% endfor %}
+    </div>
+    {% if errors.rating %}<span class="form-error field-error" id="error-rating" role="alert">{{ errors.rating }}</span>{% endif %}
+  </div>
+
+  <label class="field">
+    <span class="field__label">{{ t("library.note") }} <span class="muted">{{ t("optional") }}</span></span>
+    <textarea class="input" name="note" rows="2" maxlength="{{ note_max }}"
+              placeholder="{{ note_example }}" data-note-box
+              {%- if errors.note %} aria-invalid="true" aria-describedby="error-note"{% endif %}>{{ typed.note }}</textarea>
+    {% if errors.note %}<span class="form-error field-error" id="error-note" role="alert">{{ errors.note }}</span>{% endif %}
+  </label>
+
+  <div class="row">
+    <button class="btn btn--primary" type="submit">{{ icon("check") }}{{ t("save") }}</button>
+  </div>
+</form>

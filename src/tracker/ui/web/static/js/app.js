@@ -403,6 +403,21 @@ document.addEventListener("change", function (event) {
   if (form) syncGoalForm(form);
 });
 
+// ---------- Add a resource: the examples follow the chosen path ----------
+// Each <option> carries its path's examples (data-title-example, data-note-example);
+// picking another path puts them in the empty boxes as placeholders. Only the hint
+// changes: what the user already typed is never touched.
+document.addEventListener("change", function (event) {
+  var select = event.target.closest("[data-resource-path]");
+  if (!select) return;
+  var option = select.selectedOptions[0];
+  var form = select.closest("form");
+  var title = form.querySelector("[data-title-box]");
+  var note = form.querySelector("[data-note-box]");
+  if (title) title.placeholder = option.dataset.titleExample;
+  if (note) note.placeholder = option.dataset.noteExample;
+});
+
 // ---------- Toasts remove themselves after fading out ----------
 document.addEventListener("animationend", function (event) {
   // Toasts and the welcome message remove themselves once they have faded out.

@@ -15,7 +15,7 @@ import re
 
 from tracker import config
 from tracker.auth import accounts, rules
-from tracker.core import categories, profile, templates, units, validation
+from tracker.core import categories, profile, resources, templates, units, validation
 from tracker.core.templates import Field
 
 LANGUAGES = ("ar", "en")
@@ -411,6 +411,24 @@ TEXTS: dict[str, tuple[str, str]] = {
         "Save any video, exercise or person that helps you, and rate it once you've tried it.",
     ),
     "library.none_here": ("ما فيه مصادر هنا.", "No resources here."),
+    "library.add": ("أضف مصدر", "Add a resource"),
+    "library.add_first": ("أضف أول مصدر", "Add your first resource"),
+    "library.needs_path": (
+        "كل مصدر يكون لمسار، وما عندك مسارات للحين.",
+        "Every resource belongs to a path, and you have none yet.",
+    ),
+    "library.go_paths": ("روح لمساراتي", "Go to My paths"),
+    "library.path": ("المسار", "Path"),
+    "library.res_title": ("العنوان", "Title"),
+    "library.title_example": ("مثل: شرح التفاضل - القناة الفلانية", "e.g. Calculus explained"),
+    "library.link": ("الرابط", "Link"),
+    "library.your_rating": ("تقييمك", "Your rating"),
+    "library.not_yet": ("ما جربته", "Not yet"),
+    "library.note": ("ملاحظة", "Note"),
+    "library.note_example": ("وش أعجبك فيه، أو وين وقفت", "What you liked, or where you stopped"),
+    "library.added": ("انضاف «{title}» للمكتبة", "“{title}” added to your library"),
+    "library.pick_path": ("اختر واحد من مساراتك.", "Pick one of your paths."),
+    "optional": ("(اختياري)", "(optional)"),
     "categories.title": ("مساراتي", "My paths"),
     "categories.lead": (
         "اختر اللي تبي تتابعه، أو سوّ مسارك الخاص بحقولك.",
@@ -710,6 +728,86 @@ def account_message(message: str, lang: str) -> str:
     if lang == "en":
         return message
     return _ACCOUNT_MESSAGES_AR.get(message, message)
+
+
+# core/resources.py messages, in Arabic. The rating one starts with "rating: " followed
+# by the scale's own message, so it is matched by its start (see resource_message).
+_RESOURCE_MESSAGES_AR = {
+    resources.TITLE_ERROR: f"العنوان من 1 إلى {config.RESOURCE_TITLE_MAX_LENGTH} حرف.",
+    resources.URL_SCHEME_ERROR: "الرابط لازم يبدأ بـ http:// أو https://",
+    resources.URL_INVALID_ERROR: "هذا ما يبدو رابط كامل، مثل https://example.com",
+    resources.URL_TOO_LONG_ERROR: f"الرابط بحد أقصى {config.URL_MAX_LENGTH} حرف.",
+    resources.NOTE_TOO_LONG_ERROR: f"الملاحظة بحد أقصى {config.TEXT_MAX_LENGTH} حرف.",
+    resources.RESOURCE_NOT_FOUND_ERROR: "ما لقينا هذا المصدر.",
+}
+_RATING_MESSAGE_AR = "التقييم من 1 إلى 5، أو «ما جربته»."
+_RATING_MESSAGE_EN = "The rating is 1 to 5, or “Not yet”."
+
+
+# The examples in the add-a-resource window, per template: (title, note), each in
+# (Arabic, English). A path the user built gets the general library.title_example /
+# library.note_example. Shown as placeholders only: never saved.
+LIBRARY_EXAMPLES: dict[str, tuple[tuple[str, str], tuple[str, str]]] = {
+    "Study": (
+        ("شرح التفاضل - قناة الرياضيات", "Calculus explained - a math channel"),
+        ("الدرس الثالث أوضح شرح لقيته", "Lesson 3 is the clearest one I found"),
+    ),
+    "Gym": (
+        ("طريقة السكوات الصحيحة", "Proper squat form"),
+        ("خلّ الظهر مستقيم، وانزل ببطء", "Keep the back straight, go down slowly"),
+    ),
+    "Sleep": (
+        ("روتين هادي قبل النوم", "A calm bedtime routine"),
+        ("جربته أسبوع ونومي صار أعمق", "Tried it for a week, I sleep deeper"),
+    ),
+    "Courses": (
+        ("دورة بايثون للمبتدئين", "Python for beginners"),
+        ("وصلت الدرس 12", "I'm at lesson 12"),
+    ),
+    "Gaming": (
+        ("دليل المرحلة الأخيرة", "Final level walkthrough"),
+        ("الجزء الثاني فيه الحل", "Part two has the answer"),
+    ),
+    "Outings": (
+        ("مقهى هادي للمذاكرة", "A quiet café to study in"),
+        ("زحمة بعد العصر، الصبح أحسن", "Busy in the afternoon, mornings are better"),
+    ),
+    "Reading": (
+        ("كتاب العادات الذرية", "Atomic Habits"),
+        ("وقفت عند الفصل الخامس", "Stopped at chapter 5"),
+    ),
+    "Water": (
+        ("تطبيق يذكّرني أشرب ماء", "A water reminder app"),
+        ("يذكرني كل ساعتين", "Reminds me every two hours"),
+    ),
+    "Walking": (
+        ("مسار مشي حول الحي", "A walking route around the neighborhood"),
+        ("تقريبًا 3 كيلو، وأحسن وقت المغرب", "About 3 km, best at sunset"),
+    ),
+    "Period": (
+        ("مقال عن تخفيف ألم الدورة", "An article on easing period pain"),
+        ("المشروبات الدافية تفيدني", "Warm drinks help me"),
+    ),
+}
+
+
+def library_examples(path_name: str, lang: str) -> tuple[str, str]:
+    """The (title, note) examples for a resource of this path, in `lang`."""
+    examples = LIBRARY_EXAMPLES.get(path_name)
+    if examples is None:
+        return t("library.title_example", lang), t("library.note_example", lang)
+    title, note = examples
+    return _pick(title, lang), _pick(note, lang)
+
+
+def resource_message(message: str, lang: str) -> str:
+    """A message from core/resources.py in `lang`; anything else (a path that is gone)
+    goes to category_message."""
+    if message.startswith("rating:"):
+        return _RATING_MESSAGE_EN if lang == "en" else _RATING_MESSAGE_AR
+    if message in _RESOURCE_MESSAGES_AR:
+        return message if lang == "en" else _RESOURCE_MESSAGES_AR[message]
+    return category_message(message, lang)
 
 
 def category_message(message: str, lang: str) -> str:

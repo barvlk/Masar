@@ -123,3 +123,132 @@ def test_a_bad_link_in_the_database_is_never_clickable(client: TestClient) -> No
     html = client.get("/library").text
     assert 'href="javascript:' not in html
     assert "Old import" in html
+
+
+# ---------------- L3: adding a resource ----------------
+
+
+def post(client: TestClient, **fields: str):
+    """POST the add form directly (no page involved), with Study as the default path."""
+    data = {"path": "Study", "title": "", "url": "", "rating": "", "note": "", **fields}
+    return client.post("/library/new", data=data)
+
+
+def test_the_add_window_opens_with_my_active_paths(client: TestClient) -> None:
+    categories.add_template("ali", "Gym")
+    categories.archive_category("ali", "Gym")
+    window = client.get("/library/new").text
+    assert 'method="post" action="/library/new"' in window
+    assert 'name="csrf_token"' in window
+    assert '<option value="Study"' in window
+    assert '<option value="Gym"' not in window  # archived: can't take new resources
+
+
+def test_the_filtered_path_is_already_picked(client: TestClient) -> None:
+    categories.add_template("ali", "Gym")
+    window = client.get("/library/new", params={"path": "Gym"}).text
+    option = window[window.index('<option value="Gym"') :]
+    assert "selected>" in option[: option.index(">") + 1]
+
+
+def test_adding_saves_redraws_and_closes_the_window(client: TestClient) -> None:
+    response = post(client, title="Calculus", url="https://example.com", rating="4", note="جميل")
+    assert response.headers["HX-Trigger"] == "close-dialog"
+    assert 'id="library-body"' in response.text
+    assert "انضاف «Calculus» للمكتبة" in response.text  # the toast
+    saved = resources.list_resources("ali")
+    assert [(r.title, r.url, r.rating, r.note) for r in saved] == [
+        ("Calculus", "https://example.com", 4, "جميل")
+    ]
+
+
+def test_only_the_title_is_needed(client: TestClient) -> None:
+    post(client, title="Something to try")
+    assert [r.title for r in resources.list_resources("ali")] == ["Something to try"]
+
+
+def test_each_mistake_shows_under_its_own_field(client: TestClient) -> None:
+    response = post(client, title="", url="javascript:alert(1)", rating="9")
+    assert response.headers["HX-Retarget"] == "#resource-dialog-body"
+    html = response.text
+    assert 'id="error-title"' in html and "العنوان من 1 إلى" in html
+    assert 'id="error-url"' in html and "الرابط لازم يبدأ بـ http:// أو https://" in html
+    assert 'id="error-rating"' in html
+    assert 'value="javascript:alert(1)"' in html  # what was typed stays, escaped
+    assert resources.list_resources("ali") == []
+
+
+def test_a_path_that_is_not_mine_is_refused(client: TestClient) -> None:
+    new_account("sara", PASSWORD)
+    categories.add_template("sara", "Water")
+    response = post(client, path="Water", title="Hydration")
+    assert 'id="error-path"' in response.text
+    assert resources.list_resources("ali") == []
+    assert resources.list_resources("sara") == []
+
+
+def test_adding_needs_the_csrf_token(client: TestClient) -> None:
+    del client.headers["X-CSRF-Token"]
+    assert post(client, title="Calculus").status_code == 403
+    assert resources.list_resources("ali") == []
+
+
+def test_a_plain_post_saves_and_goes_back_to_the_library(client: TestClient) -> None:
+    del client.headers["HX-Request"]
+    response = client.post(
+        "/library/new", data={"path": "Study", "title": "Calculus"}, follow_redirects=False
+    )
+    assert response.status_code == 303 and response.headers["location"] == "/library"
+    assert [r.title for r in resources.list_resources("ali")] == ["Calculus"]
+
+
+def test_after_adding_the_new_resources_path_is_shown(client: TestClient) -> None:
+    """The Gym filter was open, the new resource is for Study: Study is shown."""
+    categories.add_template("ali", "Gym")
+    html = post(client, title="Calculus", _filter="Gym").text
+    assert "Calculus" in html
+
+
+def test_without_paths_the_library_points_to_my_paths(client: TestClient) -> None:
+    categories.archive_category("ali", "Study")
+    html = client.get("/library").text
+    assert "كل مصدر يكون لمسار" in html and 'href="/categories"' in html
+    assert 'hx-get="/library/new"' not in html
+
+
+def test_an_archive_full_of_resources_is_not_an_empty_library(client: TestClient) -> None:
+    add("Calculus")
+    categories.archive_category("ali", "Study")
+    assert "مكتبتك فاضية" not in client.get("/library").text
+
+
+# ---------------- the examples follow the chosen path ----------------
+
+
+def test_every_template_has_its_own_examples() -> None:
+    """A new template without examples would quietly get the general ones: catch it."""
+    from tracker.core.templates import TEMPLATE_TITLES
+    from tracker.ui.web import labels
+
+    assert set(labels.LIBRARY_EXAMPLES) == set(TEMPLATE_TITLES)
+
+
+def test_the_boxes_start_with_the_chosen_paths_examples(client: TestClient) -> None:
+    categories.add_template("ali", "Gym")
+    window = client.get("/library/new", params={"path": "Gym"}).text
+    assert 'placeholder="طريقة السكوات الصحيحة"' in window
+    assert 'placeholder="خلّ الظهر مستقيم، وانزل ببطء"' in window
+
+
+def test_each_path_carries_its_examples_for_the_switch(client: TestClient) -> None:
+    categories.add_template("ali", "Gym")
+    window = client.get("/library/new").text
+    assert 'data-title-example="شرح التفاضل - قناة الرياضيات"' in window  # Study
+    assert 'data-title-example="طريقة السكوات الصحيحة"' in window  # Gym
+    assert "data-resource-path" in window
+
+
+def test_a_path_i_built_gets_the_general_examples(client: TestClient) -> None:
+    categories.add_custom_category("ali", "خط عربي", [categories.Field("pages", "number", "pages")])
+    window = client.get("/library/new", params={"path": "خط عربي"}).text
+    assert 'placeholder="مثل: شرح التفاضل - القناة الفلانية"' in window
