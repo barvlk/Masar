@@ -25,6 +25,9 @@ from tracker.core.templates import Category, Field
 ONE_WEEK = timedelta(days=stats.DAYS_PER_WEEK)
 # Same-day values of these types are averaged in the daily table, not added up.
 AVERAGED_TYPES = ("scale", "yes/no")
+# A number field in this unit is time spent on an activity (every activity template
+# has "duration" in minutes).
+TIME_UNIT = "minutes"
 
 
 @dataclass(frozen=True)
@@ -117,21 +120,75 @@ def field_trend(
     )
 
 
+@dataclass(frozen=True)
+class TimeShare:
+    """Minutes one path took in a period (only fields measured in minutes count)."""
+
+    category: str
+    minutes: float
+
+
+def is_time(field: Field) -> bool:
+    """True for a number field measured in minutes: time spent on an activity.
+
+    Sleep is in hours on purpose: it isn't time spent on an activity, so it stays out.
+    """
+    return field.type == "number" and field.unit == TIME_UNIT
+
+
+def time_split(username: str, start: date, end: date) -> tuple[TimeShare, ...]:
+    """Minutes per active path from `start` to `end` (both included), biggest first.
+
+    Paths with no time in the period are left out: an empty bar tells nothing.
+    analysis/charts.time_split_chart (CLI) and the Reports page both use this.
+    """
+    all_entries = entries.list_entries(username)
+    shares = []
+    for category in categories.list_categories(username):  # active ones only
+        time_fields = [field.name for field in category.fields if is_time(field)]
+        minutes = sum(
+            float(entry.values[name])
+            for entry in all_entries
+            if entry.category == category.name and start <= entry.date <= end
+            for name in time_fields
+            if name in entry.values
+        )
+        if minutes > 0:
+            shares.append(TimeShare(category.name, minutes))
+    # sorted is stable: equal times keep the user's path order.
+    return tuple(sorted(shares, key=lambda share: share.minutes, reverse=True))
+
+
 def field_correlation(username: str, first: stats.Column, second: stats.Column) -> Correlation:
     """Correlate two fields, e.g. ("Sleep", "hours") and ("Study", "focus"), over all history.
 
     All history, not one week: the more shared days, the more the result can be trusted.
     Same-day scale and yes/no values are averaged (focus 4 and 5 is 4.5, not 9).
     """
-    averaged = [
-        (category.name, field.name)
-        # include_archived: old entries of an archived category keep their real types.
-        for category in categories.list_categories(username, include_archived=True)
-        for field in category.fields
-        if field.type in AVERAGED_TYPES
-    ]
-    frame = stats.to_frame(_records(entries.list_entries(username)))
-    return correlate(stats.daily_table(frame, average=averaged), first, second)
+    return correlate(_daily_table(username), first, second)
+
+
+@dataclass(frozen=True)
+class DayPair:
+    """One day where both compared fields were logged."""
+
+    day: date
+    first: float
+    second: float
+
+
+def field_pairs(username: str, first: stats.Column, second: stats.Column) -> tuple[DayPair, ...]:
+    """Every day where BOTH fields were logged, with their values, oldest first.
+
+    The same days and numbers field_correlation uses, so a scatter of them shows
+    exactly what r was computed from.
+    """
+    table = _daily_table(username)
+    if first == second or first not in table.columns or second not in table.columns:
+        return ()
+    pairs = table[[first, second]].dropna()
+    # itertuples gives (index, first, second); the index is the date.
+    return tuple(DayPair(day, float(x), float(y)) for day, x, y in pairs.itertuples())
 
 
 # ---------------- one category ----------------
@@ -202,6 +259,22 @@ def _main_number(
 
 
 # ---------------- helpers ----------------
+
+
+def _daily_table(username: str) -> pd.DataFrame:
+    """The wide daily table of all the user's history (see stats.daily_table).
+
+    Same-day scale and yes/no values are averaged (focus 4 and 5 is 4.5, not 9).
+    """
+    averaged = [
+        (category.name, field.name)
+        # include_archived: old entries of an archived category keep their real types.
+        for category in categories.list_categories(username, include_archived=True)
+        for field in category.fields
+        if field.type in AVERAGED_TYPES
+    ]
+    frame = stats.to_frame(_records(entries.list_entries(username)))
+    return stats.daily_table(frame, average=averaged)
 
 
 def _records(all_entries: Iterable[Entry]) -> list[stats.Record]:

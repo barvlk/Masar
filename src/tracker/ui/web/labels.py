@@ -88,6 +88,64 @@ TEXTS: dict[str, tuple[str, str]] = {
         "وصلت هدف الأسبوع: {done} من {goal} ✓",
         "Weekly goal reached: {done} of {goal} ✓",
     ),
+    "reports.streak": (
+        "السلسلة الآن: {current} · الأطول: {longest}",
+        "Streak now: {current} · longest: {longest}",
+    ),
+    # ---- where the time went (R3) ----
+    "split.title": ("وين راح وقتك", "Where your time went"),
+    "split.lead": (
+        "الوقت اللي سجلته في كل مسار هالأسبوع: {total}.",
+        "The time you logged in each path this week: {total}.",
+    ),
+    "split.row": ("{time} · {percent}", "{time} · {percent}"),
+    # ---- the link between two fields (R4) ----
+    "link.title": ("العلاقة بين حقلين", "Link between two fields"),
+    "link.lead": (
+        "هل يمشون مع بعض؟ مثلًا: لما تنام أكثر، هل يصير تركيزك أحسن؟",
+        "Do they move together? Like: when you sleep more, is your focus better?",
+    ),
+    "link.first": ("الحقل الأول", "First field"),
+    "link.second": ("الحقل الثاني", "Second field"),
+    "link.and": ("مع", "with"),
+    "link.same": ("اختر حقلين مختلفين عشان نقارن بينهم.", "Pick two different fields to compare."),
+    "link.few": (
+        "نحتاج {need} يوم سجلت فيها الحقلين مع بعض، وعندك للحين {have}.",
+        "We need {need} days with both fields logged; you have {have} so far.",
+    ),
+    "link.flat": (
+        "واحد من الحقلين نفس الرقم كل يوم، فما فيه شي نقارنه.",
+        "One of the fields is the same every day, so there is nothing to compare.",
+    ),
+    "link.none": ("ما فيه علاقة واضحة بين {x} و{y}.", "No clear link between {x} and {y}."),
+    "link.together": (
+        "علاقة {size}: لما يزيد {x}، يزيد {y} غالبًا.",
+        "A {size} link: when {x} goes up, {y} tends to go up too.",
+    ),
+    "link.opposite": (
+        "علاقة {size} عكسية: لما يزيد {x}، يقل {y} غالبًا.",
+        "A {size} opposite link: when {x} goes up, {y} tends to go down.",
+    ),
+    "link.strong": ("قوية", "strong"),
+    "link.moderate": ("متوسطة", "moderate"),
+    "link.weak": ("ضعيفة", "weak"),
+    "link.detail": (
+        "r = {r}، من {days} يوم سجلت فيها الحقلين.",
+        "r = {r}, from {days} days with both fields.",
+    ),
+    "link.luck": (
+        "على هالعدد من الأيام ممكن تكون صدفة. كمّل تسجيل وتتضح أكثر.",
+        "With this many days it could be luck. Keep logging and it will get clearer.",
+    ),
+    "link.not_cause": (
+        "العلاقة ما تعني إن واحد يسبب الثاني: ممكن شي ثالث يأثر على الاثنين.",
+        "A link doesn't mean one causes the other: a third thing may affect both.",
+    ),
+    "link.dot": ("{day}: {x} {x_value}، {y} {y_value}", "{day}: {x} {x_value}, {y} {y_value}"),
+    "link.chart_aria": (
+        "نقطة لكل يوم: {x} أفقيًا و{y} عموديًا",
+        "One dot per day: {x} across, {y} up",
+    ),
     # ---- the trend chart (R2) ----
     "trend.title": ("تطوّر الأسابيع", "Week by week"),
     "trend.lead": ("آخر 12 أسبوع لحقل واحد تختاره.", "The last 12 weeks of one field you pick."),

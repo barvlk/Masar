@@ -14,7 +14,7 @@ like a big drop on a Monday. This week can still be opened (marked "so far").
 from datetime import date, timedelta
 
 from tracker.analysis import reports
-from tracker.analysis.reports import CategorySummary, FieldSummary, WeeklyReport
+from tracker.analysis.reports import CategorySummary, FieldSummary, TimeShare, WeeklyReport
 from tracker.core import categories, entries, goals
 from tracker.core.entries import Entry
 from tracker.core.templates import Category, Field
@@ -24,6 +24,8 @@ from tracker.ui.web.formatting import count_phrase, format_number, format_total
 ONE_WEEK = timedelta(days=7)
 # A change smaller than this (in %) is shown as "about the same": +0.4% is noise.
 SAME_BELOW = 1.0
+# Time is added up in minutes (reports.is_time); this lets format_total word it.
+MINUTES_FIELD = Field("duration", "number", "minutes")
 
 
 def build_report(username: str, wanted: date | None, lang: str) -> dict:
@@ -52,6 +54,35 @@ def build_report(username: str, wanted: date | None, lang: str) -> dict:
             _card(summary, paths[summary.name], all_entries, report, lang)
             for summary in report.categories
         ],
+        "split": time_split_view(
+            reports.time_split(username, report.week_start, report.week_end), lang
+        ),
+    }
+
+
+def time_split_view(shares: tuple[TimeShare, ...], lang: str) -> dict | None:
+    """ "Where your time went": one row per path, biggest first, or None without time.
+
+    Each bar's length is relative to the BIGGEST path (it fills the row), so the
+    lengths compare well; the share of the week's total is written next to it.
+    """
+    if not shares:
+        return None
+    total = sum(share.minutes for share in shares)
+    biggest = shares[0].minutes
+    return {
+        "total": format_total(total, MINUTES_FIELD, lang),
+        "rows": [
+            {
+                "title": labels.category_name(share.category, lang),
+                "icon": labels.CATEGORY_ICONS.get(share.category, labels.DEFAULT_CATEGORY_ICON),
+                "time": format_total(share.minutes, MINUTES_FIELD, lang),
+                "percent": f"{format_number(round(share.minutes / total * 100))}%",
+                # Never under 2%: a tiny share still shows a sliver, not nothing.
+                "width": max(2, round(share.minutes / biggest * 100)),
+            }
+            for share in shares
+        ],
     }
 
 
@@ -63,6 +94,21 @@ def week_title(start: date, end: date, lang: str) -> str:
     if start.month != end.month:
         return f"{_day_month(start, lang)} - {_day_month(end, lang)}"
     return f"{start.day} - {_day_month(end, lang)}"
+
+
+def streak_line(current: int, longest: int, lang: str) -> str | None:
+    """ "السلسلة الآن: 3 أيام · الأطول: 7 أيام", or None if the path was never logged.
+
+    Both count up to TODAY (not the week's end): a streak is about now.
+    """
+    if longest == 0:
+        return None
+    return labels.t(
+        "reports.streak",
+        lang,
+        current=count_phrase(current, "day", lang) or format_number(current),
+        longest=count_phrase(longest, "day", lang) or format_number(longest),
+    )
 
 
 def change_badge(change_pct: float | None, lang: str) -> dict:
@@ -126,6 +172,7 @@ def _card(
         "rows": rows,
         # A goal line on an empty week only repeats "nothing logged".
         "goal": None if summary.days_logged == 0 else _goal_line(path, all_entries, report, lang),
+        "streak": streak_line(summary.current_streak, summary.longest_streak, lang),
     }
 
 

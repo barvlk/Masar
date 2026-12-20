@@ -314,3 +314,55 @@ def test_trend_never_counts_another_users_entries() -> None:
     path = study()
     trend = reports.field_trend("ali", path, field_of(path, "duration"), LAST_WEEK, weeks=1)
     assert trend[0].value is None
+
+
+# ---------------- time_split: where the week's time went ----------------
+
+
+def test_time_split_adds_minutes_per_path_biggest_first() -> None:
+    categories.add_template("ali", "Gym")
+    log("Study", LAST_WEEK, duration="30")
+    log("Study", LAST_WEEK + timedelta(days=1), duration="20")
+    log("Gym", LAST_WEEK + timedelta(days=2), duration="90")
+    shares = reports.time_split("ali", LAST_WEEK, LAST_WEEK + timedelta(days=6))
+    assert shares == (reports.TimeShare("Gym", 90.0), reports.TimeShare("Study", 50.0))
+
+
+def test_time_split_leaves_out_sleep_hours_and_other_weeks() -> None:
+    log("Sleep", LAST_WEEK, hours="8")  # hours: not time spent on an activity
+    log("Study", WEEK_BEFORE, duration="60")  # outside the period
+    assert reports.time_split("ali", LAST_WEEK, LAST_WEEK + timedelta(days=6)) == ()
+
+
+def test_time_split_skips_archived_paths_and_other_users() -> None:
+    categories.add_template("sara", "Study")
+    log("Study", LAST_WEEK, user="sara", duration="500")
+    log("Study", LAST_WEEK, duration="40")
+    categories.archive_category("ali", "Study")
+    assert reports.time_split("ali", LAST_WEEK, LAST_WEEK + timedelta(days=6)) == ()
+
+
+# ---------------- field_pairs: the days behind a correlation ----------------
+
+
+def test_pairs_are_the_days_with_both_fields() -> None:
+    log("Sleep", LAST_WEEK, hours="7")
+    log("Study", LAST_WEEK, duration="60")
+    log("Sleep", LAST_WEEK + timedelta(days=1), hours="8")  # no study that day
+    log("Study", LAST_WEEK + timedelta(days=2), duration="30")  # no sleep that day
+    pairs = reports.field_pairs("ali", ("Sleep", "hours"), ("Study", "duration"))
+    assert pairs == (reports.DayPair(LAST_WEEK, 7.0, 60.0),)
+
+
+def test_pairs_average_a_scale_on_the_same_day() -> None:
+    log("Sleep", LAST_WEEK, hours="7")
+    log("Study", LAST_WEEK, focus="4")
+    log("Study", LAST_WEEK, focus="5")
+    pairs = reports.field_pairs("ali", ("Sleep", "hours"), ("Study", "focus"))
+    assert pairs == (reports.DayPair(LAST_WEEK, 7.0, 4.5),)
+
+
+def test_pairs_of_the_same_field_or_an_unknown_one_are_empty() -> None:
+    log("Sleep", LAST_WEEK, hours="7")
+    assert reports.field_pairs("ali", ("Sleep", "hours"), ("Sleep", "hours")) == ()
+    assert reports.field_pairs("ali", ("Sleep", "hours"), ("Nope", "x")) == ()

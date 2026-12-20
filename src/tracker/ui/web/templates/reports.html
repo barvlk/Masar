@@ -17,19 +17,19 @@
   {% if not has_paths %}
   <p class="empty muted">{{ t("reports.no_paths") }}</p>
   {% else %}
-  {# The arrows keep the chart's chosen field, so moving between weeks doesn't reset it. #}
-  {% set trend_query = ("&" ~ {"trend": trend.chosen} | urlencode) if trend else "" %}
+  {# The arrows keep the fields picked below, so moving between weeks resets nothing. #}
+  {% set keep_query = ("&" ~ keep | urlencode) if keep else "" %}
   {# The week switcher. "Previous" sits where reading starts (the right in Arabic). The icons
      are drawn for English and mirrored in Arabic by the CSS, like the back buttons. #}
   <nav class="week-switch" id="week-switch" aria-label="{{ t("reports.title") }}">
-    <a class="btn btn--ghost btn--icon week-switch__arrow" href="{{ previous_href }}{{ trend_query }}"
+    <a class="btn btn--ghost btn--icon week-switch__arrow" href="{{ previous_href }}{{ keep_query }}"
        aria-label="{{ t("reports.previous") }}" title="{{ t("reports.previous") }}">{{ icon("chevron-left") }}</a>
     <div class="week-switch__title">
       <strong>{{ week_title }}</strong>
       {% if so_far %}<span class="muted">{{ t("reports.so_far") }}</span>{% endif %}
     </div>
     {% if next_href %}
-    <a class="btn btn--ghost btn--icon week-switch__arrow" href="{{ next_href }}{{ trend_query }}"
+    <a class="btn btn--ghost btn--icon week-switch__arrow" href="{{ next_href }}{{ keep_query }}"
        aria-label="{{ t("reports.next") }}" title="{{ t("reports.next") }}">{{ icon("chevron-right") }}</a>
     {% else %}
     {# Keeps the title centered when there is no "next" arrow. #}
@@ -66,13 +66,35 @@
       </dl>
       {% endif %}
       {% if card.no_compare %}<p class="muted report-card__note">{{ card.no_compare }}</p>{% endif %}
-      {% if card.goal %}
-      <p class="report-card__goal">{{ icon("target") }}<span>{{ card.goal }}</span></p>
+      {% if card.goal or card.streak %}
+      <div class="report-card__foot">
+        {% if card.goal %}<p class="report-card__line">{{ icon("target") }}<span>{{ card.goal }}</span></p>{% endif %}
+        {% if card.streak %}<p class="report-card__line">{{ icon("flame") }}<span>{{ card.streak }}</span></p>{% endif %}
+      </div>
       {% endif %}
     </article>
     {% endfor %}
   </div>
 
+  {% if split %}
+  {# Where the week's time went (R3): plain HTML bars, so they follow RTL by themselves.
+     The width is relative to the biggest path; the words carry the exact numbers. #}
+  <section class="card split" aria-labelledby="split-title">
+    <h2 class="card__title" id="split-title">{{ icon("clock") }}<span>{{ t("split.title") }}</span></h2>
+    <p class="muted split__lead">{{ t("split.lead", total=split.total) }}</p>
+    <ul class="split__rows">
+      {% for row in split.rows %}
+      <li class="split__row">
+        <span class="split__name">{{ icon(row.icon) }}<span>{{ row.title }}</span></span>
+        <span class="split__track" aria-hidden="true"><span class="split__bar" style="width: {{ row.width }}%"></span></span>
+        <span class="split__value">{{ t("split.row", time=row.time, percent=row.percent) }}</span>
+      </li>
+      {% endfor %}
+    </ul>
+  </section>
+  {% endif %}
+
   {% if trend %}{% include "partials/trend_chart.html" %}{% endif %}
+  {% if link %}{% include "partials/link_chart.html" %}{% endif %}
   {% endif %}
 {% endblock %}

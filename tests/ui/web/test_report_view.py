@@ -4,7 +4,7 @@ from datetime import date, timedelta
 
 import pytest
 
-from tracker.analysis.reports import FieldSummary
+from tracker.analysis.reports import FieldSummary, TimeShare
 from tracker.core import categories, entries, goals
 from tracker.core.templates import Field
 from tracker.ui.web import report_view
@@ -211,3 +211,46 @@ def test_a_chosen_empty_week_stays_chosen(ali_study: date) -> None:
     log(30, ali_study)
     last_week = ali_study - timedelta(days=7)
     assert report_view.build_report("ali", last_week, "en")["so_far"] is False
+
+
+# ---------------- R3: streaks and where the time went ----------------
+
+
+def test_a_card_shows_the_streak_now_and_the_longest(ali_study: date) -> None:
+    log(30, ali_study - timedelta(days=7))
+    card = report_view.build_report("ali", None, "en")["cards"][0]
+    assert card["streak"].startswith("Streak now: ")
+    assert "longest: 1 day" in card["streak"]
+
+
+def test_a_path_never_logged_has_no_streak_line(ali_study: date) -> None:
+    assert report_view.build_report("ali", None, "en")["cards"][0]["streak"] is None
+
+
+def test_streak_line_words() -> None:
+    assert report_view.streak_line(0, 0, "en") is None
+    assert report_view.streak_line(3, 7, "en") == "Streak now: 3 days · longest: 7 days"
+
+
+def test_time_split_rows_biggest_first_with_share_and_width() -> None:
+    shares = (TimeShare("Gym", 90.0), TimeShare("Study", 30.0))
+    split = report_view.time_split_view(shares, "en")
+    assert split["total"] == "2 h"
+    assert [row["title"] for row in split["rows"]] == ["Gym", "Study"]
+    assert [row["percent"] for row in split["rows"]] == ["75%", "25%"]
+    assert [row["width"] for row in split["rows"]] == [100, 33]  # relative to the biggest
+
+
+def test_a_tiny_share_still_shows_a_sliver() -> None:
+    split = report_view.time_split_view((TimeShare("Gym", 1000.0), TimeShare("Study", 1.0)), "en")
+    assert split["rows"][1]["width"] == 2
+
+
+def test_no_time_means_no_split() -> None:
+    assert report_view.time_split_view((), "en") is None
+
+
+def test_the_report_has_the_weeks_split(ali_study: date) -> None:
+    log(45, ali_study - timedelta(days=7))
+    split = report_view.build_report("ali", None, "en")["split"]
+    assert split["rows"][0]["time"] == "45 min"

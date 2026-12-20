@@ -171,3 +171,50 @@ def test_a_field_without_data_says_no_report(client: TestClient) -> None:
     assert 'class="trend__none"' in html
     assert '<svg class="trend__chart"' not in html
     assert "اعرض الأرقام" not in html  # no table of empty weeks
+
+
+# ---------------- R3 + R4 on the page ----------------
+
+
+def test_time_split_and_streak_are_on_the_page(client: TestClient) -> None:
+    start = goals.week_start(entries.today("ali"))
+    entries.add_entry("ali", "Study", {"duration": "90"}, start - timedelta(days=7))
+    html = client.get("/reports").text
+    assert "وين راح وقتك" in html
+    assert "100%" in html
+    assert "السلسلة الآن" in html
+
+
+def test_no_time_logged_means_no_split_section(client: TestClient) -> None:
+    assert "وين راح وقتك" not in client.get("/reports").text
+
+
+def test_link_section_is_on_the_page_and_never_says_cause(client: TestClient) -> None:
+    html = client.get("/reports").text
+    assert "العلاقة بين حقلين" in html
+    assert "ما تعني إن واحد يسبب الثاني" in html
+    assert 'hx-include="#trend-field"' in html  # picking a link keeps the trend field
+    assert 'hx-include="#link-x, #link-y"' in html  # and the other way round
+
+
+def test_link_choices_are_kept_by_arrows_and_redirects(client: TestClient) -> None:
+    start = goals.week_start(entries.today("ali")) - timedelta(days=7)
+    html = client.get(
+        "/reports", params={"week": start.isoformat(), "x": "Study/focus", "y": "Study/duration"}
+    ).text
+    assert '<select class="input" id="link-x" name="x">' in html
+    assert "x=Study%2Ffocus&amp;y=Study%2Fduration" in html
+    middle = (start + timedelta(days=2)).isoformat()
+    response = client.get(
+        "/reports", params={"week": middle, "x": "Study/focus"}, follow_redirects=False
+    )
+    assert response.headers["location"] == f"/reports?week={start.isoformat()}&x=Study%2Ffocus"
+
+
+def test_link_field_names_are_escaped(client: TestClient) -> None:
+    from tracker.core.templates import Field
+
+    categories.add_custom_category("ali", "<i>p</i>", [Field("n", "number", label="<b>n</b>")])
+    html = client.get("/reports", params={"x": "<i>p</i>/n"}).text
+    assert "<b>n</b>" not in html
+    assert "<i>p</i>" not in html

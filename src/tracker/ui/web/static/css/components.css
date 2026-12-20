@@ -2471,18 +2471,95 @@ ul.form-error {
   white-space: normal;
 }
 
-.report-card__goal {
-  display: flex;
-  align-items: center;
+/* The goal and the streak, under a hairline. */
+.report-card__foot {
+  display: grid;
   gap: var(--space-2);
   margin-top: var(--space-4);
   padding-top: var(--space-3);
   border-top: 1px solid var(--border);
+}
+
+.report-card__line {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
   font-size: var(--text-sm);
 }
 
-.report-card__goal .icon {
+.report-card__line .icon {
   color: var(--accent-text);
+}
+
+/* ---------- Reports: where the time went (R3) ---------- */
+.split {
+  margin-top: var(--section-gap);
+}
+
+.split__lead {
+  font-size: var(--text-sm);
+}
+
+.split__rows {
+  display: grid;
+  gap: var(--space-3);
+  margin: var(--space-4) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* Name | bar | time: three columns; on a phone the bar takes its own line. */
+.split__row {
+  display: grid;
+  grid-template-columns: minmax(6rem, 9rem) 1fr auto;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.split__name {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.split__name span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.split__track {
+  display: block;
+  height: 0.75rem;
+}
+
+/* Grows from the reading start (the right in Arabic) because it is a normal box. */
+.split__bar {
+  display: block;
+  height: 100%;
+  border-radius: 0 4px 4px 0;
+  background: var(--accent);
+}
+
+[dir="rtl"] .split__bar {
+  border-radius: 4px 0 0 4px;
+}
+
+.split__value {
+  font-size: var(--text-sm);
+  white-space: nowrap;
+}
+
+@media (max-width: 30rem) {
+  .split__row {
+    grid-template-columns: 1fr auto;
+  }
+
+  .split__track {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
 }
 
 .report-card__note {
@@ -2627,4 +2704,83 @@ ul.form-error {
   .trend__bar {
     transition: none;
   }
+}
+
+/* ---------- Reports: the link between two fields (R4) ---------- */
+.link {
+  margin-top: var(--section-gap);
+}
+
+.link__lead,
+.link__detail,
+.link__axes {
+  font-size: var(--text-sm);
+}
+
+.link__pick {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: var(--space-4);
+}
+
+.link__pick .input {
+  width: auto;
+  max-width: 14rem;
+}
+
+.link__result {
+  display: grid;
+  gap: var(--space-1);
+  margin-top: var(--space-4);
+}
+
+.link__headline {
+  font-weight: 600;
+}
+
+/* How many of the needed days are there: a thin bar, like a goal. */
+.link__progress {
+  height: 0.5rem;
+  border-radius: var(--radius-pill);
+  background: var(--surface-2);
+  overflow: hidden;
+}
+
+.link__progress span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+}
+
+/* A scatter reads left to right like a number line in both languages. */
+.link__chart {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin-top: var(--space-3);
+  direction: ltr;
+  font-family: var(--font-family);
+}
+
+.link__dot {
+  fill: var(--accent);
+  fill-opacity: 0.75;
+  stroke: var(--surface); /* the 2px ring keeps touching dots apart */
+  stroke-width: 2;
+}
+
+.link__dot:hover {
+  fill-opacity: 1;
+}
+
+.link__caution {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  margin-top: var(--space-4);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--border);
+  font-size: var(--text-sm);
 }

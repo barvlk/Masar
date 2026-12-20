@@ -29,6 +29,7 @@ from matplotlib.figure import Figure
 
 from tracker import config
 from tracker.algorithms import stats
+from tracker.analysis import reports
 from tracker.core import categories, entries
 from tracker.core.templates import Category, Field
 
@@ -37,9 +38,6 @@ from tracker.core.templates import Category, Field
 Chart = Figure
 
 DEFAULT_DAYS = 30
-# A field with this unit counts as "time spent" (every activity template has
-# "duration" in minutes). Sleep is in hours on purpose: it isn't an activity.
-TIME_UNIT = "minutes"
 CHARTABLE_TYPES = ("number", "scale")
 
 FIELD_NOT_FOUND_ERROR = "{category} has no field named {field}."
@@ -194,28 +192,9 @@ def _period(username: str, days: int, now: datetime | None) -> tuple[date, date]
 
 
 def _minutes_per_category(username: str, start: date, today: date) -> dict[str, float]:
-    """Add up every "minutes" field per active category, between start and today.
-
-    Categories with no time logged are left out: an empty bar tells nothing.
-    """
-    totals: dict[str, float] = {}
-    for category in categories.list_categories(username):
-        time_fields = [f.name for f in category.fields if _is_time(f)]
-        minutes = sum(
-            float(entry.values[name])
-            for entry in entries.list_entries(username, category.name)
-            if start <= entry.date <= today
-            for name in time_fields
-            if name in entry.values
-        )
-        if minutes > 0:
-            totals[category.name] = minutes
-    return totals
-
-
-def _is_time(field: Field) -> bool:
-    """True for a number field measured in minutes."""
-    return field.type == "number" and field.unit == TIME_UNIT
+    """Minutes per active category between start and today (see reports.time_split,
+    the one place this is computed). Categories with no time are left out."""
+    return {share.category: share.minutes for share in reports.time_split(username, start, today)}
 
 
 # ---------------- helpers: looks ----------------

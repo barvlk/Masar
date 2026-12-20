@@ -1,0 +1,61 @@
+{# The link between two fields (R4). The words and dot positions come ready from
+   ui/web/link_view.py. Picking a field redraws only this section, like the trend:
+   htmx GETs the page, keeps #link (hx-select) and the week arrows (hx-select-oob),
+   and sends the trend's field along (hx-include) so that one doesn't reset.
+   A <noscript> button keeps it working without JavaScript. #}
+<section class="card link" id="link" aria-labelledby="link-title">
+  <h2 class="card__title" id="link-title">{{ icon("sparkles") }}<span>{{ t("link.title") }}</span></h2>
+  <p class="muted link__lead">{{ t("link.lead") }}</p>
+
+  <form class="link__pick" method="get" action="/reports"
+        hx-get="/reports" hx-trigger="change" hx-target="#link" hx-swap="outerHTML"
+        hx-select="#link" hx-select-oob="#week-switch" hx-include="#trend-field" hx-push-url="true">
+    <input type="hidden" name="week" value="{{ week_start.isoformat() }}">
+    <label class="visually-hidden" for="link-x">{{ t("link.first") }}</label>
+    <select class="input" id="link-x" name="x">
+      {% for option in link.options %}
+      <option value="{{ option.value }}"
+              {%- if option.value == link.x %} selected{% endif %}>{{ option.title }}</option>
+      {% endfor %}
+    </select>
+    <span class="muted">{{ t("link.and") }}</span>
+    <label class="visually-hidden" for="link-y">{{ t("link.second") }}</label>
+    <select class="input" id="link-y" name="y">
+      {% for option in link.options %}
+      <option value="{{ option.value }}"
+              {%- if option.value == link.y %} selected{% endif %}>{{ option.title }}</option>
+      {% endfor %}
+    </select>
+    <noscript><button class="btn btn--small" type="submit">{{ t("trend.show") }}</button></noscript>
+  </form>
+
+  <div class="link__result link__result--{{ link.state }}" role="status">
+    <p class="link__headline">{{ link.headline }}</p>
+    {% if link.state == "few" %}
+    <div class="link__progress" aria-hidden="true"><span style="width: {{ link.progress }}%"></span></div>
+    {% endif %}
+    {% if link.get("detail") %}<p class="muted link__detail">{{ link.detail }}</p>{% endif %}
+    {% if link.get("maybe_luck") %}<p class="muted link__detail">{{ t("link.luck") }}</p>{% endif %}
+  </div>
+
+  {% if link.get("dots") %}
+  {# One dot per day. The x axis runs left to right in both languages, like a number
+     line; the SVG is set to ltr in the CSS, and every text is centered ("middle"). #}
+  <svg class="link__chart" viewBox="0 0 {{ link.width }} {{ link.height }}" role="img"
+       aria-label="{{ t("link.chart_aria", x=link.x_title, y=link.y_title) }}">
+    {% for tick in link.y_ticks %}
+    <line class="trend__grid" x1="{{ link.plot.left }}" x2="{{ link.plot.right }}" y1="{{ tick.at }}" y2="{{ tick.at }}"></line>
+    <text class="trend__tick" x="{{ link.plot.left / 2 }}" y="{{ tick.at }}" text-anchor="middle" dominant-baseline="middle">{{ tick.label }}</text>
+    {% endfor %}
+    {% for tick in link.x_ticks %}
+    <text class="trend__tick" x="{{ tick.at }}" y="{{ link.height - 8 }}" text-anchor="middle">{{ tick.label }}</text>
+    {% endfor %}
+    {% for dot in link.dots %}
+    <circle class="link__dot" cx="{{ dot.x }}" cy="{{ dot.y }}" r="{{ link.radius }}"><title>{{ dot.tooltip }}</title></circle>
+    {% endfor %}
+  </svg>
+  <p class="muted link__axes">↔ {{ link.x_title }} · ↕ {{ link.y_title }}</p>
+  {% endif %}
+
+  <p class="muted link__caution">{{ icon("bell") }}<span>{{ t("link.not_cause") }}</span></p>
+</section>
