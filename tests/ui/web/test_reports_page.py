@@ -63,7 +63,7 @@ def test_this_week_says_so_far_and_has_no_next_arrow(client: TestClient) -> None
 def test_last_week_has_both_arrows(client: TestClient) -> None:
     html = client.get("/reports").text
     assert "الأسبوع اللي بعده" in html
-    assert f'href="/reports?week={this_week()}"' in html
+    assert f'href="/reports?week={this_week()}&amp;trend=' in html  # keeps the chart's field
 
 
 def test_numbers_and_change_show_on_the_page(client: TestClient) -> None:
@@ -96,3 +96,78 @@ def test_english_page(client: TestClient) -> None:
     assert "Reports" in html
     assert "Previous week" in html
     assert "التقارير" not in html
+
+
+# ---------------- the trend chart (R2) ----------------
+
+
+def test_the_chart_is_on_the_page_with_a_table(client: TestClient) -> None:
+    start = goals.week_start(entries.today("ali"))
+    entries.add_entry("ali", "Study", {"duration": "90"}, start - timedelta(days=7))
+    html = client.get("/reports").text
+    assert "تطوّر الأسابيع" in html
+    assert '<svg class="trend__chart"' in html
+    assert "<title>أسبوع" in html  # a tooltip on every week
+    assert "اعرض الأرقام" in html
+
+
+def test_the_field_picker_keeps_the_choice_and_the_week(client: TestClient) -> None:
+    last = (goals.week_start(entries.today("ali")) - timedelta(days=7)).isoformat()
+    html = client.get("/reports", params={"week": last, "trend": "Study/focus"}).text
+    assert '<option value="Study/focus" selected>' in html
+    assert f'<input type="hidden" name="week" value="{last}">' in html
+    assert "&amp;trend=Study%2Ffocus" in html  # the arrows keep the field
+
+
+def test_a_redirect_keeps_the_chosen_field(client: TestClient) -> None:
+    start = goals.week_start(entries.today("ali")) - timedelta(days=7)
+    middle = (start + timedelta(days=2)).isoformat()
+    response = client.get(
+        "/reports", params={"week": middle, "trend": "Study/focus"}, follow_redirects=False
+    )
+    assert response.headers["location"] == f"/reports?week={start.isoformat()}&trend=Study%2Ffocus"
+
+
+def test_field_names_in_the_chart_are_escaped(client: TestClient) -> None:
+    from tracker.core.templates import Field
+
+    categories.add_custom_category("ali", "<i>p</i>", [Field("pages", "number", label="<b>n</b>")])
+    html = client.get("/reports", params={"trend": "<i>p</i>/pages"}).text
+    assert "<b>n</b>" not in html
+    assert "<i>p</i>" not in html
+
+
+def test_picking_a_field_redraws_the_chart_without_a_button(client: TestClient) -> None:
+    """The user's request: no "Show" button, the chart follows the select at once."""
+    html = client.get("/reports").text
+    form = html[
+        html.index('<form class="trend__pick"') : html.index(
+            "</form>", html.index('<form class="trend__pick"')
+        )
+    ]
+    assert 'hx-trigger="change"' in form
+    assert 'hx-select="#trend"' in form
+    assert 'hx-select-oob="#week-switch"' in form  # the arrows keep the new field
+    assert 'hx-push-url="true"' in form
+    # The only button is the no-JavaScript fallback.
+    assert form.count("<button") == 1
+    assert "<noscript><button" in form
+    assert 'id="trend"' in html
+    assert 'id="week-switch"' in html
+
+
+def test_the_htmx_request_answers_with_the_new_chart(client: TestClient) -> None:
+    html = client.get(
+        "/reports", params={"trend": "Study/focus"}, headers={"HX-Request": "true"}
+    ).text
+    assert '<option value="Study/focus" selected>' in html
+    assert "متوسط التقييم من 5" in html or "لا يوجد تقرير" in html
+
+
+def test_a_field_without_data_says_no_report(client: TestClient) -> None:
+    """The user's request: an empty chart says so plainly, in a box the chart's size."""
+    html = client.get("/reports", params={"trend": "Study/focus"}).text
+    assert "لا يوجد تقرير" in html
+    assert 'class="trend__none"' in html
+    assert '<svg class="trend__chart"' not in html
+    assert "اعرض الأرقام" not in html  # no table of empty weeks

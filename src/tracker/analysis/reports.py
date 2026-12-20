@@ -89,6 +89,34 @@ def build_weekly_report(
     return WeeklyReport(start, start + ONE_WEEK - timedelta(days=1), today, summaries)
 
 
+@dataclass(frozen=True)
+class WeekPoint:
+    """One week of a field's trend: the week's first day and its main number (None = no data)."""
+
+    week: date
+    value: float | None
+
+
+def field_trend(
+    username: str, category: Category, field: Field, last_week: date, weeks: int = 12
+) -> tuple[WeekPoint, ...]:
+    """The field's main number (see FieldSummary) for `weeks` weeks, oldest first,
+    ending with the week that contains `last_week`.
+
+    Every week is in the result, even an empty one (value None), so a chart keeps
+    a steady time axis and a gap shows as a gap instead of being squeezed out.
+    """
+    if weeks < 1:
+        return ()
+    end = stats.week_start(last_week)
+    own = [entry for entry in entries.list_entries(username) if entry.category == category.name]
+    totals = stats.weekly_totals(stats.to_frame(_records(own)))
+    starts = [end - ONE_WEEK * back for back in range(weeks - 1, -1, -1)]
+    return tuple(
+        WeekPoint(start, _main_number(totals, start, category.name, field)) for start in starts
+    )
+
+
 def field_correlation(username: str, first: stats.Column, second: stats.Column) -> Correlation:
     """Correlate two fields, e.g. ("Sleep", "hours") and ("Study", "focus"), over all history.
 

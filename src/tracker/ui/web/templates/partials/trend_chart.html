@@ -1,0 +1,84 @@
+{# The trend chart (R2): one field, the last 12 weeks, as an inline SVG.
+   Every number and position comes ready from ui/web/trend_view.py; this file only draws.
+   The colors are the theme's CSS variables (see .trend in components.css), so the chart
+   follows night/day and the chosen accent. Each week has a <title> (the hover tooltip),
+   and the same numbers are in a table under "show the numbers" for screen readers.
+   The field picker draws the chart as soon as a field is picked: htmx GETs the same page
+   (/reports?week=...&trend=...), keeps only this section (hx-select) plus the week arrows
+   (hx-select-oob, so they keep the new field), and puts the address in the bar
+   (hx-push-url, so refresh and back work). Without JavaScript, the <noscript> button
+   sends the same form as a normal GET. Nothing changes on the server: it's a GET. #}
+<section class="card trend" id="trend" aria-labelledby="trend-title">
+  <header class="trend__head">
+    <div>
+      <h2 class="card__title" id="trend-title">{{ icon("chart-line") }}<span>{{ t("trend.title") }}</span></h2>
+      <p class="muted trend__lead">{{ t("trend.lead") }}</p>
+    </div>
+    <form class="trend__pick" method="get" action="/reports"
+          hx-get="/reports" hx-trigger="change" hx-target="#trend" hx-swap="outerHTML"
+          hx-select="#trend" hx-select-oob="#week-switch" hx-push-url="true">
+      <input type="hidden" name="week" value="{{ week_start.isoformat() }}">
+      <label class="visually-hidden" for="trend-field">{{ t("trend.pick") }}</label>
+      <select class="input" id="trend-field" name="trend">
+        {% for option in trend.options %}
+        <option value="{{ option.value }}"
+                {%- if option.value == trend.chosen %} selected{% endif %}>{{ option.title }}</option>
+        {% endfor %}
+      </select>
+      <noscript><button class="btn btn--small" type="submit">{{ t("trend.show") }}</button></noscript>
+    </form>
+  </header>
+
+  {% if trend.empty %}
+  {# The same height as the chart: if the section shrank, the page would get shorter and
+     the browser would pull the reader up when switching from a field with data. #}
+  <div class="trend__none" role="status">
+    {{ icon("chart-line") }}
+    <strong>{{ t("trend.empty") }}</strong>
+    <span class="muted">{{ t("trend.empty_text") }}</span>
+  </div>
+  {% else %}
+  {% if trend.unit %}<p class="muted trend__unit">{{ trend.unit }}</p>{% endif %}
+  <svg class="trend__chart" viewBox="0 0 {{ trend.width }} {{ trend.height }}" role="img"
+       aria-label="{{ t("trend.chart_aria", title=trend.title) }}">
+    {# Gridlines first (behind everything), with their numbers outside the plot. #}
+    {% for tick in trend.ticks %}
+    <line class="trend__grid" x1="{{ trend.plot_left }}" x2="{{ trend.plot_right }}" y1="{{ tick.y }}" y2="{{ tick.y }}"></line>
+    <text class="trend__tick" x="{{ trend.tick_x }}" y="{{ tick.y }}" text-anchor="{{ trend.tick_anchor }}" dominant-baseline="middle">{{ tick.label }}</text>
+    {% endfor %}
+    {% for column in trend.columns %}
+    <g class="trend__week{% if column.current %} trend__week--current{% endif %}">
+      <title>{{ column.tooltip }}</title>
+      {# The whole slot is the hover target, not only the thin column. #}
+      <rect class="trend__hit" x="{{ column.hit_x }}" y="0" width="{{ column.hit_w }}" height="{{ trend.base }}"></rect>
+      {% if column.path %}<path class="trend__bar" d="{{ column.path }}"></path>{% endif %}
+      {% if column.value_label %}
+      <text class="trend__value" x="{{ column.x }}" y="{{ column.value_y }}" text-anchor="middle">{{ column.value_label }}</text>
+      {% endif %}
+      {% if column.week_label %}
+      <text class="trend__label" x="{{ column.x }}" y="{{ trend.height - 6 }}" text-anchor="middle">{{ column.week_label }}</text>
+      {% endif %}
+    </g>
+    {% endfor %}
+    {% if trend.goal %}
+    {# The goal is drawn over the columns, dashed, in the quiet text color: a reference, not data. #}
+    <line class="trend__goal" x1="{{ trend.goal.x1 }}" x2="{{ trend.goal.x2 }}" y1="{{ trend.goal.y }}" y2="{{ trend.goal.y }}"></line>
+    <text class="trend__goal-label" x="{{ trend.goal.label_x }}" y="{{ trend.goal.y - 5 }}" text-anchor="{{ trend.goal.anchor }}">{{ trend.goal.label }}</text>
+    {% endif %}
+  </svg>
+  {% endif %}
+
+  {% if not trend.empty %}{# an all-empty table says nothing the box doesn't #}
+  <details class="more trend__table">
+    <summary class="more__toggle">{{ t("trend.table") }}{{ icon("chevron-down") }}</summary>
+    <table>
+      <thead><tr><th scope="col">{{ t("trend.week") }}</th><th scope="col">{{ t("trend.value") }}</th></tr></thead>
+      <tbody>
+        {% for row in trend.rows %}
+        <tr><td>{{ row.week }}</td><td>{{ row.value }}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </details>
+  {% endif %}
+</section>

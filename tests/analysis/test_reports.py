@@ -17,6 +17,7 @@ from tracker import config
 from tracker.analysis import reports
 from tracker.analysis.reports import CategorySummary, FieldSummary
 from tracker.core import categories, entries
+from tracker.core.templates import Category, Field
 
 # 06:00 UTC = 09:00 in Riyadh, Monday Dec 14.
 NOW = datetime(2026, 12, 14, 6, 0, tzinfo=UTC)
@@ -258,3 +259,58 @@ def test_another_users_entries_never_appear() -> None:
     assert field("Study", "duration").value is None
     sara = reports.build_weekly_report("sara", now=NOW)
     assert sara.categories[0].fields[0].value == 500
+
+
+# ---------------- field_trend: one field over several weeks ----------------
+
+
+def study() -> Category:
+    return categories.get_category("ali", "Study")
+
+
+def field_of(path: Category, name: str) -> Field:
+    return next(field for field in path.fields if field.name == name)
+
+
+def test_trend_has_every_week_oldest_first_with_gaps_as_none() -> None:
+    log("Study", WEEK_BEFORE, duration="30")
+    log("Study", WEEK_BEFORE + timedelta(days=1), duration="20")  # same week: 50
+    log("Study", TODAY, duration="90")
+    path = study()
+    trend = reports.field_trend("ali", path, field_of(path, "duration"), TODAY, weeks=4)
+    assert [point.week for point in trend] == [
+        date(2026, 11, 22),
+        WEEK_BEFORE,
+        LAST_WEEK,
+        date(2026, 12, 13),
+    ]
+    assert [point.value for point in trend] == [None, 50.0, None, 90.0]
+
+
+def test_trend_of_a_scale_is_the_weekly_average() -> None:
+    log("Study", LAST_WEEK, focus="3")
+    log("Study", LAST_WEEK + timedelta(days=2), focus="4")
+    path = study()
+    trend = reports.field_trend("ali", path, field_of(path, "focus"), LAST_WEEK, weeks=1)
+    assert trend[0].value == 3.5
+
+
+def test_trend_mid_week_day_ends_on_that_week() -> None:
+    path = study()
+    trend = reports.field_trend(
+        "ali", path, field_of(path, "duration"), LAST_WEEK + timedelta(days=3), weeks=2
+    )
+    assert trend[-1].week == LAST_WEEK
+
+
+def test_trend_with_no_weeks_is_empty() -> None:
+    path = study()
+    assert reports.field_trend("ali", path, field_of(path, "duration"), TODAY, weeks=0) == ()
+
+
+def test_trend_never_counts_another_users_entries() -> None:
+    categories.add_template("sara", "Study")
+    log("Study", LAST_WEEK, user="sara", duration="500")
+    path = study()
+    trend = reports.field_trend("ali", path, field_of(path, "duration"), LAST_WEEK, weeks=1)
+    assert trend[0].value is None

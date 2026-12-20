@@ -2387,6 +2387,10 @@ ul.form-error {
   min-width: 2.75rem;
 }
 
+[dir="rtl"] .week-switch__arrow .icon {
+  transform: scaleX(-1);
+}
+
 .week-switch__title {
   display: flex;
   flex-direction: column;
@@ -2484,4 +2488,143 @@ ul.form-error {
 .report-card__note {
   margin-top: var(--space-3);
   font-size: var(--text-sm);
+}
+
+/* ---------- Reports: the trend chart (R2) ---------- */
+/* One series, in the accent. Gridlines are hairlines one step off the surface; the
+   goal is a dashed line in the quiet text color (a reference, not data). Text in
+   the chart uses text colors, never the accent. */
+.trend {
+  margin-top: var(--section-gap);
+}
+
+.trend__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.trend__lead,
+.trend__unit {
+  font-size: var(--text-sm);
+}
+
+.trend__pick {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.trend__pick .input {
+  width: auto;
+  max-width: 16rem;
+}
+
+.trend__unit {
+  margin-top: var(--space-3);
+}
+
+.trend__chart {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin-top: var(--space-2);
+  overflow: visible;
+  font-family: var(--font-family);
+}
+
+.trend__grid {
+  stroke: var(--border);
+  stroke-width: 1;
+}
+
+.trend__tick,
+.trend__label {
+  fill: var(--text-muted);
+  font-size: 11px;
+}
+
+.trend__value {
+  fill: var(--text);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.trend__hit {
+  fill: transparent;
+}
+
+.trend__bar {
+  fill: var(--accent);
+  opacity: 0.55; /* the other weeks step back; the shown week is full strength */
+  transition: opacity var(--motion-fast) var(--ease);
+}
+
+.trend__week--current .trend__bar,
+.trend__week:hover .trend__bar {
+  opacity: 1;
+}
+
+.trend__week--current .trend__label {
+  fill: var(--text);
+  font-weight: 600;
+}
+
+.trend__goal {
+  stroke: var(--text-muted);
+  stroke-width: 1.5;
+  stroke-dasharray: 6 4;
+}
+
+.trend__goal-label {
+  fill: var(--text-muted);
+  font-size: 11px;
+}
+
+.trend__table {
+  margin-top: var(--space-3);
+}
+
+/* "No report": about the height of the chart plus the unit line and table toggle it
+   replaces, so switching to an empty field doesn't make the page jump. A fixed height,
+   NOT aspect-ratio: aspect-ratio with a min-height made the box (and the page) wider
+   than the screen. */
+.trend__none {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-height: 15rem;
+  margin-top: var(--space-4);
+  padding: var(--space-4);
+  border: 1px dashed var(--border);
+  border-radius: var(--radius-md);
+  text-align: center;
+}
+
+.trend__none .icon {
+  color: var(--text-muted);
+}
+
+.trend__table table {
+  width: 100%;
+  margin-top: var(--space-2);
+  border-collapse: collapse;
+  font-size: var(--text-sm);
+}
+
+.trend__table th,
+.trend__table td {
+  padding: var(--space-1) var(--space-2);
+  border-bottom: 1px solid var(--border);
+  text-align: start;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .trend__bar {
+    transition: none;
+  }
 }

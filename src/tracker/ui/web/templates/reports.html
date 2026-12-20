@@ -17,17 +17,20 @@
   {% if not has_paths %}
   <p class="empty muted">{{ t("reports.no_paths") }}</p>
   {% else %}
-  {# The week switcher. In RTL "previous" sits on the right, where reading starts. #}
-  <nav class="week-switch" aria-label="{{ t("reports.title") }}">
-    <a class="btn btn--ghost btn--icon week-switch__arrow" href="{{ previous_href }}"
-       aria-label="{{ t("reports.previous") }}" title="{{ t("reports.previous") }}">{{ icon("chevron-right") }}</a>
+  {# The arrows keep the chart's chosen field, so moving between weeks doesn't reset it. #}
+  {% set trend_query = ("&" ~ {"trend": trend.chosen} | urlencode) if trend else "" %}
+  {# The week switcher. "Previous" sits where reading starts (the right in Arabic). The icons
+     are drawn for English and mirrored in Arabic by the CSS, like the back buttons. #}
+  <nav class="week-switch" id="week-switch" aria-label="{{ t("reports.title") }}">
+    <a class="btn btn--ghost btn--icon week-switch__arrow" href="{{ previous_href }}{{ trend_query }}"
+       aria-label="{{ t("reports.previous") }}" title="{{ t("reports.previous") }}">{{ icon("chevron-left") }}</a>
     <div class="week-switch__title">
       <strong>{{ week_title }}</strong>
       {% if so_far %}<span class="muted">{{ t("reports.so_far") }}</span>{% endif %}
     </div>
     {% if next_href %}
-    <a class="btn btn--ghost btn--icon week-switch__arrow" href="{{ next_href }}"
-       aria-label="{{ t("reports.next") }}" title="{{ t("reports.next") }}">{{ icon("chevron-left") }}</a>
+    <a class="btn btn--ghost btn--icon week-switch__arrow" href="{{ next_href }}{{ trend_query }}"
+       aria-label="{{ t("reports.next") }}" title="{{ t("reports.next") }}">{{ icon("chevron-right") }}</a>
     {% else %}
     {# Keeps the title centered when there is no "next" arrow. #}
     <span class="week-switch__arrow" aria-hidden="true"></span>
@@ -69,5 +72,7 @@
     </article>
     {% endfor %}
   </div>
+
+  {% if trend %}{% include "partials/trend_chart.html" %}{% endif %}
   {% endif %}
 {% endblock %}

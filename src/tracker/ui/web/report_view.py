@@ -43,6 +43,7 @@ def build_report(username: str, wanted: date | None, lang: str) -> dict:
     paths = {path.name: path for path in categories.list_categories(username)}
     return {
         "week_title": week_title(report.week_start, report.week_end, lang),
+        "week_start": report.week_start,
         "so_far": report.week_start == this_week,  # this week isn't over yet
         "previous_href": _href(report.week_start - ONE_WEEK),
         # No "next" after this week: the future has nothing to show.
