@@ -86,3 +86,12 @@ For each one: the idea, which phase it fits, and how complex it is.
 - **If it comes back:** the code is in git history: K-Means `4e5d831`, accent from a picture `f0bdae6`, upload `62e8d4c`, accent modes `a58c93d`.
 - **Complexity:** Medium (mostly restoring and reviewing old code).
 
+
+## Streaks with friends, at the top of Today (asked for 2026-12-22)
+- **Idea:** A small row at the top of Today: each friend and the streak the two of you keep. A day counts only if BOTH logged that day.
+- **Recommended rule:** per path, by invitation. One invites the other to a streak on a path (e.g. Gym), the other accepts and picks their own matching path. A day counts when both logged in that path.
+- **The other rule:** any entry in any path counts. Simpler, but "together" means little (one studied, the other slept).
+- **Privacy:** a shared streak tells a friend on which days you logged, so it needs both people's yes, and either can stop it. Only the count and "logged today or not" are shown, never the entry.
+- **How:** the days both logged (`set_a & set_b`) go into the existing `algorithms/streaks.current_streak`: no new algorithm. A new table keeps the two people, their two paths and the status (a migration that only adds a table).
+- **Phase:** 3 (after friends P1-P4). **Complexity:** Medium: the counting is easy; inviting, accepting and stopping is most of the work.
+- **Status:** waiting for the user to pick the rule and approve the plan.
