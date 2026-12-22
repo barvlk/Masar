@@ -15,7 +15,7 @@ import re
 
 from tracker import config
 from tracker.auth import accounts, rules
-from tracker.core import categories, profile, resources, templates, units, validation
+from tracker.core import categories, friends, profile, resources, templates, units, validation
 from tracker.core.templates import Field
 
 
@@ -56,6 +56,50 @@ TEXTS: dict[str, tuple[str, str]] = {
     "nav.friends": ("الأصحاب", "Friends"),
     "nav.settings": ("الإعدادات", "Settings"),
     "nav.soon": ("قريبًا", "Soon"),
+    # ---- friends page ----
+    "friends.title": ("الأصحاب", "Friends"),
+    "friends.lead": (
+        "أصحابك ما يشوفون شي من بياناتك إلا اللي تشاركه بنفسك.",
+        "Friends see nothing of your data except what you choose to share.",
+    ),
+    "friends.add": ("أضف صاحب", "Add a friend"),
+    "friends.username": ("اسم المستخدم حق صاحبك", "Their username"),
+    "friends.hint": (
+        "هو الاسم اللي يدخل فيه الموقع. اسمك أنت تلقاه في",
+        "The name they log in with. You can find yours in",
+    ),
+    "friends.hint_link": ("الإعدادات", "Settings"),
+    "friends.send": ("أرسل الطلب", "Send request"),
+    # The same sentence whether the name exists or not (see core/friends.py).
+    "friends.sent": (
+        "إذا فيه حساب باسم {name}، بيوصله طلبك.",
+        "If {name} has an account, they will get your request.",
+    ),
+    "friends.name_missing": ("اكتب اسم المستخدم حق صاحبك.", "Type your friend's username."),
+    "friends.too_many": (
+        "أرسلت طلبات كثيرة. جرّب بعد ساعة.",
+        "You sent many requests. Try again in an hour.",
+    ),
+    "friends.requests": ("طلبات جاتك", "Requests for you"),
+    "friends.accept": ("قبول", "Accept"),
+    "friends.accept_aria": ("اقبل طلب {name}", "Accept {name}'s request"),
+    "friends.decline": ("رفض", "Decline"),
+    "friends.decline_aria": ("ارفض طلب {name}", "Decline {name}'s request"),
+    "friends.declined": ("انرفض الطلب", "Request declined"),
+    "friends.added": ("انضاف {name} لأصحابك", "{name} is now your friend"),
+    "friends.mine": ("أصحابك", "Your friends"),
+    "friends.empty": ("ما عندك أصحاب هنا للحين.", "No friends here yet."),
+    "friends.empty_text": (
+        "اطلب من صاحبك اسم المستخدم حقه، وأرسل له طلب.",
+        "Ask a friend for their username, and send them a request.",
+    ),
+    "friends.remove": ("احذف", "Remove"),
+    "friends.remove_aria": ("احذف {name} من أصحابك", "Remove {name} from your friends"),
+    "friends.remove_confirm": (
+        "تحذف {name} من أصحابك؟ بتوقف كل مشاركة بينكم.",
+        "Remove {name} from your friends? Everything shared between you stops.",
+    ),
+    "friends.removed": ("انحذف {name} من أصحابك", "{name} was removed from your friends"),
     # ---- reports page (R1: the weekly summary) ----
     "reports.title": ("التقارير", "Reports"),
     "reports.lead": (
@@ -966,6 +1010,24 @@ def account_message(message: str, lang: str) -> str:
     if lang == "en":
         return message
     return _ACCOUNT_MESSAGES_AR.get(message, message)
+
+
+# core/friends.py messages a user can see (the others end in a 404, see routes/friends.py).
+_FRIEND_MESSAGES_AR = {
+    friends.INVALID_NAME_ERROR: (
+        f"اسم المستخدم من {config.USERNAME_MIN_LENGTH} إلى {config.USERNAME_MAX_LENGTH} حرف: "
+        "إنجليزي وأرقام و _ بس."
+    ),
+    friends.YOURSELF_ERROR: "هذا اسمك أنت.",
+    friends.ALREADY_FRIENDS_ERROR: "هذا الشخص من أصحابك أصلًا.",
+}
+
+
+def friend_message(message: str, lang: str) -> str:
+    """A message from core/friends.py, in `lang`."""
+    if lang == "en":
+        return message
+    return _FRIEND_MESSAGES_AR.get(message, message)
 
 
 # core/resources.py messages, in Arabic. The rating one starts with "rating: " followed

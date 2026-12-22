@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{# "Friends": add by username, answer requests, remove. The body is one partial
+   (friends_body.html), re-drawn by HTMX after every change. #}
+
+{% block title %}{{ t("friends.title") }} · {{ t("app.name") }}{% endblock %}
+
+{% block content %}
+  <header class="page-header">
+    <div>
+      <h1 class="page-header__title">{{ t("friends.title") }}</h1>
+      <p class="muted">{{ t("friends.lead") }}</p>
+    </div>
+  </header>
+
+  {% include "partials/friends_body.html" %}
+{% endblock %}

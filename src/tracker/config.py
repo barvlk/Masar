@@ -60,6 +60,8 @@ SESSION_MAX_DAYS: Final[int] = 90
 # who tries many accounts (or locks other people out on purpose).
 LOGIN_RATE_LIMIT: Final[tuple[int, int]] = (10, 5 * 60)
 SIGNUP_RATE_LIMIT: Final[tuple[int, int]] = (5, 60 * 60)
+# Friend requests, per ACCOUNT: nobody can flood someone's page or try long lists of names.
+FRIEND_RATE_LIMIT: Final[tuple[int, int]] = (10, 60 * 60)
 
 # Emails sent by Masar ("forgot password" and "resend the link") are limited twice:
 # per IP address, and per email address. The second one matters: an attacker who

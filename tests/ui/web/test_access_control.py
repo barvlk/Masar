@@ -11,10 +11,10 @@ from dataclasses import dataclass
 
 import pytest
 from fastapi.testclient import TestClient
-from support.users import PASSWORD, new_account
+from support.users import PASSWORD, make_accounts, new_account
 from support.web_client import make_client
 
-from tracker.core import categories, entries, resources
+from tracker.core import categories, entries, friends, resources
 from tracker.ui.web.app import SESSION_COOKIE
 
 
@@ -36,6 +36,10 @@ def sara() -> Sara:
     categories.archive_category("sara", "Gym")
     entry = entries.add_entry("sara", "Water", {"cups": "3"})
     resource = resources.add_resource("sara", "Water", "Sara's notes", rating="2")
+    make_accounts("omar", "huda")
+    friends.send_request("omar", "sara")
+    friends.send_request("huda", "sara")
+    friends.accept_request("sara", "huda")
     return Sara(entry.entry_id, resource.resource_id)
 
 
@@ -46,6 +50,8 @@ def everything_of_sara() -> tuple:
         categories.list_archived_categories("sara"),
         entries.list_entries("sara"),
         resources.list_resources("sara", include_archived=True),
+        friends.list_friends("sara"),
+        friends.list_requests("sara"),
     )
 
 
@@ -75,10 +81,17 @@ PATHS = [
     ("POST", "/categories/restore", {"name": "Gym"}),
     ("POST", "/categories/delete", {"name": "Gym"}),
 ]
+# omar asked sara, and sara is huda's friend: neither has anything to do with ali.
+FRIENDS = [
+    ("POST", "/friends/accept", {"username": "omar"}),
+    ("POST", "/friends/decline", {"username": "omar"}),
+    ("POST", "/friends/remove", {"username": "sara"}),
+    ("POST", "/friends/remove", {"username": "huda"}),
+]
 
 
 @pytest.mark.parametrize("as_htmx", [True, False], ids=["htmx", "plain"])
-@pytest.mark.parametrize(("method", "address", "form"), RECORDS + RESOURCES + PATHS)
+@pytest.mark.parametrize(("method", "address", "form"), RECORDS + RESOURCES + PATHS + FRIENDS)
 def test_someone_elses_data_is_404_and_untouched(
     client: TestClient, sara: Sara, method: str, address: str, form: dict, as_htmx: bool
 ) -> None:
@@ -105,7 +118,8 @@ def test_her_path_and_a_path_nobody_has_get_the_same_answer(client: TestClient, 
 
 
 @pytest.mark.parametrize(
-    "page", ["/today", "/categories", "/library", "/reports", "/settings", "/verify-email"]
+    "page",
+    ["/today", "/categories", "/library", "/reports", "/friends", "/settings", "/verify-email"],
 )
 def test_the_old_cookie_opens_no_page_after_logout(client: TestClient, page: str) -> None:
     old_cookie = client.cookies[SESSION_COOKIE]

@@ -25,7 +25,16 @@ from tracker import config
 from tracker.ui.web import auth, csrf, errors
 from tracker.ui.web.rate_limit import RateLimiter
 from tracker.ui.web.routes import auth as auth_routes
-from tracker.ui.web.routes import categories, design, email_links, library, reports, settings, today
+from tracker.ui.web.routes import (
+    categories,
+    design,
+    email_links,
+    friends,
+    library,
+    reports,
+    settings,
+    today,
+)
 from tracker.ui.web.templating import STATIC_DIR, templates
 
 SESSION_COOKIE = "masar-session"
@@ -140,6 +149,7 @@ def create_app(secret_key: str | None = None, dev: bool | None = None) -> FastAP
     # One limiter per form, kept on the app (not global), so each test app starts fresh.
     app.state.login_limiter = RateLimiter(*config.LOGIN_RATE_LIMIT)
     app.state.signup_limiter = RateLimiter(*config.SIGNUP_RATE_LIMIT)
+    app.state.friend_limiter = RateLimiter(*config.FRIEND_RATE_LIMIT)  # per account
     # Emails ("forgot password", "send the link again"): per IP AND per address/account,
     # so nobody can flood someone's inbox, even while changing IP.
     app.state.email_ip_limiter = RateLimiter(*config.EMAIL_IP_RATE_LIMIT)
@@ -160,6 +170,7 @@ def create_app(secret_key: str | None = None, dev: bool | None = None) -> FastAP
     app.include_router(today.router, dependencies=private)
     app.include_router(library.router, dependencies=private)
     app.include_router(reports.router, dependencies=private)
+    app.include_router(friends.router, dependencies=private)
     return app
 
 

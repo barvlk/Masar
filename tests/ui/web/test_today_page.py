@@ -324,12 +324,11 @@ def test_empty_save_message_sits_under_the_field(client: TestClient) -> None:
 # ---------------- bug 5: pages that aren't built yet ----------------
 
 
-def test_unbuilt_pages_are_marked_soon_and_not_links(client: TestClient) -> None:
+def test_every_page_in_the_menu_is_built_and_linked(client: TestClient) -> None:
     html = client.get("/today").text
     assert 'href="#"' not in html
-    assert html.count('aria-disabled="true"') == 1  # friends (reports is built: R1)
-    assert html.count("قريبًا") == 1
-    for built in ("/today", "/categories", "/library", "/reports", "/settings"):
+    assert 'aria-disabled="true"' not in html and "قريبًا" not in html  # friends was the last
+    for built in ("/today", "/categories", "/library", "/reports", "/friends", "/settings"):
         assert f'href="{built}"' in html
 
 

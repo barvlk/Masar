@@ -1,0 +1,88 @@
+{# The whole body of the friends page. Every change answers with this same partial, which
+   replaces the old one (outerHTML), so the lists always agree.
+   A person's shown name is their own text: autoescaped, and in <bdi>. #}
+{% macro person_name(person) %}
+<span class="person__name">
+  <bdi>{{ person.display_name }}</bdi>
+  {# The username too: two people can choose the same shown name. #}
+  <span class="muted person__username" dir="ltr">@{{ person.username }}</span>
+</span>
+{% endmacro %}
+<div id="friends-body" class="categories">
+  {% if toast %}
+    {% set message = toast %}
+    <div hx-swap-oob="beforeend:#toasts">{% include "partials/toast.html" %}</div>
+  {% endif %}
+
+  {# ---------- Requests waiting for an answer (only when there are any) ---------- #}
+  {% if requests %}
+  <section class="card" aria-labelledby="requests-title">
+    <h2 class="section-title" id="requests-title">{{ t("friends.requests") }} <span class="count">{{ requests | length | num }}</span></h2>
+    <ul class="people">
+      {% for person in requests %}
+      <li class="person">
+        <span class="icon-badge">{{ icon("user") }}</span>
+        {{ person_name(person) }}
+        <span class="person__actions">
+          <button class="btn btn--primary btn--small" type="button"
+                  aria-label="{{ t("friends.accept_aria", name=person.display_name | bidi) }}"
+                  hx-post="/friends/accept" hx-vals='{{ {"username": person.username} | tojson }}'
+                  hx-target="#friends-body" hx-swap="outerHTML">{{ icon("check") }}{{ t("friends.accept") }}</button>
+          <button class="btn btn--ghost btn--small" type="button"
+                  aria-label="{{ t("friends.decline_aria", name=person.display_name | bidi) }}"
+                  hx-post="/friends/decline" hx-vals='{{ {"username": person.username} | tojson }}'
+                  hx-target="#friends-body" hx-swap="outerHTML">{{ t("friends.decline") }}</button>
+        </span>
+      </li>
+      {% endfor %}
+    </ul>
+  </section>
+  {% endif %}
+
+  {# ---------- Add a friend ---------- #}
+  <section class="card" aria-labelledby="add-friend-title">
+    <h2 class="section-title" id="add-friend-title">{{ t("friends.add") }}</h2>
+    {# method + action + csrf_token: without HTMX it is still a normal POST. #}
+    <form class="friend-form" method="post" action="/friends/request"
+          hx-post="/friends/request" hx-target="#friends-body" hx-swap="outerHTML" novalidate>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <label class="field friend-form__name">
+        <span class="field__label">{{ t("friends.username") }}</span>
+        <input class="input" name="username" value="{{ typed }}" dir="ltr" maxlength="{{ name_max_length }}"
+               autocomplete="off" autocapitalize="none" spellcheck="false" required
+               aria-describedby="friend-hint{% if error %} friend-error{% endif %}"
+               {%- if error %} aria-invalid="true"{% endif %}>
+        {% if error %}<span class="form-error field-error" id="friend-error" role="alert">{{ error }}</span>{% endif %}
+      </label>
+      <button class="btn btn--primary" type="submit">{{ t("friends.send") }}</button>
+    </form>
+    <p class="field__hint" id="friend-hint">{{ t("friends.hint") }} <a href="/settings">{{ t("friends.hint_link") }}</a></p>
+  </section>
+
+  {# ---------- Your friends ---------- #}
+  <section aria-labelledby="friends-title">
+    <h2 class="section-title" id="friends-title">{{ t("friends.mine") }} <span class="count">{{ friends | length | num }}</span></h2>
+    {% if friends %}
+    <ul class="people card">
+      {% for person in friends %}
+      <li class="person">
+        <span class="icon-badge">{{ icon("user") }}</span>
+        {{ person_name(person) }}
+        <button class="btn btn--ghost btn--icon" type="button"
+                aria-label="{{ t("friends.remove_aria", name=person.display_name | bidi) }}"
+                hx-post="/friends/remove" hx-vals='{{ {"username": person.username} | tojson }}'
+                hx-confirm="{{ t("friends.remove_confirm", name=person.display_name | bidi) }}"
+                data-confirm-yes="{{ t("friends.remove") }}" data-confirm-danger
+                hx-target="#friends-body" hx-swap="outerHTML">{{ icon("trash-2") }}</button>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <div class="empty">
+      <span class="icon-badge icon-badge--big">{{ icon("users") }}</span>
+      <p><strong>{{ t("friends.empty") }}</strong></p>
+      <p class="muted">{{ t("friends.empty_text") }}</p>
+    </div>
+    {% endif %}
+  </section>
+</div>

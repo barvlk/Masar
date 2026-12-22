@@ -2853,3 +2853,58 @@ ul.form-error {
   border-top: 1px solid var(--border);
   font-size: var(--text-sm);
 }
+
+/* ---------- Friends ---------- */
+.people {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  margin: 0;
+  list-style: none;
+}
+
+.people:not(.card) {
+  padding: 0;
+}
+
+.person {
+  display: flex;
+  flex-wrap: wrap; /* on a phone, accept / decline go under the name */
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.person__name {
+  display: flex;
+  flex: 1 1 8rem;
+  flex-direction: column;
+  align-items: flex-start;
+  min-width: 0;
+  overflow-wrap: anywhere; /* a long name without spaces stays inside the card */
+}
+
+.person__username {
+  font-size: var(--text-sm);
+}
+
+.person__actions {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.friend-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end; /* the button lines up with the box, not with its label */
+  gap: var(--space-3);
+  margin-bottom: var(--space-3);
+}
+
+.friend-form:has(.field-error) {
+  align-items: center; /* a message under the box pushes it up: keep the button beside it */
+}
+
+.friend-form__name {
+  flex: 1 1 14rem;
+  max-width: 24rem;
+}
