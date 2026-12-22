@@ -292,6 +292,32 @@ shared_lists = Table(
     CheckConstraint("status IN ('pending', 'accepted')", name="share_status_known"),
 )
 
+# A streak two friends keep together, each on a path of their own (core/friend_streaks.py).
+# No status column: "accepted" simply means friend_path_id is filled, so the two can't
+# disagree. Every foreign key cascades: when the friendship or either path is deleted,
+# the streak goes with it.
+friend_streaks = Table(
+    "friend_streaks",
+    metadata,
+    Column("id", Integer, primary_key=True),
+    Column(
+        "friendship_id", Integer, ForeignKey("friendships.id", ondelete=CASCADE), nullable=False
+    ),
+    Column("inviter_id", Integer, ForeignKey("users.id", ondelete=CASCADE), nullable=False),
+    Column(
+        "inviter_path_id", Integer, ForeignKey("categories.id", ondelete=CASCADE), nullable=False
+    ),
+    # Both NULL while the invitation waits; both filled when the friend accepts.
+    Column("friend_path_id", Integer, ForeignKey("categories.id", ondelete=CASCADE)),
+    Column("started_on", Date),
+    UniqueConstraint("friendship_id", "inviter_path_id", name="one_streak_per_inviter_path"),
+    UniqueConstraint("friendship_id", "friend_path_id", name="one_streak_per_friend_path"),
+    CheckConstraint(
+        "(friend_path_id IS NULL) = (started_on IS NULL)", name="accepted_has_path_and_start"
+    ),
+    CheckConstraint("friend_path_id <> inviter_path_id", name="two_different_paths"),
+)
+
 
 # ---------------- connection ----------------
 

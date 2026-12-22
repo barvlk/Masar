@@ -94,4 +94,4 @@ For each one: the idea, which phase it fits, and how complex it is.
 - **Privacy:** a shared streak tells a friend on which days you logged, so it needs both people's yes, and either can stop it. Only the count and "logged today or not" are shown, never the entry.
 - **How:** the days both logged (`set_a & set_b`) go into the existing `algorithms/streaks.current_streak`: no new algorithm. A new table keeps the two people, their two paths and the status (a migration that only adds a table).
 - **Phase:** 3 (after friends P1-P4). **Complexity:** Medium: the counting is easy; inviting, accepting and stopping is most of the work.
-- **Status:** waiting for the user to pick the rule and approve the plan.
+- **Status:** the user picked per path, by invitation (2026-12-22). S1 (table + rules) built; S2 (friend's page) and S3 (Today) left.

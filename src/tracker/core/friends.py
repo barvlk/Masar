@@ -98,7 +98,8 @@ def decline_request(username: str, other: str) -> None:
 def remove_friend(username: str, other: str) -> None:
     """End the friendship, for both, with every list shared between the two.
 
-    One transaction: a friendship can't be gone while its shares still work.
+    One transaction: a friendship can't be gone while its shares still work. Their
+    streaks together go too: the database deletes them with the friendship (CASCADE).
     """
     with db.get_engine().begin() as conn:
         me, them = _both_ids(conn, username, other, NOT_FRIENDS_ERROR)
@@ -139,6 +140,21 @@ def list_requests(username: str) -> list[Person]:
             db.friendships.c.requested_by == db.users.c.id,
         ),
     )
+
+
+def friendship_with(conn: Connection, username: str, other: str) -> tuple[int, int, int]:
+    """(friendship id, my id, their id) if the two are friends NOW, else FriendError.
+
+    For core/friend_streaks.py, inside its own transaction. A stranger, a waiting request
+    and an unknown name all get the same error.
+    """
+    me, them = _both_ids(conn, username, other, NOT_FRIENDS_ERROR)
+    found = conn.execute(
+        select(db.friendships.c.id).where(_pair(me, them), db.friendships.c.status == ACCEPTED)
+    ).scalar()
+    if found is None:
+        raise FriendError(NOT_FRIENDS_ERROR)
+    return found, me, them
 
 
 # ---------------- helpers ----------------

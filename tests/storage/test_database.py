@@ -15,6 +15,7 @@ TABLES = {
     *("users", "email_tokens", "login_attempts", "sessions", "user_settings"),
     *("categories", "fields", "entries", "entry_values", "goals"),
     *("resources", "entry_resources", "friendships", "shared_lists"),
+    "friend_streaks",
 }
 
 
