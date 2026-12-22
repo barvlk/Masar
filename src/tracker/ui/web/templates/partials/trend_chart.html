@@ -17,7 +17,7 @@
     <form class="trend__pick" method="get" action="/reports"
           hx-get="/reports" hx-trigger="change" hx-target="#trend" hx-swap="outerHTML"
           hx-select="#trend" hx-select-oob="#week-switch" hx-include="#link-x, #link-y"
-          hx-push-url="true">
+          hx-push-url="true" novalidate>
       <input type="hidden" name="week" value="{{ week_start.isoformat() }}">
       <label class="visually-hidden" for="trend-field">{{ t("trend.pick") }}</label>
       <select class="input" id="trend-field" name="trend">

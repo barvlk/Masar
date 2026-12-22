@@ -5,11 +5,11 @@
    a normal POST (never a GET with the values in the address), and the server answers
    with a redirect back to /today. #}
 <form class="quick-log" method="post" action="/today/goal"
-      hx-post="/today/goal" hx-target="#{{ card_id }}" hx-swap="outerHTML" data-goal-form>
+      hx-post="/today/goal" hx-target="#{{ card_id }}" hx-swap="outerHTML" data-goal-form novalidate>
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
   <input type="hidden" name="_category" value="{{ category_name }}">
   <header class="quick-log__header">
-    <h2 class="card__title">{{ icon("target") }}{{ t("goal.form_title", name=title) }}</h2>
+    <h2 class="card__title">{{ icon("target") }}{{ t("goal.form_title", name=title | bidi) }}</h2>
     <button class="btn btn--ghost btn--icon" type="button" data-close-dialog aria-label="{{ t("close") }}">{{ icon("x") }}</button>
   </header>
 

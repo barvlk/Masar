@@ -17,11 +17,11 @@ from datetime import date
 from fastapi import APIRouter, BackgroundTasks, Depends, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
-from tracker.auth import accounts
+from tracker.auth import accounts, rules
 from tracker.core import profile, user_settings
 from tracker.services import notices
 from tracker.ui.web import accents, appearance, auth, labels
-from tracker.ui.web.templating import appearance_for, is_htmx, templates
+from tracker.ui.web.templating import FORM_ERROR_STATUS, appearance_for, is_htmx, templates
 
 router = APIRouter(prefix="/settings")
 public_router = APIRouter()
@@ -43,20 +43,27 @@ async def change_password(
     user's own). The rules and the lockout live in auth/accounts.change_password:
     5 wrong "current password" tries lock the account, like the login form.
 
-    On success: every session ends (this browser too), the owner gets a warning email
-    (a stranger at an unlocked computer can't change it unnoticed), and we go to login.
+    A mistake: with HTMX only the form comes back (422), each message under its box,
+    and the address stays /settings. On success: every session ends (this browser too),
+    the owner gets a warning email (a stranger at an unlocked computer can't change it
+    unnoticed), the browser is asked to forget its stored pages, and we go to login.
     """
     lang = appearance_for(request).language
     form = await request.form()
     old = str(form.get("old_password", ""))
     new = str(form.get("new_password", ""))
-    if new != str(form.get("new_password_confirm", "")):
-        return _page(request, username, 400, [labels.t("signup.passwords_differ", lang)])
-    try:
-        accounts.change_password(username, old, new)
-    except accounts.AccountError as error:
-        messages = [labels.account_message(message, lang) for message in error.messages]
-        return _page(request, username, 400, messages)
+    # Every problem with the NEW password first, all at once, and before bcrypt runs:
+    # these can be fixed without knowing the old password, so a typo in the new one
+    # never counts as a failed "current password" try toward the lockout.
+    errors = _new_password_errors(old, new, str(form.get("new_password_confirm", "")), lang)
+    if not errors:
+        try:
+            accounts.change_password(username, old, new)
+        except accounts.AccountError as error:
+            errors = _account_errors(error, lang)
+    if errors:
+        return _password_form_again(request, username, errors)
+
     address = accounts.account_summary(username)["email"]
     # After the reply, and quietly: a mail problem must not undo or hide the change.
     background.add_task(
@@ -64,19 +71,78 @@ async def change_password(
     )
     auth.log_out(request)  # its server session is already gone; empty the cookie too
     auth.set_notice(request, "login.password_changed")
-    return RedirectResponse(auth.LOGIN_PATH, status_code=303)
+    if is_htmx(request):
+        # HX-Redirect: HTMX moves the WHOLE window to the login page (a normal redirect
+        # would be followed inside the request and its page swapped into the form).
+        response: Response = Response(status_code=200, headers={"HX-Redirect": auth.LOGIN_PATH})
+    else:
+        response = RedirectResponse(auth.LOGIN_PATH, status_code=303)
+    return auth.forget_this_browser(response)
+
+
+# Which box each message from auth/accounts belongs under. Anything about the current
+# password (wrong, or the account locked) goes under "current"; the rest is about the new one.
+_OLD_PASSWORD_MESSAGES = (accounts.WRONG_CURRENT_PASSWORD_MESSAGE, accounts.ACCOUNT_LOCKED_MESSAGE)
+
+
+def _new_password_errors(old: str, new: str, confirm: str, lang: str) -> dict[str, str]:
+    """The mistakes that need no database: an empty current password, the new one's
+    rules, "same as the current one", and the two new ones not matching.
+
+    Returns {box name: message}; several messages for one box are joined in one line.
+    """
+    errors: dict[str, list[str]] = {}
+    if not old:
+        errors.setdefault("old_password", []).append(labels.t("password.current_missing", lang))
+    rule_messages = rules.validate_password(new)
+    if old and new == old:
+        rule_messages.append(accounts.SAME_PASSWORD_MESSAGE)
+    for message in rule_messages:
+        errors.setdefault("new_password", []).append(labels.account_message(message, lang))
+    if new != confirm:
+        errors.setdefault("new_password_confirm", []).append(
+            labels.t("signup.passwords_differ", lang)
+        )
+    return {box: " ".join(messages) for box, messages in errors.items()}
+
+
+def _account_errors(error: accounts.AccountError, lang: str) -> dict[str, str]:
+    """auth/accounts' messages, each under the box it is about (see _OLD_PASSWORD_MESSAGES)."""
+    errors: dict[str, list[str]] = {}
+    for message in error.messages:
+        box = "old_password" if message in _OLD_PASSWORD_MESSAGES else "new_password"
+        errors.setdefault(box, []).append(labels.account_message(message, lang))
+    return {box: " ".join(messages) for box, messages in errors.items()}
+
+
+def _password_form_again(request: Request, username: str, errors: dict[str, str]) -> Response:
+    """The password form with its messages: only the form with HTMX, the page without.
+
+    422 = "sent back with mistakes, nothing changed" (templating.FORM_ERROR_STATUS).
+    """
+    if is_htmx(request):
+        return templates.TemplateResponse(
+            request,
+            "partials/password_form.html",
+            {"password_errors": errors},
+            status_code=FORM_ERROR_STATUS,
+        )
+    return _page(request, username, FORM_ERROR_STATUS, errors)
 
 
 def _page(
-    request: Request, username: str, status: int = 200, password_errors: list[str] | None = None
+    request: Request,
+    username: str,
+    status: int = 200,
+    password_errors: dict[str, str] | None = None,
 ) -> HTMLResponse:
-    """The settings page; `password_errors` are shown in the change-password form."""
+    """The settings page; `password_errors` ({box: message}) go in the password form."""
     saved = profile.get_profile(username)
     return templates.TemplateResponse(
         request,
         "settings.html",
         {
-            "password_errors": password_errors or [],
+            "password_errors": password_errors or {},
             "active_nav": "settings",
             "themes": appearance.THEMES,
             "font_sizes": list(zip(appearance.FONT_SCALES, FONT_SIZE_KEYS, strict=True)),

@@ -2,21 +2,11 @@
 {# Settings: how Masar looks, and the account. Look changes preview at once, but are
    only kept after "save". The save bar appears only when something differs from what is saved. #}
 
-{% block title %}{{ t("settings.title") }} · {{ t("app.name") }}
-  {# Leaving with unsaved changes (a menu link): our own window, not the browser's, so
-     the choice is clear: save and go, or go without saving, or stay. app.js opens it. #}
-  <dialog class="sheet sheet--small" id="unsaved-dialog" aria-labelledby="unsaved-title">
-    <div class="quick-log">
-      <h2 class="card__title" id="unsaved-title">{{ icon("bell") }}{{ t("settings.unsaved") }}</h2>
-      <p class="muted">{{ t("settings.unsaved_leave") }}</p>
-      <div class="row">
-        <button class="btn btn--primary" type="button" data-unsaved-save>{{ icon("check") }}{{ t("settings.save_and_go") }}</button>
-        <button class="btn btn--secondary" type="button" data-unsaved-discard>{{ t("settings.discard_and_go") }}</button>
-        <button class="btn btn--ghost" type="button" data-close-dialog>{{ t("settings.stay") }}</button>
-      </div>
-    </div>
-  </dialog>
-{% endblock %}
+{# The title block holds the page title ONLY. Everything inside <title> is read by the
+   browser as plain text: the "unsaved changes" window used to sit in this block, so it
+   became part of the tab's title and never existed in the page (the menu links then
+   stopped silently, waiting for a window that wasn't there). It now lives in "content". #}
+{% block title %}{{ t("settings.title") }} · {{ t("app.name") }}{% endblock %}
 
 {% block content %}
   <header class="page-header">
@@ -27,7 +17,7 @@
      server answers with a redirect back here (see routes/settings.save_appearance). #}
   <form class="settings" method="post" action="/settings/appearance"
         hx-post="/settings/appearance" hx-target="#toasts" hx-swap="beforeend"
-        data-settings-form>
+        data-settings-form novalidate>
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
 
     <section class="card settings-group">
@@ -58,7 +48,7 @@
       {# The accent color: amber (the theme's own) or one of 8 calm colors. Each swatch
          carries its colors for both themes, so app.js can preview it before saving.
          The values are #RRGGBB made by accents.py, never text from the user. #}
-      <div class="field">
+      <div class="field accent-field">
         <span class="field__label" id="accent-label">{{ t("settings.accent") }}</span>
         <div class="swatches" role="radiogroup" aria-labelledby="accent-label">
           {% for name, colors in accent_choices %}
@@ -108,7 +98,7 @@
     <h2 class="section-title">{{ t("settings.account") }}</h2>
     <dl class="details">
       {% if profile %}
-      <div><dt>{{ t("settings.name") }}</dt><dd>{{ profile.display_name }}</dd></div>
+      <div><dt>{{ t("settings.name") }}</dt><dd><bdi>{{ profile.display_name }}</bdi></dd></div>
       <div><dt>{{ t("settings.age") }}</dt><dd>{{ age | num }}</dd></div>
       <div><dt>{{ t("settings.gender") }}</dt><dd>{{ t("gender." ~ profile.gender) }}</dd></div>
       {% endif %}
@@ -116,44 +106,31 @@
       <div><dt>{{ t("settings.login_name") }}</dt><dd dir="ltr">{{ username }}</dd></div>
     </dl>
 
-    {# Change password: a plain form (no HTMX), because success logs you out everywhere
-       and goes to the login page. The current password is checked first, through the
-       same lockout as the login form. #}
+    {# Change password. The current password is checked first, through the same lockout
+       as the login form. The form is its own partial: HTMX redraws only it after a mistake. #}
     <details class="password-change"{% if password_errors %} open{% endif %}>
       <summary class="goal-editor__summary">{{ icon("lock") }}<span>{{ t("password.change") }}</span></summary>
-      <form class="password-change__form" method="post" action="/settings/password">
-        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-        {% if password_errors %}
-        <ul class="form-error" role="alert">
-          {% for message in password_errors %}<li>{{ message }}</li>{% endfor %}
-        </ul>
-        {% endif %}
-        <label class="field">
-          <span class="field__label">{{ t("password.current") }}</span>
-          <input class="input" type="password" name="old_password" dir="ltr"
-                 autocomplete="current-password" required>
-        </label>
-        <label class="field">
-          <span class="field__label">{{ t("password.new") }}</span>
-          <input class="input" type="password" name="new_password" dir="ltr" autocomplete="new-password"
-                 minlength="8" maxlength="64" required aria-describedby="new-password-hint">
-          <span class="field__hint" id="new-password-hint">{{ t("signup.password_hint") }}</span>
-        </label>
-        <label class="field">
-          <span class="field__label">{{ t("signup.password_again") }}</span>
-          <input class="input" type="password" name="new_password_confirm" dir="ltr"
-                 autocomplete="new-password" required>
-        </label>
-        <p class="muted">{{ t("password.logout_note") }}</p>
-        <div class="row">
-          <button class="btn btn--primary" type="submit">{{ icon("check") }}{{ t("password.save") }}</button>
-        </div>
-      </form>
+      {% include "partials/password_form.html" %}
     </details>
 
-    <form method="post" action="/logout">
+    <form method="post" action="/logout" novalidate>
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
       <button class="btn btn--secondary" type="submit">{{ icon("log-out") }}{{ t("logout.full") }}</button>
     </form>
   </section>
+
+  {# Leaving with unsaved changes (a menu link): our own window, not the browser's, so
+     the choice is clear: save and go, or go without saving, or stay. app.js opens it.
+     It must be in the page body (this block), never in the title block (see above). #}
+  <dialog class="sheet sheet--small" id="unsaved-dialog" aria-labelledby="unsaved-title">
+    <div class="quick-log">
+      <h2 class="card__title" id="unsaved-title">{{ icon("bell") }}{{ t("settings.unsaved") }}</h2>
+      <p class="muted">{{ t("settings.unsaved_leave") }}</p>
+      <div class="row">
+        <button class="btn btn--primary" type="button" data-unsaved-save>{{ icon("check") }}{{ t("settings.save_and_go") }}</button>
+        <button class="btn btn--secondary" type="button" data-unsaved-discard>{{ t("settings.discard_and_go") }}</button>
+        <button class="btn btn--ghost" type="button" data-close-dialog>{{ t("settings.stay") }}</button>
+      </div>
+    </div>
+  </dialog>
 {% endblock %}

@@ -8,7 +8,7 @@
    method + action + csrf_token: without HTMX this is still a normal POST, answered by a
    redirect back to /library. #}
 <form class="quick-log" method="post" action="{{ action }}"
-      hx-post="{{ action }}" hx-target="#library-body" hx-swap="outerHTML">
+      hx-post="{{ action }}" hx-target="#library-body" hx-swap="outerHTML" novalidate>
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
   {# The view that was open (path, kind, search, archive), so the library comes back the way it was. #}
   <input type="hidden" name="_filter" value="{{ view.path }}">
@@ -35,7 +35,7 @@
          "data-has-subjectselected" (no option selected: the browser showed the first). #}
       <option value="{{ path.value }}" data-title-example="{{ path.title_example }}" data-note-example="{{ path.note_example }}"
               {%- if path.has_subject %} data-has-subject{% endif %}
-              {%- if path.value == typed.path %} selected{% endif %}>{{ path.title }}</option>
+              {%- if path.value == typed.path %} selected{% endif %}>{{ path.title | bidi }}</option>
       {% endfor %}
     </select>
     {% if errors.path %}<span class="form-error field-error" id="error-path" role="alert">{{ errors.path }}</span>{% endif %}
@@ -43,7 +43,7 @@
 
   <label class="field">
     <span class="field__label">{{ t("library.res_title") }}</span>
-    <input class="input" name="title" value="{{ typed.title }}" maxlength="{{ title_max }}" required autofocus
+    <input class="input" name="title" value="{{ typed.title }}" dir="auto" maxlength="{{ title_max }}" required autofocus
            placeholder="{{ title_example }}" data-title-box
            {%- if errors.title %} aria-invalid="true" aria-describedby="error-title"{% endif %}>
     {% if errors.title %}<span class="form-error field-error" id="error-title" role="alert">{{ errors.title }}</span>{% endif %}
@@ -75,7 +75,7 @@
      suggestions are the subjects already written, so one subject is written one way. #}
   <label class="field" data-subject-field{% if not show_subject %} hidden{% endif %}>
     <span class="field__label">{{ t("library.subject") }} <span class="muted">{{ t("optional") }}</span></span>
-    <input class="input" name="subject" value="{{ typed.subject }}" maxlength="{{ subject_max }}"
+    <input class="input" name="subject" value="{{ typed.subject }}" dir="auto" maxlength="{{ subject_max }}"
            list="known-subjects" autocomplete="off" placeholder="{{ t("library.subject_example") }}"
            {%- if not show_subject %} disabled{% endif %}
            {%- if errors.subject %} aria-invalid="true" aria-describedby="error-subject"{% endif %}>
@@ -112,7 +112,7 @@
 
   <label class="field">
     <span class="field__label">{{ t("library.note") }} <span class="muted">{{ t("optional") }}</span></span>
-    <textarea class="input" name="note" rows="2" maxlength="{{ note_max }}"
+    <textarea class="input" name="note" dir="auto" rows="2" maxlength="{{ note_max }}"
               placeholder="{{ note_example }}" data-note-box
               {%- if errors.note %} aria-invalid="true" aria-describedby="error-note"{% endif %}>{{ typed.note }}</textarea>
     {% if errors.note %}<span class="form-error field-error" id="error-note" role="alert">{{ errors.note }}</span>{% endif %}

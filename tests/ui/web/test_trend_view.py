@@ -4,6 +4,7 @@ from datetime import date, timedelta
 
 import pytest
 from support.users import PASSWORD, new_account
+from support.web_client import plain
 
 from tracker.analysis.reports import WeekPoint
 from tracker.core import categories, entries, goals
@@ -38,13 +39,13 @@ def test_the_axis_top_is_a_round_number_above_the_biggest(biggest: float, top: f
 
 def test_minutes_are_drawn_in_hours_once_a_week_reaches_one() -> None:
     chart = draw(points(120, 300), MINUTES, None, SHOWN, "en")
-    assert chart["unit"] == "Unit: h"
+    assert plain(chart["unit"]) == "Unit: h"
     assert [tick["label"] for tick in chart["ticks"]] == ["0", "2", "4", "6"]
 
 
 def test_small_minutes_stay_minutes() -> None:
     chart = draw(points(20, 45), MINUTES, None, SHOWN, "en")
-    assert chart["unit"] == "Unit: min"
+    assert plain(chart["unit"]) == "Unit: min"
 
 
 def test_a_scale_always_goes_to_5() -> None:

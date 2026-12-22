@@ -343,6 +343,17 @@ def test_lock_raises_the_specific_locked_error(ali: str) -> None:
     assert issubclass(accounts.AccountLockedError, accounts.LoginError)
 
 
+def test_the_locked_error_says_how_long_is_left(ali: str) -> None:
+    """The web sends it as Retry-After: the whole lock at first, then what is left of it."""
+    fail_login("ali", times=config.MAX_LOGIN_ATTEMPTS - 1)
+    with pytest.raises(accounts.AccountLockedError) as first:
+        accounts.login("ali", WRONG_PASSWORD, now=START)
+    assert first.value.retry_after == config.LOCKOUT_MINUTES * 60
+    with pytest.raises(accounts.AccountLockedError) as later:
+        accounts.login("ali", PASSWORD, now=START + timedelta(minutes=5))
+    assert later.value.retry_after == (config.LOCKOUT_MINUTES - 5) * 60
+
+
 # ---------------- account_summary ----------------
 
 

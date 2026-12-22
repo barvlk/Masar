@@ -3,6 +3,20 @@
 // No user data is handled here: everything real happens on the server.
 "use strict";
 
+// ---------- Old copies of pages left in localStorage ----------
+// Older versions let HTMX keep copies of the last pages (notes, names, the CSRF token)
+// in localStorage, where they stayed even after logging out. HTMX keeps none now
+// (htmx-config in skeleton.html), and logging out wipes storage (Clear-Site-Data);
+// this removes, on the next visit, whatever an older version already left there.
+// try: the browser can refuse storage (private mode, blocked site data).
+// "masar-theme" is from an old version too: the theme now lives only in the
+// appearance cookie and the account (the server writes it in <html data-theme>
+// before the first paint), so a second copy here could only disagree with them.
+try {
+  localStorage.removeItem("htmx-history-cache");
+  localStorage.removeItem("masar-theme");
+} catch (error) {}
+
 // ---------- Language for dates and times ----------
 // The server writes <html lang="ar|en">. Western digits (0-9) in both languages, and
 // the Gregorian calendar ("ca-gregory"), because plain "ar" can default to the Hijri one.
@@ -357,17 +371,47 @@ document.addEventListener("htmx:afterSwap", function (event) {
 });
 
 // ---------- A fixed mistake clears its message at once ----------
-// A box marked aria-invalid (red) loses the mark and its message as soon as it is
-// typed in, instead of keeping an old error on screen until the next save.
+// A message is about the value that was sent, not the one being typed now. So as soon
+// as the user changes a box, the messages about it go, in EVERY form:
+// 1. the box's own message, linked by aria-describedby (the accessible link: a screen
+//    reader reads the message together with the box), and its red mark (aria-invalid);
+// 2. a message shared by a group of boxes: the quick log's main field (its chips and
+//    its "other" box share one message, under the group) or one field's label box;
+// 3. the form's general message at the top: it was about the last try as a whole.
+// "input" fires for typing, for radio chips and for select boxes alike.
 document.addEventListener("input", function (event) {
   var box = event.target;
+  var form = box.form; // only real form boxes (input, select, textarea) have .form
+  if (!form) return;
+  dropOwnMessages(box);
+  var group = box.closest("fieldset, .field");
+  if (group && form.contains(group)) {
+    group.querySelectorAll(".field-error").forEach(removeElement);
+    group.querySelectorAll('[aria-invalid="true"]').forEach(dropOwnMessages);
+  }
+  form.querySelectorAll(".form-error:not(.field-error)").forEach(removeElement);
+});
+
+// Remove a box's red mark and the error messages linked to it, keeping its other
+// descriptions (a hint under the box stays linked).
+function dropOwnMessages(box) {
   if (box.getAttribute("aria-invalid") !== "true") return;
   box.removeAttribute("aria-invalid");
-  var messageId = box.getAttribute("aria-describedby");
-  var message = messageId && document.getElementById(messageId);
-  if (message) message.remove();
-  box.removeAttribute("aria-describedby");
-});
+  var kept = (box.getAttribute("aria-describedby") || "").split(/\s+/).filter(function (id) {
+    var message = id && document.getElementById(id);
+    if (message && message.classList.contains("field-error")) {
+      message.remove();
+      return false;
+    }
+    return Boolean(id);
+  });
+  if (kept.length) box.setAttribute("aria-describedby", kept.join(" "));
+  else box.removeAttribute("aria-describedby");
+}
+
+function removeElement(element) {
+  element.remove();
+}
 
 // ---------- "Undo" in a toast ----------
 // HTMX sends the undo request on click; this only hides the toast so it can't be
@@ -435,9 +479,50 @@ document.addEventListener("animationend", function (event) {
   }
 });
 
+// ---------- "Are you sure?" in our own window, not the browser's confirm() ----------
+// A button that needs a yes keeps its question in hx-confirm="..." (written by the
+// server, in the page's language). Before sending, HTMX fires "htmx:confirm": we stop
+// its plain browser box and ask in #confirm-dialog (base.html) instead, which looks
+// like the app, works the same in every browser, and can say what "yes" does
+// ("Delete for good"). The request is sent only when "yes" is pressed.
+function setupConfirm() {
+  var dialog = document.getElementById("confirm-dialog");
+  if (!dialog) return;
+  var question = dialog.querySelector("[data-confirm-question]");
+  var yes = dialog.querySelector("[data-confirm-yes]");
+  var waiting = null; // the request that waits for an answer
+
+  document.addEventListener("htmx:confirm", function (event) {
+    if (!event.detail.question) return; // no hx-confirm on this button: nothing to ask
+    event.preventDefault(); // HTMX waits instead of calling the browser's confirm()
+    waiting = event.detail;
+    // textContent: the question is shown as text, never read as HTML.
+    question.textContent = event.detail.question;
+    var button = event.detail.elt;
+    yes.textContent = button.dataset.confirmYes || yes.dataset.defaultLabel;
+    // A red "yes" only for what can't be undone (data-confirm-danger on the button).
+    yes.classList.toggle("btn--danger", button.hasAttribute("data-confirm-danger"));
+    yes.classList.toggle("btn--primary", !button.hasAttribute("data-confirm-danger"));
+    dialog.showModal(); // the focus starts on "cancel" (autofocus): Enter never deletes
+  });
+
+  yes.addEventListener("click", function () {
+    var request = waiting;
+    waiting = null;
+    dialog.close();
+    if (request) request.issueRequest(true); // true: already confirmed, don't ask again
+  });
+
+  // Cancel, Esc, or a click outside: the request is dropped.
+  dialog.addEventListener("close", function () {
+    waiting = null;
+  });
+}
+
 document.addEventListener("DOMContentLoaded", function () {
   startClock();
   setupDialogs();
+  setupConfirm();
   setupSettingsForm();
   setupThemeToggle();
 });

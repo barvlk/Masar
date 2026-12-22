@@ -9,7 +9,7 @@
 
   <form class="link__pick" method="get" action="/reports"
         hx-get="/reports" hx-trigger="change" hx-target="#link" hx-swap="outerHTML"
-        hx-select="#link" hx-select-oob="#week-switch" hx-include="#trend-field" hx-push-url="true">
+        hx-select="#link" hx-select-oob="#week-switch" hx-include="#trend-field" hx-push-url="true" novalidate>
     <input type="hidden" name="week" value="{{ week_start.isoformat() }}">
     <label class="visually-hidden" for="link-x">{{ t("link.first") }}</label>
     <select class="input" id="link-x" name="x">

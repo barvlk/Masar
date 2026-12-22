@@ -2,8 +2,10 @@
    which field (only when the path has more than one number field), the amount, and
    daily or weekly. Needs: goal_fields, goal_unit, goal_example, goal_max, weekly, per,
    over_limit, value, error, and goal_id (a unique prefix for the ids on this page).
-   type="number" with min/max/step: the phone shows a number keypad and the browser
-   warns early. Only a help: the server checks the goal again (core/categories.set_goal). #}
+   type="text" + inputmode="decimal": the phone shows a number keypad, Arabic digits
+   work, and what was typed is sent as typed. (A type="number" box sends a half-typed
+   "1e" as EMPTY, and an empty goal means "remove the goal".) max is only a hint now:
+   the server checks the goal and answers in words (core/categories.set_goal). #}
 {% set gid = goal_id | default("goal") %}
 {% if goal_fields | length > 1 %}
 <label class="field">
@@ -11,7 +13,7 @@
   <select class="input" name="field" data-goal-field>
     {% for field in goal_fields %}
     <option value="{{ field.key }}" data-unit="{{ field.unit }}" data-example="{{ field.example }}"
-            data-max-day="{{ field.max_day }}" data-max-week="{{ field.max_week }}" {% if field.chosen %}selected{% endif %}>{{ field.label }}</option>
+            data-max-day="{{ field.max_day }}" data-max-week="{{ field.max_week }}" {% if field.chosen %}selected{% endif %}>{{ field.label | bidi }}</option>
     {% endfor %}
   </select>
 </label>
@@ -36,7 +38,7 @@
 <label class="field">
   <span class="field__label">{{ t("goal.daily") }}</span>
   <span class="goal-form__row">
-    <input class="input goal-form__input" type="number" name="goal" value="{{ value }}" dir="ltr"
+    <input class="input goal-form__input" type="text" name="goal" value="{{ value }}" dir="ltr"
            inputmode="decimal" min="0.1" max="{{ goal_max }}" step="any"
            {%- if goal_example %} placeholder="{{ goal_example }}"{% endif %}
            {%- if error %} aria-invalid="true" aria-describedby="{{ gid }}-error"{% endif %}>

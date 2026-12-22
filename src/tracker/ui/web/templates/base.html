@@ -34,10 +34,10 @@
 
       {% if user %}
       {# Logout is a POST form (with the CSRF token), never a plain link. #}
-      <form class="sidebar__account" method="post" action="/logout">
+      <form class="sidebar__account" method="post" action="/logout" novalidate>
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
         {# The display name, never the login name (that one is shown in Settings only). #}
-        <span class="muted">{{ display_name }}</span>
+        <span class="muted"><bdi>{{ display_name }}</bdi></span>
         <button class="btn btn--ghost btn--small" type="submit">{{ icon("log-out") }}{{ t("logout") }}</button>
       </form>
       {% endif %}
@@ -52,4 +52,19 @@
       {% block content %}{% endblock %}
     </main>
   </div>
+
+  {# "Are you sure?" for every button with hx-confirm (app.js, setupConfirm): the question
+     comes from the button, "yes" says what it does (data-confirm-yes). The focus starts
+     on "cancel", so pressing Enter by habit never deletes anything. #}
+  <dialog class="sheet sheet--small" id="confirm-dialog" aria-labelledby="confirm-title">
+    <div class="quick-log">
+      <h2 class="card__title" id="confirm-title">{{ icon("bell") }}{{ t("sure.title") }}</h2>
+      <p class="confirm__question" data-confirm-question></p>
+      <div class="row">
+        <button class="btn btn--primary" type="button" data-confirm-yes
+                data-default-label="{{ t("sure.yes") }}">{{ t("sure.yes") }}</button>
+        <button class="btn btn--ghost" type="button" data-close-dialog autofocus>{{ t("sure.cancel") }}</button>
+      </div>
+    </div>
+  </dialog>
 {% endblock %}

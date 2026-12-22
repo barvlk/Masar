@@ -7,7 +7,7 @@
 {% block lead %}{{ t("confirm.lead") }}{% endblock %}
 
 {% block panel %}
-  <form class="card auth__card" method="post" action="/verify" data-submit-once>
+  <form class="card auth__card" method="post" action="/verify" data-submit-once novalidate>
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     <input type="hidden" name="token" value="{{ token }}">
     <h2 class="auth__title">{{ t("confirm.title") }}</h2>

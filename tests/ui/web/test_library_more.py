@@ -12,6 +12,7 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import insert, select
 from support.users import PASSWORD, new_account
+from support.web_client import plain
 
 from tracker.core import categories, entries, resources
 from tracker.core.templates import Field
@@ -218,7 +219,7 @@ def test_an_unknown_kind_is_refused_under_its_field(client: TestClient) -> None:
 def test_archiving_moves_a_resource_to_the_archive(client: TestClient) -> None:
     item = add("Calculus")
     html = client.post(f"/library/{item.resource_id}/archive").text
-    assert "انتقل «Calculus» للأرشيف" in html
+    assert "انتقل «Calculus» للأرشيف" in plain(html)
     assert resources.list_resources("ali") == []
     archive = client.get("/library?archived=1").text
     assert "Calculus" in archive
@@ -232,7 +233,7 @@ def test_restoring_brings_it_back(client: TestClient) -> None:
     item = add("Calculus")
     resources.archive_resource("ali", item.resource_id)
     html = client.post(f"/library/{item.resource_id}/restore", data={"_archived": "1"}).text
-    assert "رجع «Calculus» للمكتبة" in html
+    assert "رجع «Calculus» للمكتبة" in plain(html)
     assert [r.title for r in resources.list_resources("ali")] == ["Calculus"]
 
 
@@ -283,7 +284,7 @@ def test_search_finds_titles_and_notes(client: TestClient) -> None:
     assert "Calculus" in client.get("/library", params={"q": "calc"}).text
     by_note = client.get("/library", params={"q": "مذاكره"}).text  # ة/ه don't matter
     assert "Calculus" in by_note and "Squats" not in by_note
-    none = client.get("/library", params={"q": "physics"}).text
+    none = plain(client.get("/library", params={"q": "physics"}).text)
     assert "ما لقينا شي فيه «physics»." in none
 
 
@@ -420,6 +421,7 @@ def test_the_library_search_does_not_reuse_my_paths_search_class(client: TestCli
 
 def filter_titles(html: str) -> list[str]:
     """The names in the path filter row (the first <nav class="filters">), in order."""
+    html = plain(html)
     row = html[html.index('<nav class="filters"') :]
     row = row[: row.index("</nav>")]
     links = re.findall(r"<a class=\"filter[^\"]*\"[^>]*>(.*?)</a>", row, re.DOTALL)
@@ -642,12 +644,12 @@ def test_the_search_finds_a_subject(client: TestClient) -> None:
     add("Squats note")
     html = client.get("/library", params={"q": "رياضيات"}).text
     assert "Lesson 3" in html and "Squats note" not in html
-    assert 'placeholder="ابحث في العناوين والملاحظات والمواد"' in html
+    assert 'placeholder="ابحث في المكتبة"' in html
 
 
 def test_searching_percent_does_not_find_everything(client: TestClient) -> None:
     add("Calculus")
-    html = client.get("/library", params={"q": "%"}).text
+    html = plain(client.get("/library", params={"q": "%"}).text)
     assert "Calculus" not in html  # "%" is a plain character, not "anything"
     assert "ما لقينا شي فيه «%»." in html
 

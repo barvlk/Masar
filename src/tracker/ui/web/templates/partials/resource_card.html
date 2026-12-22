@@ -8,9 +8,9 @@
       {% if item.url %}
       {# A new tab, and noopener/noreferrer: the other site can't reach back into
          this page (window.opener) or learn our address. #}
-      <a href="{{ item.url }}" target="_blank" rel="noopener noreferrer">{{ item.title }}</a>
+      <a href="{{ item.url }}" target="_blank" rel="noopener noreferrer"><bdi>{{ item.title }}</bdi></a>
       {% else %}
-      {{ item.title }}
+      <bdi>{{ item.title }}</bdi>
       {% endif %}
     </h3>
     {# Tap a star to rate. The group's name says the current rating, each star what
@@ -28,15 +28,15 @@
     </div>
   </div>
   {% if item.host %}<p class="resource__host muted" dir="ltr">{{ item.host }}</p>{% endif %}
-  {% if item.note %}<p class="resource__note">{{ item.note }}</p>{% endif %}
+  {% if item.note %}<p class="resource__note" dir="auto">{{ item.note }}</p>{% endif %}
   {% if item.subject or item.used %}
   <p class="resource__meta muted">
-    {% if item.subject %}<span>{{ t("library.subject_of", subject=item.subject) }}</span>{% endif %}
+    {% if item.subject %}<span>{{ t("library.subject_of", subject=item.subject | bidi) }}</span>{% endif %}
     {% if item.used %}<span>{{ icon("clock") }}{{ item.used }}</span>{% endif %}
   </p>
   {% endif %}
   <div class="resource__foot">
-    <p class="chip resource__path">{{ icon(item.path_icon) }}{{ item.path_title }}{% if item.path_archived %} · {{ t("library.archived") }}{% endif %}</p>
+    <p class="chip resource__path">{{ icon(item.path_icon) }}<bdi>{{ item.path_title }}</bdi>{% if item.path_archived %} · {{ t("library.archived") }}{% endif %}</p>
     <div class="resource__actions">
       {% if item.can_edit %}
       <button class="btn btn--ghost btn--icon" type="button" hx-get="/library/{{ item.id }}/edit"
@@ -48,7 +48,8 @@
               aria-label="{{ t("library.restore_aria", title=item.title) }}">{{ icon("archive-restore") }}</button>
       {# Deleting is only offered in the archive, and still asks: it can't come back. #}
       <button class="btn btn--ghost btn--icon" type="button" hx-post="/library/{{ item.id }}/delete"
-              hx-confirm="{{ t("library.delete_confirm", title=item.title) }}"
+              hx-confirm="{{ t("library.delete_confirm", title=item.title | bidi) }}"
+              data-confirm-yes="{{ t("sure.delete_forever") }}" data-confirm-danger
               aria-label="{{ t("library.delete_aria", title=item.title) }}">{{ icon("trash-2") }}</button>
       {% else %}
       {# Archiving is one tap with no question: it can be restored from the archive. #}

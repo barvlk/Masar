@@ -4,7 +4,7 @@
 <article class="card category-card swap-in" id="{{ card.id }}"
          {%- if card_oob | default(false) %} hx-swap-oob="true"{% endif %}>
   <div class="card__header">
-    <h3 class="card__title"><span class="icon-badge">{{ icon(card.icon_name) }}</span>{{ card.title }}</h3>
+    <h3 class="card__title"><span class="icon-badge">{{ icon(card.icon_name) }}</span><bdi>{{ card.title }}</bdi></h3>
     <button class="btn btn--primary btn--icon" type="button" aria-label="{{ t("quicklog.button", name=card.title) }}"
             hx-get="/today/log?category={{ card.name | urlencode }}" hx-target="#log-dialog-body" hx-swap="innerHTML">
       {{ icon("plus") }}

@@ -1,13 +1,22 @@
 """Tests for the web accounts: sign up, log in, log out, private pages, CSRF, cookies, limits."""
 
 import base64
+import json
 import re
 
 import pytest
 from fastapi.testclient import TestClient
+from httpx import Response
 from support.cli_session import PASSWORD
 from support.users import email_of, mark_verified
-from support.web_client import csrf_from, log_in, make_client
+from support.web_client import (
+    TEST_SECRET,
+    csrf_from,
+    log_in,
+    make_client,
+    plain,
+    use_appearance,
+)
 
 from tracker import config
 from tracker.auth import accounts, rules
@@ -16,6 +25,8 @@ from tracker.services.mailer import MemoryMailer
 from tracker.storage import database as db
 from tracker.ui.web import csrf, labels
 from tracker.ui.web.app import SESSION_COOKIE, create_app
+from tracker.ui.web.appearance import Appearance
+from tracker.ui.web.routes import auth as auth_routes
 
 NEW_PASSWORD = "BrandNew456"
 
@@ -48,7 +59,7 @@ def signup(
 def test_private_pages_send_visitors_to_login(path: str) -> None:
     response = make_client().get(path, follow_redirects=False)
     assert response.status_code == 303
-    assert response.headers["location"] == "/login"
+    assert response.headers["location"].split("?")[0] == "/login"
 
 
 def test_htmx_request_without_session_moves_the_whole_window() -> None:
@@ -89,7 +100,7 @@ def test_signup_asks_for_the_email(anon: TestClient) -> None:
 @pytest.mark.parametrize("email", ["", "not-an-email", "a@b"])
 def test_signup_needs_a_valid_email(anon: TestClient, email: str) -> None:
     response = signup(anon, email=email)
-    assert response.status_code == 400
+    assert response.status_code == 422
     assert labels.account_message(rules.EMAIL_ERROR, "ar") in response.text
     assert "sara" not in str(accounts_list())
 
@@ -97,7 +108,7 @@ def test_signup_needs_a_valid_email(anon: TestClient, email: str) -> None:
 def test_taken_email_is_refused_clearly(anon: TestClient, ali: str) -> None:
     """The user chose a clear message here (unlike login, which stays generic)."""
     response = signup(anon, email=" ALI@example.com ")
-    assert response.status_code == 400
+    assert response.status_code == 422
     assert labels.account_message(accounts.EMAIL_TAKEN_MESSAGE, "ar") in response.text
 
 
@@ -135,7 +146,7 @@ def test_slow_forms_can_only_be_sent_once(anon: TestClient, page: str) -> None:
 
 def test_weak_password_lists_every_problem_in_arabic(anon: TestClient) -> None:
     response = signup(anon, password="short")
-    assert response.status_code == 400
+    assert response.status_code == 422
     assert "كلمة المرور لازم تكون من 8" in response.text
     assert "كلمة المرور لازم فيها رقم" in response.text
 
@@ -165,7 +176,7 @@ def test_signup_saves_the_profile(anon: TestClient) -> None:
 def test_bad_profile_creates_nothing_and_lists_every_problem(anon: TestClient) -> None:
     """Everything is checked BEFORE the account is created."""
     response = signup(anon, display_name="", age="5", gender="", password="short")
-    assert response.status_code == 400
+    assert response.status_code == 422
     for message in ("الاسم لازم", "العمر رقم صحيح", "اختر الجنس", "كلمة المرور لازم تكون"):
         assert message in response.text
     with pytest.raises(accounts.AccountError):
@@ -194,7 +205,7 @@ def test_no_welcome_after_a_normal_login(client: TestClient) -> None:
 def test_sidebar_shows_the_display_name_not_the_login_name(anon: TestClient) -> None:
     signup(anon, username="sara_99", display_name="سارة")
     mark_verified("sara_99")
-    html = anon.get("/today").text
+    html = plain(anon.get("/today").text)
     assert '<span class="muted">سارة</span>' in html
     assert "sara_99" not in html
 
@@ -217,7 +228,7 @@ def test_login_goes_home(anon: TestClient, ali: str) -> None:
 def test_login_failure_never_reveals_if_the_name_exists(anon: TestClient, ali: str) -> None:
     wrong_password = anon.post("/login", data={"username": "ali", "password": "Wrong1234"})
     unknown_name = anon.post("/login", data={"username": "ghost", "password": "Wrong1234"})
-    assert wrong_password.status_code == unknown_name.status_code == 400
+    assert wrong_password.status_code == unknown_name.status_code == 422
     assert labels.t("login.failed", "ar") in wrong_password.text
     assert labels.t("login.failed", "ar") in unknown_name.text
 
@@ -240,7 +251,7 @@ def test_logged_in_device_says_whose_account_is_open(client: TestClient, page: s
     """On a shared device the next person must SEE it's someone else's account,
     and get a way out, instead of being dropped into it."""
     profile.save_profile("ali", profile.Profile("علي", 2004, "male"))
-    html = client.get(page).text
+    html = plain(client.get(page).text)
     assert "أنت داخل باسم علي" in html
     assert "مو أنت؟ سجّل خروج" in html
     assert 'name="password"' not in html  # no login form on top of someone's session
@@ -373,12 +384,48 @@ def test_server_refuses_to_start_without_a_secret_key(monkeypatch: pytest.Monkey
 
 
 def test_too_many_logins_from_one_address(anon: TestClient) -> None:
-    limit, _window = config.LOGIN_RATE_LIMIT
+    limit, window = config.LOGIN_RATE_LIMIT
     for _ in range(limit):
         anon.post("/login", data={"username": "ghost", "password": "Wrong1234"})
     response = anon.post("/login", data={"username": "ghost", "password": "Wrong1234"})
     assert response.status_code == 429
     assert labels.t("rate_limited", "ar") in response.text
+    assert 0 < int(response.headers["Retry-After"]) <= window
+
+
+def test_the_address_limit_counts_every_name_together(anon: TestClient) -> None:
+    """One device trying many names is stopped, though each name was tried only once."""
+    limit, _window = config.LOGIN_RATE_LIMIT
+    for number in range(limit):
+        response = login_as(anon, f"ghost{number}")
+        assert response.status_code == 422
+    assert login_as(anon, "one_more").status_code == 429
+
+
+def test_the_name_limit_counts_every_address_together(
+    ali: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Many devices trying one name are stopped, though each device tried only once."""
+    app = create_app(secret_key=TEST_SECRET, dev=True)
+    answers = []
+    for number in range(config.MAX_LOGIN_ATTEMPTS + 1):
+        # Every test browser has the same address, so pretend each one has its own.
+        address = f"10.0.0.{number}"
+        monkeypatch.setattr(auth_routes, "client_ip", lambda _request, ip=address: ip)
+        device = TestClient(app)
+        device.headers[csrf.HEADER] = csrf_from(device.get("/login").text)
+        answers.append(login_as(device, "ali"))
+    assert [a.status_code for a in answers[:-2]] == [422] * (config.MAX_LOGIN_ATTEMPTS - 1)
+    for locked in answers[-2:]:  # the try that locks the name, and the one after it
+        assert locked.status_code == 429
+        assert labels.t("login.locked", "ar") in locked.text
+        lock_seconds = config.LOCKOUT_MINUTES * 60
+        assert lock_seconds - 60 < int(locked.headers["Retry-After"]) <= lock_seconds
+
+
+def login_as(browser: TestClient, name: str) -> Response:
+    """Try to log in as `name` with a wrong password."""
+    return browser.post("/login", data={"username": name, "password": "Wrong1234"})
 
 
 def test_too_many_signups_from_one_address(anon: TestClient) -> None:
@@ -403,6 +450,50 @@ def test_security_headers_on_every_response(path: str) -> None:
 def test_pages_are_not_stored_by_the_browser(client: TestClient) -> None:
     """After logout, the back button must not show a cached private page."""
     assert client.get("/settings").headers["Cache-Control"] == "no-store"
+
+
+def test_every_dynamic_answer_is_no_store(client: TestClient, anon: TestClient) -> None:
+    """2.2: not only HTML pages: redirects, empty HTMX answers and errors too."""
+    assert anon.get("/today", follow_redirects=False).headers["Cache-Control"] == "no-store"
+    empty = client.post("/appearance/theme", data={"theme": "dark"})
+    assert empty.status_code == 204 and empty.headers["Cache-Control"] == "no-store"
+    assert client.get("/no-such-page").headers["Cache-Control"] == "no-store"
+
+
+def test_htmx_keeps_no_copies_of_pages_in_local_storage(client: TestClient) -> None:
+    """2.1: HTMX's history cache (localStorage) is off for every page, from one place."""
+    html = client.get("/library").text
+    match = re.search(r"<meta name=\"htmx-config\" content='([^']+)'>", html)
+    assert match, "no htmx-config"
+    config_json = json.loads(match.group(1))
+    assert config_json["historyCacheSize"] == 0
+    assert config_json["refreshOnHistoryMiss"] is True
+
+
+# ---------------- logout (2.1, 2.3) ----------------
+
+
+def test_logout_ends_the_session_everywhere_and_clears_the_browser(client: TestClient) -> None:
+    old_cookie = client.cookies.get(SESSION_COOKIE)
+    response = client.post("/logout", follow_redirects=False)
+    assert response.status_code == 303 and response.headers["location"] == "/login"
+    # The browser deletes what it stored for this site, but NOT its cookies.
+    assert response.headers["Clear-Site-Data"] == '"cache", "storage"'
+    assert "cookies" not in response.headers["Clear-Site-Data"]
+    # The cookie is sent back expired (deleted)...
+    cookie = response.headers["set-cookie"]
+    assert cookie.startswith(f"{SESSION_COOKIE}=null") and "1970" in cookie
+    # ...and the server session is gone: a copy of the old cookie opens nothing.
+    copy = make_client()
+    copy.cookies.set(SESSION_COOKIE, old_cookie)
+    assert copy.get("/today", follow_redirects=False).headers["location"] == "/login"
+
+
+def test_the_look_survives_logout(client: TestClient) -> None:
+    """Cookies are not cleared, so the appearance cookie keeps the theme on the login page."""
+    use_appearance(client, Appearance(theme="light"))
+    client.post("/logout")
+    assert 'data-theme="light"' in client.get("/login").text
 
 
 def accounts_list() -> list[str]:

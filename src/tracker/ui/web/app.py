@@ -1,7 +1,11 @@
 """The FastAPI application: builds the app and puts every protection in place, once.
 
 Run it locally (MASAR_DEV=1 allows plain http and a temporary key):
-    MASAR_DEV=1 uvicorn tracker.ui.web.app:create_app --factory --reload
+    MASAR_DEV=1 uvicorn tracker.ui.web.app:create_app --factory --reload --no-server-header
+
+--no-server-header: uvicorn adds "server: uvicorn" to every answer by itself, below the
+app, so only uvicorn can drop it. Naming the server and its kind helps an attacker pick
+known weaknesses; the deployed server (F13) must be started with it too.
 
 --factory: uvicorn calls create_app() itself. There is no app built at import time,
 so importing this module (in tests) never needs the secret key.
@@ -18,7 +22,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.middleware.sessions import SessionMiddleware
 
 from tracker import config
-from tracker.ui.web import auth, csrf
+from tracker.ui.web import auth, csrf, errors
 from tracker.ui.web.rate_limit import RateLimiter
 from tracker.ui.web.routes import auth as auth_routes
 from tracker.ui.web.routes import categories, design, email_links, library, reports, settings, today
@@ -89,13 +93,18 @@ def create_app(secret_key: str | None = None, dev: bool | None = None) -> FastAP
         response = await call_next(request)
         for name, value in SECURITY_HEADERS.items():
             response.headers.setdefault(name, value)
-        if response.headers.get("content-type", "").startswith("text/html"):
-            # After logout, the back button must not show a cached private page.
-            response.headers.setdefault("Cache-Control", "no-store")
-        elif request.url.path.startswith("/static/"):
+        if request.url.path.startswith("/static/"):
             # The browser may keep CSS/JS/fonts, but must ask before using them. If the
             # file didn't change, the answer is a tiny "304 Not Modified", not the file.
             response.headers.setdefault("Cache-Control", "no-cache")
+        else:
+            # Everything else is made for one person at one moment: pages, HTMX pieces,
+            # redirects, empty 204s, errors. None may be stored (by the browser or by a
+            # proxy), so the back button after logout can't show a private page, and a
+            # shared computer keeps no copy. Decided here, once, by path: a new private
+            # route is covered without remembering anything. (Before, only text/html
+            # answers got it, so redirects and empty answers had no Cache-Control.)
+            response.headers.setdefault("Cache-Control", "no-store")
         return response
 
     @app.middleware("http")
@@ -121,6 +130,12 @@ def create_app(secret_key: str | None = None, dev: bool | None = None) -> FastAP
     app.add_exception_handler(auth.LoginRequiredError, auth.login_required_handler)
     app.add_exception_handler(auth.EmailNotVerifiedError, auth.email_not_verified_handler)
     app.add_exception_handler(csrf.CsrfError, _csrf_failed)
+    # Every other error gets a page in the app's look instead of raw JSON (errors.py).
+    for exception_class, handler in errors.HANDLERS:
+        app.add_exception_handler(exception_class, handler)
+    # A crash (any exception no route caught): 500. This one runs OUTSIDE all the
+    # middleware above, so _server_error adds the security headers itself.
+    app.add_exception_handler(Exception, _server_error)
 
     # One limiter per form, kept on the app (not global), so each test app starts fresh.
     app.state.login_limiter = RateLimiter(*config.LOGIN_RATE_LIMIT)
@@ -158,6 +173,19 @@ async def _csrf_failed(request: Request, _error: csrf.CsrfError) -> Response:
     if request.headers.get("HX-Request"):
         return Response(status_code=403, headers={"HX-Refresh": "true"})
     return templates.TemplateResponse(request, "errors/csrf.html", status_code=403)
+
+
+async def _server_error(request: Request, _error: Exception) -> Response:
+    """A crash: the app's error page (errors.server_error_response), with our headers.
+
+    Starlette answers a crash from its outermost layer, around every middleware, so
+    add_security_headers never sees this answer: the headers are added here. The error
+    itself is still raised after the answer, so uvicorn writes it in the server log.
+    """
+    response = errors.server_error_response(request)
+    response.headers.update(SECURITY_HEADERS)
+    response.headers["Cache-Control"] = "no-store"
+    return response
 
 
 def _secret_key_from_environment(dev: bool) -> str:

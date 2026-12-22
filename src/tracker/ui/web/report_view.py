@@ -9,12 +9,15 @@ without HTML (like week_view.py for "your week").
 Which week: the address may ask for one (?week=2026-12-06). Without it, the LAST
 COMPLETE week is shown: two days of this week against a full week would always look
 like a big drop on a Monday. This week can still be opened (marked "so far").
+No week before the account's first one (first_week): there is nothing to see there.
 """
 
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
+from zoneinfo import ZoneInfo
 
 from tracker.analysis import reports
 from tracker.analysis.reports import CategorySummary, FieldSummary, TimeShare, WeeklyReport
+from tracker.auth import accounts
 from tracker.core import categories, entries, goals
 from tracker.core.entries import Entry
 from tracker.core.templates import Category, Field
@@ -28,13 +31,33 @@ SAME_BELOW = 1.0
 MINUTES_FIELD = Field("duration", "number", "minutes")
 
 
-def build_report(username: str, wanted: date | None, lang: str) -> dict:
+def first_week(username: str) -> date:
+    """The oldest week the Reports page offers: the one the account was made in.
+
+    In the user's own time zone (an account made late on Saturday night in Riyadh is
+    still that week there, though it may be Sunday already somewhere else).
+    If an entry is older (brought over from the Phase 1-2 files, which came before the
+    database), that entry's week instead: those entries must stay reachable.
+    """
+    created = datetime.fromisoformat(accounts.account_summary(username)["created_at"])
+    first_day = created.astimezone(ZoneInfo(entries.get_timezone(username))).date()
+    oldest = min((entry.date for entry in entries.list_entries(username)), default=first_day)
+    return goals.week_start(min(first_day, oldest))
+
+
+def build_report(username: str, wanted: date | None, lang: str, first: date | None = None) -> dict:
     """Everything templates/reports.html needs for the week that contains `wanted`.
 
     `wanted` is None for the default week (the last complete one). A week after this
-    one can't be asked for: the route sends it here as None (see routes/reports.py).
+    one, or before first_week, can't be asked for: the route sends those elsewhere
+    (see routes/reports.py). `first`: first_week(username), if the caller has it already.
     """
+    first = first or first_week(username)
     report = reports.build_weekly_report(username, wanted)
+    if report.week_start < first:
+        # The default week (last week) can be older than a brand-new account: open on
+        # the account's first week instead of a week it never had.
+        report = reports.build_weekly_report(username, first)
     this_week = goals.week_start(report.today)
     if wanted is None and not _any_logged(report):
         # A new user has nothing last week: open on this week rather than an empty page.
@@ -47,7 +70,8 @@ def build_report(username: str, wanted: date | None, lang: str) -> dict:
         "week_title": week_title(report.week_start, report.week_end, lang),
         "week_start": report.week_start,
         "so_far": report.week_start == this_week,  # this week isn't over yet
-        "previous_href": _href(report.week_start - ONE_WEEK),
+        # None on the first week: the arrow is shown switched off (nothing older to see).
+        "previous_href": _href(report.week_start - ONE_WEEK) if report.week_start > first else None,
         # No "next" after this week: the future has nothing to show.
         "next_href": _href(report.week_start + ONE_WEEK) if report.week_start < this_week else None,
         "cards": [

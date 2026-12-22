@@ -17,7 +17,7 @@ from tracker.core import profile
 from tracker.services import notices
 from tracker.ui.web import auth, labels
 from tracker.ui.web.rate_limit import client_ip
-from tracker.ui.web.templating import lang_for, templates
+from tracker.ui.web.templating import FORM_ERROR_STATUS, lang_for, templates
 
 router = APIRouter()
 
@@ -42,7 +42,11 @@ def login_page(request: Request) -> Response:
     "continue" and "not you? log out". It never silently opens that account: on a
     shared device, the next person must see it's someone else's account.
     """
-    return _render(request, "auth/login.html", notice=auth.take_notice(request))
+    # ?next=: the page to go back to after logging in, kept in the form (auth.safe_next).
+    next_path = auth.safe_next(request.query_params.get(auth.NEXT_FIELD))
+    return _render(
+        request, "auth/login.html", notice=auth.take_notice(request), next_path=next_path
+    )
 
 
 @router.post("/login", response_class=HTMLResponse)
@@ -56,23 +60,41 @@ async def login_submit(request: Request) -> Response:
     form = await request.form()
     lang = lang_for(request)
     username = str(form.get("username", ""))
-    if not request.app.state.login_limiter.allow(client_ip(request)):
+    # Checked again here: the hidden field comes back from the browser, so it can be
+    # anything. Only a page of this site passes (auth.safe_next), or we go home.
+    next_path = auth.safe_next(form.get(auth.NEXT_FIELD))
+
+    def again(status: int, key: str) -> Response:
+        """The login page again, with one message, the name typed and ?next= kept."""
+        error = labels.t(key, lang)
         return _render(
-            request, "auth/login.html", 429, error=labels.t("rate_limited", lang), username=username
+            request, "auth/login.html", status, error=error, username=username, next_path=next_path
         )
+
+    def too_many(key: str, seconds: int) -> Response:
+        """429 "too many requests", with the header that says when to try again."""
+        response = again(429, key)
+        response.headers["Retry-After"] = str(seconds)
+        return response
+
+    # Two separate limits: per IP here (one device trying many names), and per name in
+    # accounts.login (many devices trying one name). One counter for the PAIR (IP + name)
+    # would be weaker: a new name or a new IP would start again from zero.
+    limiter, address = request.app.state.login_limiter, client_ip(request)
+    if not limiter.allow(address):
+        return too_many("rate_limited", limiter.retry_after(address))
+    if not username.strip() or not form.get("password"):
+        # An empty box: no account to check, so no failed try is counted (novalidate).
+        return again(FORM_ERROR_STATUS, "login.missing")
     try:
         name = accounts.login(username, str(form.get("password", "")))
-    except accounts.AccountLockedError:
-        return _render(
-            request, "auth/login.html", 400, error=labels.t("login.locked", lang), username=username
-        )
+    except accounts.AccountLockedError as error:
+        return too_many("login.locked", error.retry_after)
     except accounts.LoginError:
-        return _render(
-            request, "auth/login.html", 400, error=labels.t("login.failed", lang), username=username
-        )
+        return again(FORM_ERROR_STATUS, "login.failed")
     auth.log_in(request, name)
     # 303 "See Other": the browser follows it with a GET, so refresh won't re-post the form.
-    return RedirectResponse(HOME_PATH, status_code=303)
+    return RedirectResponse(next_path or HOME_PATH, status_code=303)
 
 
 @router.get("/signup", response_class=HTMLResponse)
@@ -100,7 +122,7 @@ async def signup_submit(request: Request, background: BackgroundTasks) -> Respon
         typed, str(form.get("password", "")), str(form.get("password_confirm", "")), lang
     )
     if errors:
-        return _render(request, "auth/signup.html", 400, errors=errors, **typed)
+        return _render(request, "auth/signup.html", FORM_ERROR_STATUS, errors=errors, **typed)
     new_profile = profile.build_profile(
         typed["display_name"], typed["age"], typed["gender"], date.today()
     )
@@ -110,7 +132,7 @@ async def signup_submit(request: Request, background: BackgroundTasks) -> Respon
         )
     except accounts.AccountError as error:  # left here: the name or the email is taken
         messages = [labels.account_message(message, lang) for message in error.messages]
-        return _render(request, "auth/signup.html", 400, errors=messages, **typed)
+        return _render(request, "auth/signup.html", FORM_ERROR_STATUS, errors=messages, **typed)
     profile.save_profile(username, new_profile)
 
     made = accounts.verification_link_token(username)
@@ -122,11 +144,16 @@ async def signup_submit(request: Request, background: BackgroundTasks) -> Respon
 
 
 @router.post("/logout")
-def logout(request: Request) -> RedirectResponse:
+def logout(request: Request) -> Response:
     """End the session. A POST (with CSRF), not a link: a GET link could be triggered by
-    any other site (an <img src="masar/logout">) and log you out without asking."""
+    any other site (an <img src="masar/logout">) and log you out without asking.
+
+    Three things end: the session row on the server (so even a copied cookie is dead),
+    the cookie (the emptied session makes SessionMiddleware send an expired one), and
+    what the browser stored from this site (Clear-Site-Data: cache + storage).
+    """
     auth.log_out(request)
-    return RedirectResponse(auth.LOGIN_PATH, status_code=303)
+    return auth.forget_this_browser(RedirectResponse(auth.LOGIN_PATH, status_code=303))
 
 
 def _signup_errors(typed: dict[str, str], password: str, confirm: str, lang: str) -> list[str]:
@@ -149,7 +176,13 @@ def _render(request: Request, template: str, status: int = 200, **context: objec
     # The typed values go under "form", not loose: the shared context (templating.py)
     # already has a "display_name" (the logged-in user's), and loose names would clash.
     typed = {name: context.pop(name, "") for name in SIGNUP_FIELDS}
-    defaults = {"error": None, "errors": [], "notice": None, "genders": GENDER_CHOICES}
+    defaults = {
+        "error": None,
+        "errors": [],
+        "notice": None,
+        "genders": GENDER_CHOICES,
+        "next_path": None,
+    }
     context["form"] = typed
     return templates.TemplateResponse(
         request, template, {**defaults, **context}, status_code=status

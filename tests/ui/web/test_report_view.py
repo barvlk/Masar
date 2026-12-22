@@ -3,6 +3,7 @@
 from datetime import date, timedelta
 
 import pytest
+from support.users import backdate_account
 
 from tracker.analysis.reports import FieldSummary, TimeShare
 from tracker.core import categories, entries, goals
@@ -119,6 +120,7 @@ def test_default_is_last_complete_week_compared_with_the_one_before(ali_study: d
 
 
 def test_this_week_is_so_far_and_has_no_next(ali_study: date) -> None:
+    backdate_account("ali")
     report = report_view.build_report("ali", ali_study, "ar")
     assert report["so_far"] is True
     assert report["next_href"] is None
@@ -208,6 +210,7 @@ def test_a_new_user_opens_on_this_week(ali_study: date) -> None:
 
 
 def test_a_chosen_empty_week_stays_chosen(ali_study: date) -> None:
+    backdate_account("ali")
     log(30, ali_study)
     last_week = ali_study - timedelta(days=7)
     assert report_view.build_report("ali", last_week, "en")["so_far"] is False

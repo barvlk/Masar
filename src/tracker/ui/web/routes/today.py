@@ -31,8 +31,9 @@ from tracker.ui.web.formatting import (
     format_number,
     format_total,
     format_value,
+    isolate,
 )
-from tracker.ui.web.templating import is_htmx, lang_for, templates
+from tracker.ui.web.templating import FORM_ERROR_STATUS, is_htmx, lang_for, templates
 
 router = APIRouter(prefix="/today")
 
@@ -102,6 +103,7 @@ async def log_save(request: Request, username: str = CurrentUser) -> Response:
         if not is_htmx(request):
             return _back_to_today()  # no window to show the message in without HTMX
         response = _form(request, username, path, raw, error=_entry_message(error, lang))
+        response.status_code = FORM_ERROR_STATUS  # nothing saved: the form comes back
         response.headers["HX-Retarget"] = "#log-dialog-body"
         response.headers["HX-Reswap"] = "innerHTML"
         return response
@@ -182,6 +184,7 @@ async def goal_save(request: Request, username: str = CurrentUser) -> Response:
             else labels.category_message(str(error), lang)
         )
         response = _goal_form(request, path, typed, message, period, field_key)
+        response.status_code = FORM_ERROR_STATUS  # nothing saved: the form comes back
         response.headers["HX-Retarget"] = "#log-dialog-body"
         response.headers["HX-Reswap"] = "innerHTML"
         return response
@@ -270,7 +273,9 @@ async def edit_save(request: Request, entry_id: str, username: str = CurrentUser
         if not is_htmx(request):
             return _back_to_today()
         message = _entry_message(error, lang)
-        return _form(request, username, path, raw, error=message, entry_id=entry.entry_id)
+        response = _form(request, username, path, raw, error=message, entry_id=entry.entry_id)
+        response.status_code = FORM_ERROR_STATUS  # nothing changed: the form comes back
+        return response
     if not is_htmx(request):
         return _back_to_today()
     return _entries_list(request, username, path, message=labels.t("entries.updated", lang))
@@ -300,8 +305,9 @@ def delete(request: Request, entry_id: str, username: str = CurrentUser) -> HTML
 def _users_entry(username: str, entry_id: str) -> tuple[Entry, Category]:
     """One of THIS user's entries, with its path, or a 404.
 
-    Security: entries.get_entry reads only this user's own file, so an id taken from
-    someone else's data is simply not found. The entry's path must also be one of the
+    Security: entries.get_entry asks the database for this id AND this user together,
+    so an id taken from someone else's data is simply "not found": 404, never 403
+    (403 would confirm the entry exists). The entry's path must also be one of the
     user's ACTIVE paths (archived ones are read-only here).
     """
     try:
@@ -341,9 +347,14 @@ def _entries_list(
 
 
 def _entry_summary(path: Category, entry: Entry, lang: str) -> str:
-    """One entry in one line: "المدة: 45 دقيقة · المادة: رياضيات", in the path's field order."""
+    """One entry in one line: "المدة: 45 دقيقة · المادة: رياضيات", in the path's field order.
+
+    Each name and value is isolated (formatting.isolate): a subject typed in English,
+    like "TEST_123 <b>test</b>", stays in one piece instead of flipping its edges.
+    """
     parts = [
-        f"{labels.field_title(field, lang)}: {_after_label(entry.values[field.name], field, lang)}"
+        f"{isolate(labels.field_title(field, lang))}: "
+        f"{isolate(_after_label(entry.values[field.name], field, lang))}"
         for field in path.fields
         if field.name in entry.values
     ]
@@ -562,7 +573,7 @@ def _card(path: Category, all_entries: list[Entry], day: date, lang: str) -> dic
         total = sum(float(amount) for amount in amounts)
         if main.unit is not None and count_phrase(total, main.unit, lang) is None:
             # A unit the user typed: name the field ("اليوم، الصفحات: 20"), see count_phrase.
-            label = labels.field_title(main, lang)
+            label = isolate(labels.field_title(main, lang))  # the user's own words
             summary = labels.t(
                 "quicklog.today_labeled", lang, label=label, amount=format_number(total)
             )
@@ -621,7 +632,7 @@ def _week_summary(main: Field, week: list[Entry], lang: str) -> str | None:
     if main.unit is None or count_phrase(total, main.unit, lang) is None:
         # No unit, or one the user typed: name the field ("الأسبوع، كتب: 2"), because
         # "الأسبوع: 2" alone didn't say 2 of what.
-        label = labels.field_title(main, lang)
+        label = isolate(labels.field_title(main, lang))  # the user's own words
         return labels.t("week.stat_labeled", lang, label=label, amount=format_number(total))
     return labels.t("week.stat", lang, value=format_total(total, main, lang))
 

@@ -13,7 +13,7 @@ from support.users import PASSWORD, make_accounts
 
 from tracker import config
 from tracker.auth import accounts
-from tracker.core import categories
+from tracker.core import categories, entries, resources
 from tracker.core.categories import CategoryError
 from tracker.core.templates import Field
 from tracker.storage import database as db
@@ -265,6 +265,70 @@ def test_archive_and_restore_report_wrong_states() -> None:
     categories.archive_category("ali", "Gym")
     with pytest.raises(CategoryError, match="already archived"):
         categories.archive_category("ali", "Gym")
+
+
+# ---------------- delete for good (archived only) ----------------
+
+
+def fill_gym(username: str = "ali") -> None:
+    """A Gym path with one entry, one goal and one library resource linked to the entry."""
+    categories.add_template(username, "Gym")
+    categories.set_goal(username, "Gym", "30", period=categories.DAILY)
+    resource = resources.add_resource(username, "Gym", "Squats video", url="https://e.com/v")
+    entry = entries.add_entry(username, "Gym", {"duration": "45"})
+    resources.set_entry_resource(username, entry.entry_id, resource.resource_id)
+
+
+def test_deleting_an_archived_path_removes_everything_under_it() -> None:
+    """One DELETE: the database cascade takes its fields, goal, entries with their
+    values and resource links, and its library resources, nothing left behind."""
+    fill_gym()
+    categories.archive_category("ali", "Gym")
+    categories.delete_category("ali", "gym")
+
+    assert categories.list_categories("ali", include_archived=True) == []
+    for table in (
+        db.categories,
+        db.fields,
+        db.goals,
+        db.entries,
+        db.entry_values,
+        db.resources,
+        db.entry_resources,
+    ):
+        assert rows(table) == 0, table.name
+
+
+def test_an_active_path_cannot_be_deleted() -> None:
+    """Archiving comes first: one tap can never lose months of entries."""
+    fill_gym()
+    with pytest.raises(CategoryError, match="not in your archive"):
+        categories.delete_category("ali", "Gym")
+    assert rows(db.entries) == 1
+
+
+def test_deleting_a_missing_path_is_a_clear_error() -> None:
+    with pytest.raises(CategoryError, match="no category named Nope"):
+        categories.delete_category("ali", "Nope")
+
+
+def test_deleting_touches_only_that_users_path() -> None:
+    """sara's archived Gym (same name) stays, with her entry."""
+    fill_gym("ali")
+    fill_gym("sara")
+    categories.archive_category("ali", "Gym")
+    categories.archive_category("sara", "Gym")
+    categories.delete_category("ali", "Gym")
+    assert [c.name for c in categories.list_archived_categories("sara")] == ["Gym"]
+    assert len(entries.list_entries("sara")) == 1
+
+
+def test_a_deleted_name_can_be_used_again() -> None:
+    fill_gym()
+    categories.archive_category("ali", "Gym")
+    categories.delete_category("ali", "Gym")
+    assert categories.add_template("ali", "Gym").archived is False
+    assert entries.list_entries("ali") == []  # the new Gym starts empty
 
 
 def test_archiving_only_affects_that_user() -> None:

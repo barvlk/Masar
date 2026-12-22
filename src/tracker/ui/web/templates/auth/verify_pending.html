@@ -19,13 +19,13 @@
     <p>{{ t("pending.open") }}</p>
     <p class="muted">{{ t("pending.spam") }}</p>
 
-    <form method="post" action="/verify-email/resend" data-submit-once>
+    <form method="post" action="/verify-email/resend" data-submit-once novalidate>
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
       <button class="btn btn--primary auth__submit" type="submit" data-busy-label="{{ t("pending.busy") }}">{{ t("pending.resend") }}</button>
     </form>
   </section>
 
-  <form class="card auth__card" method="post" action="/verify-email/change" data-submit-once>
+  <form class="card auth__card" method="post" action="/verify-email/change" data-submit-once novalidate>
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     <h2 class="auth__title">{{ t("pending.change_title") }}</h2>
     {% if errors %}
@@ -41,7 +41,7 @@
     <button class="btn btn--secondary auth__submit" type="submit" data-busy-label="{{ t("pending.busy") }}">{{ t("pending.change") }}</button>
   </form>
 
-  <form method="post" action="/logout">
+  <form method="post" action="/logout" novalidate>
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     <button class="btn btn--ghost auth__submit" type="submit">{{ icon("log-out") }}{{ t("already.not_you") }}</button>
   </form>

@@ -3,7 +3,7 @@
    carries the redrawn card, week and a toast, swapped "out of band" into the page. #}
 <div class="day-entries">
   <header class="quick-log__header">
-    <h2 class="card__title">{{ icon(icon_name) }}{{ t("entries.title", name=title) }}</h2>
+    <h2 class="card__title">{{ icon(icon_name) }}{{ t("entries.title", name=title | bidi) }}</h2>
     <button class="btn btn--ghost btn--icon" type="button" data-close-dialog aria-label="{{ t("close") }}">{{ icon("x") }}</button>
   </header>
 
@@ -16,6 +16,7 @@
               hx-get="/today/entries/{{ row.id }}/edit" hx-target="#log-dialog-body" hx-swap="innerHTML">{{ icon("pencil") }}</button>
       <button class="btn btn--ghost btn--icon entry-list__delete" type="button" aria-label="{{ t("entries.delete") }}"
               hx-post="/today/entries/{{ row.id }}/delete" hx-confirm="{{ t("entries.delete_confirm") }}"
+              data-confirm-yes="{{ t("sure.delete") }}" data-confirm-danger
               hx-target="#log-dialog-body" hx-swap="innerHTML">{{ icon("trash-2") }}</button>
     </li>
     {% endfor %}

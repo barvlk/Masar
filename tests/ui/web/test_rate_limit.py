@@ -69,3 +69,16 @@ def test_many_addresses_do_not_grow_memory_forever(monkeypatch) -> None:  # noqa
     clock.now += 61
     limiter.allow("new")
     assert list(limiter._hits) == ["new"]
+
+
+def test_retry_after_is_the_wait_for_the_oldest_request() -> None:
+    clock = FakeClock()
+    limiter = RateLimiter(2, 60, clock)
+    assert limiter.retry_after("ip") == 0  # never seen
+    limiter.allow("ip")
+    assert limiter.retry_after("ip") == 0  # one place left
+    clock.now += 10.5
+    limiter.allow("ip")
+    assert limiter.retry_after("ip") == 50  # 49.5 rounded UP: waiting it must be enough
+    clock.now += limiter.retry_after("ip")
+    assert limiter.allow("ip")

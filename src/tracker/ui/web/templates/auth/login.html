@@ -9,8 +9,11 @@
 {% if user %}
   {% include "auth/_already_logged_in.html" %}
 {% else %}
-  <form class="card auth__card" method="post" action="/login" data-submit-once>
+  <form class="card auth__card" method="post" action="/login" data-submit-once novalidate>
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    {# The page to go back to after logging in (?next=), already checked by the server
+       (auth.safe_next) and checked again when the form comes back. #}
+    {% if next_path %}<input type="hidden" name="next" value="{{ next_path }}">{% endif %}
     <h2 class="auth__title">{{ t("login.title") }}</h2>
 
     {% if notice %}<p class="form-notice" role="status">{{ t(notice) }}</p>{% endif %}

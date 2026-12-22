@@ -14,17 +14,17 @@ import re
 from collections.abc import Callable
 from datetime import date
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
 from tracker import config
 from tracker.core import categories, goals, profile, suggestions
 from tracker.core import templates as category_templates
-from tracker.core.categories import CategoryError
+from tracker.core.categories import CategoryError, CategoryNotFoundError
 from tracker.core.templates import Category, Field
 from tracker.ui.web import auth, goal_view, labels
-from tracker.ui.web.formatting import format_total
-from tracker.ui.web.templating import is_htmx, lang_for, templates
+from tracker.ui.web.formatting import format_total, isolate
+from tracker.ui.web.templating import FORM_ERROR_STATUS, is_htmx, lang_for, templates
 
 router = APIRouter(prefix="/categories")
 
@@ -68,7 +68,7 @@ async def add_template(request: Request, username: str = CurrentUser) -> HTMLRes
             restore=_restorable(error),
         )
     lang = lang_for(request)
-    toast = labels.t("categories.added", lang, name=_title(added, lang))
+    toast = labels.t("categories.added", lang, name=isolate(_title(added, lang)))
     # The gallery stays open, so the next one is one tap away too.
     return _body(request, username, toast=toast, add_open=True)
 
@@ -130,7 +130,7 @@ async def add_custom(request: Request, username: str = CurrentUser) -> Response:
         return _builder_again(request, name, rows, row_errors, error=message)
     if not is_htmx(request):
         return RedirectResponse("/categories", status_code=303)  # plain post: no HTMX
-    toast = labels.t("categories.added", lang_for(request), name=added.name)
+    toast = labels.t("categories.added", lang_for(request), name=isolate(added.name))
     response = _body(request, username, toast=toast)
     response.headers["HX-Trigger"] = "close-dialog"
     return response
@@ -146,6 +146,8 @@ async def set_goal(request: Request, username: str = CurrentUser) -> Response:
     field_key = str(form.get("field", ""))
     try:
         changed = categories.set_goal(username, name, goal, period, field_key)
+    except CategoryNotFoundError:
+        raise _no_such_path() from None
     except CategoryError as error:
         if not is_htmx(request):
             return RedirectResponse("/categories", status_code=303)
@@ -172,7 +174,39 @@ async def restore(request: Request, username: str = CurrentUser) -> HTMLResponse
     return await _change(request, username, categories.restore_category, "categories.restored")
 
 
+@router.post("/delete", response_class=HTMLResponse)
+async def delete(request: Request, username: str = CurrentUser) -> HTMLResponse:
+    """Delete an ARCHIVED path for good, with its entries and its library resources.
+
+    Offered only in the archive, behind a confirmation window that says what goes with
+    it; core/categories.delete_category also refuses an active path, whatever is sent.
+    """
+    form = await request.form()
+    name = str(form.get("name", ""))
+    lang = lang_for(request)
+    try:
+        # Read first, for the toast: after the delete there is no name to show.
+        path = categories.get_category(username, name, include_archived=True)
+        categories.delete_category(username, name)
+    except CategoryNotFoundError:
+        raise _no_such_path() from None
+    except CategoryError as error:
+        return _body(request, username, error=_error(error, request))
+    toast = labels.t("categories.deleted", lang, name=isolate(_title(path, lang)))
+    return _body(request, username, toast=toast)
+
+
 # ---------------- helpers ----------------
+
+
+def _no_such_path() -> HTTPException:
+    """404 for a path this user doesn't have: never existed, deleted, or someone else's.
+
+    One answer for all three, so it never tells whether another user has that path.
+    HX-Refresh: the buttons only name the user's own paths, so a real user gets here only
+    from an old page (deleted in another tab). HTMX then reloads it, and it is correct.
+    """
+    return HTTPException(status_code=404, headers={"HX-Refresh": "true"})
 
 
 async def _change(
@@ -182,10 +216,12 @@ async def _change(
     form = await request.form()
     try:
         changed = action(username, str(form.get("name", "")))
+    except CategoryNotFoundError:
+        raise _no_such_path() from None
     except CategoryError as error:
         return _body(request, username, error=_error(error, request))
     lang = lang_for(request)
-    toast = labels.t(message_key, lang, name=_title(changed, lang))
+    toast = labels.t(message_key, lang, name=isolate(_title(changed, lang)))
     response = _body(request, username, toast=toast)
     # "Restore it" can be pressed inside the new-path window: close it, the path is back.
     response.headers["HX-Trigger"] = "close-dialog"
@@ -214,7 +250,12 @@ def _body(
         "goal_error": goal_error,
         "restore_name": restore,
     }
-    return templates.TemplateResponse(request, "partials/categories_body.html", context)
+    # A message means nothing was changed: 422, like every form that comes back
+    # (templating.FORM_ERROR_STATUS). HTMX still puts it in the page.
+    status = FORM_ERROR_STATUS if error or goal_error else 200
+    return templates.TemplateResponse(
+        request, "partials/categories_body.html", context, status_code=status
+    )
 
 
 def _restorable(error: CategoryError) -> str | None:
@@ -265,6 +306,7 @@ def _builder_again(
         "restore_name": restore,
     }
     response = _builder(request, context)
+    response.status_code = FORM_ERROR_STATUS  # nothing saved: the window comes back
     response.headers["HX-Retarget"] = "#category-dialog-body"
     response.headers["HX-Reswap"] = "innerHTML"
     return response

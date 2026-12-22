@@ -7,7 +7,7 @@
 {% block lead %}{{ t("forgot.lead") }}{% endblock %}
 
 {% block panel %}
-  <form class="card auth__card" method="post" action="/forgot" data-submit-once>
+  <form class="card auth__card" method="post" action="/forgot" data-submit-once novalidate>
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     <h2 class="auth__title">{{ t("forgot.title") }}</h2>
     {% if errors %}

@@ -4,7 +4,8 @@ Three things live here so no route can get them wrong:
 1. autoescape is ALWAYS on: any value put in a template ({{ name }}) has its
    <, >, &, " and ' turned into harmless text. That is our main XSS defense.
 2. the `icon("name")` helper, which puts a Lucide SVG inline in the page.
-3. `t("key")` (the text in the page's language) and the `num` filter ({{ 1234 | num }}).
+3. `t("key")` (the text in the page's language), the `num` filter ({{ 1234 | num }}),
+   and the `bidi` filter for user text inside our sentences.
 """
 
 import hashlib
@@ -27,6 +28,13 @@ WEB_DIR = Path(__file__).resolve().parent
 TEMPLATES_DIR = WEB_DIR / "templates"
 STATIC_DIR = WEB_DIR / "static"
 ICONS_DIR = STATIC_DIR / "icons"
+
+# A form sent back with mistakes to fix (nothing was saved): 422 "Unprocessable Content".
+# ONE status for every form (sign-up, login, quick log, library, settings...), so a
+# test or a tool can tell "the form came back" from "it worked" (200) by the status
+# alone. HTMX doesn't swap 4xx answers by default; skeleton.html (htmx-config,
+# responseHandling) tells it to swap THIS one, and still not 404, 403, 500...
+FORM_ERROR_STATUS = 422
 
 # Icon names are lowercase words joined by "-", like "book-open". Anything else
 # (a "/" or "..") is refused, so a template can never read a file outside icons/.
@@ -95,6 +103,9 @@ def _build_environment() -> Environment:
     # {{ t("nav.today") }} in any template: the words live in labels.py, in both languages.
     environment.globals["t"] = _translate
     environment.filters["num"] = formatting.format_number
+    # {{ t("entries.title", name=title | bidi) }}: user text inside one of our sentences
+    # keeps its own direction (formatting.isolate). Text alone uses <bdi> instead.
+    environment.filters["bidi"] = formatting.isolate
     return environment
 
 

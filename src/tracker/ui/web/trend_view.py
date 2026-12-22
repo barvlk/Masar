@@ -24,7 +24,7 @@ from tracker.analysis.reports import WeekPoint
 from tracker.core import categories, entries, goals
 from tracker.core.templates import Category, Field
 from tracker.ui.web import labels
-from tracker.ui.web.formatting import format_number, format_total
+from tracker.ui.web.formatting import format_number, format_total, isolate
 
 WEEKS = 12
 CHARTABLE = ("number", "scale")
@@ -153,7 +153,9 @@ def _choices(username: str, lang: str) -> list[Choice]:
     return [
         Choice(
             value=f"{path.name}{SEPARATOR}{field.name}",
-            title=f"{labels.category_name(path.name, lang)}: {labels.field_title(field, lang)}",
+            # Both names may be the user's own words: each keeps its own direction.
+            title=f"{isolate(labels.category_name(path.name, lang))}: "
+            f"{isolate(labels.field_title(field, lang))}",
             path=path,
             field=field,
         )
@@ -202,7 +204,8 @@ def _axis_unit(
     unit = "hours" if field.unit == "minutes" and biggest >= 60 else field.unit
     name = labels.unit_label(unit, lang)
     return (60 if unit != field.unit else 1), (
-        labels.t("trend.unit", lang, unit=name) if name else ""
+        # isolate: a unit the user typed ("pages") keeps its own direction in the sentence.
+        labels.t("trend.unit", lang, unit=isolate(name)) if name else ""
     )
 
 

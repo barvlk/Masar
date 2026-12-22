@@ -4,7 +4,7 @@
    A real <button> (not a clickable <p>) so the keyboard and screen readers can use it too. #}
 <button class="quote swap-in" id="quote" type="button"
         hx-get="/today/quote?n={{ next_n }}" hx-target="this" hx-swap="outerHTML">
-  <span class="quote__text">{{ quote }}</span>
+  <span class="quote__text"><bdi>{{ quote }}</bdi></span>
   {# For screen readers only: what pressing does. Not aria-label, which would REPLACE
      the quote itself (a blind user would hear "new quote" but never the quote). #}
   <span class="visually-hidden"> · {{ t("quote.next") }}</span>

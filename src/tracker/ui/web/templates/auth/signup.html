@@ -10,7 +10,7 @@
 {% if user %}
   {% include "auth/_already_logged_in.html" %}
 {% else %}
-  <form class="card auth__card" method="post" action="/signup" data-submit-once>
+  <form class="card auth__card" method="post" action="/signup" data-submit-once novalidate>
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     <h2 class="auth__title">{{ t("signup.title") }}</h2>
 
@@ -22,7 +22,7 @@
 
     <label class="field">
       <span class="field__label">{{ t("signup.display_name") }}</span>
-      <input class="input" name="display_name" value="{{ form.display_name }}" maxlength="30"
+      <input class="input" name="display_name" value="{{ form.display_name }}" maxlength="30" dir="auto"
              placeholder="{{ t("signup.display_name_example") }}" autocomplete="nickname" required autofocus>
     </label>
 

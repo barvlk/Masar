@@ -14,6 +14,7 @@ or none of it. The slow bcrypt checks run OUTSIDE transactions, so a login never
 keeps the database busy while it hashes.
 """
 
+import math
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -62,7 +63,12 @@ class AccountLockedError(LoginError):
     """Raised instead of LoginError when the name is locked after too many failures.
 
     It is a LoginError too, so code that catches LoginError still catches it.
+    `retry_after` is how many seconds the lock still lasts (for the web's Retry-After).
     """
+
+    def __init__(self, message: str, retry_after: int) -> None:
+        super().__init__(message)
+        self.retry_after = retry_after
 
 
 @dataclass(frozen=True)
@@ -357,7 +363,8 @@ def _check_with_lockout(
     # While locked, even the right secret is refused. Otherwise an attacker could
     # keep guessing during the lock and still learn when a guess is correct.
     if attempts and _is_locked(attempts.locked_until, now):
-        raise AccountLockedError(ACCOUNT_LOCKED_MESSAGE)
+        left = db.as_utc(attempts.locked_until) - now
+        raise AccountLockedError(ACCOUNT_LOCKED_MESSAGE, math.ceil(left.total_seconds()))
 
     user = _load_user(name)
     if check(user) and user is not None:
@@ -369,7 +376,7 @@ def _check_with_lockout(
     # Failures are counted for ANY well-formed name, existing or not, so the
     # "locked" message can't be used to discover which accounts exist.
     if _record_failure(name, now):
-        raise AccountLockedError(ACCOUNT_LOCKED_MESSAGE)
+        raise AccountLockedError(ACCOUNT_LOCKED_MESSAGE, config.LOCKOUT_MINUTES * 60)
     raise LoginError(failed_message)
 
 

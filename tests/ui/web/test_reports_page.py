@@ -3,6 +3,7 @@
 from datetime import timedelta
 
 from fastapi.testclient import TestClient
+from support.users import backdate_account
 from support.web_client import use_appearance
 
 from tracker.core import categories, entries, goals
@@ -40,6 +41,7 @@ def test_a_bad_week_goes_back_to_the_default(client: TestClient) -> None:
 
 
 def test_a_day_inside_a_week_goes_to_its_first_day(client: TestClient) -> None:
+    backdate_account("ali")
     start = goals.week_start(entries.today("ali")) - timedelta(days=7)
     middle = (start + timedelta(days=3)).isoformat()
     response = client.get("/reports", params={"week": middle}, follow_redirects=False)
@@ -61,6 +63,7 @@ def test_this_week_says_so_far_and_has_no_next_arrow(client: TestClient) -> None
 
 
 def test_last_week_has_both_arrows(client: TestClient) -> None:
+    backdate_account("ali")
     html = client.get("/reports").text
     assert "الأسبوع اللي بعده" in html
     assert f'href="/reports?week={this_week()}&amp;trend=' in html  # keeps the chart's field
@@ -92,6 +95,7 @@ def test_no_paths_shows_a_hint(client: TestClient) -> None:
 
 
 def test_english_page(client: TestClient) -> None:
+    backdate_account("ali")
     html = use_appearance(client, Appearance(language="en")).get("/reports").text
     assert "Reports" in html
     assert "Previous week" in html
@@ -112,6 +116,7 @@ def test_the_chart_is_on_the_page_with_a_table(client: TestClient) -> None:
 
 
 def test_the_field_picker_keeps_the_choice_and_the_week(client: TestClient) -> None:
+    backdate_account("ali")
     last = (goals.week_start(entries.today("ali")) - timedelta(days=7)).isoformat()
     html = client.get("/reports", params={"week": last, "trend": "Study/focus"}).text
     assert '<option value="Study/focus" selected>' in html
@@ -120,6 +125,7 @@ def test_the_field_picker_keeps_the_choice_and_the_week(client: TestClient) -> N
 
 
 def test_a_redirect_keeps_the_chosen_field(client: TestClient) -> None:
+    backdate_account("ali")
     start = goals.week_start(entries.today("ali")) - timedelta(days=7)
     middle = (start + timedelta(days=2)).isoformat()
     response = client.get(
@@ -198,6 +204,7 @@ def test_link_section_is_on_the_page_and_never_says_cause(client: TestClient) ->
 
 
 def test_link_choices_are_kept_by_arrows_and_redirects(client: TestClient) -> None:
+    backdate_account("ali")
     start = goals.week_start(entries.today("ali")) - timedelta(days=7)
     html = client.get(
         "/reports", params={"week": start.isoformat(), "x": "Study/focus", "y": "Study/duration"}
@@ -218,3 +225,28 @@ def test_link_field_names_are_escaped(client: TestClient) -> None:
     html = client.get("/reports", params={"x": "<i>p</i>/n"}).text
     assert "<b>n</b>" not in html
     assert "<i>p</i>" not in html
+
+
+# ---------------- no week before the account (task 3.3) ----------------
+
+
+def test_a_week_before_the_account_goes_to_its_first_week(client: TestClient) -> None:
+    """?week=1900-01-01 used to show a week of 1899. The account was made today."""
+    response = client.get("/reports?week=1900-01-01", follow_redirects=False)
+    assert response.status_code == 303
+    assert response.headers["location"] == f"/reports?week={this_week()}"
+
+
+def test_the_first_week_switches_the_previous_arrow_off(client: TestClient) -> None:
+    html = client.get(f"/reports?week={this_week()}").text
+    assert 'aria-disabled="true"' in html and "ما فيه أسابيع قبل هذا" in html
+    earlier = goals.week_start(entries.today("ali")) - timedelta(days=7)
+    assert f"/reports?week={earlier.isoformat()}" not in html
+
+
+def test_an_older_entry_keeps_its_week_open(client: TestClient) -> None:
+    """Entries brought over from the old files can be older than the account."""
+    old_day = entries.today("ali") - timedelta(days=60)
+    entries.add_entry("ali", "Study", {"duration": "30"}, entry_date=old_day)
+    week = goals.week_start(old_day).isoformat()
+    assert client.get(f"/reports?week={week}", follow_redirects=False).status_code == 200

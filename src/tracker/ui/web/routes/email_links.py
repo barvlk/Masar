@@ -23,7 +23,7 @@ from tracker.auth import accounts, rules
 from tracker.services import notices
 from tracker.ui.web import auth, labels
 from tracker.ui.web.rate_limit import client_ip
-from tracker.ui.web.templating import lang_for, templates
+from tracker.ui.web.templating import FORM_ERROR_STATUS, lang_for, templates
 
 router = APIRouter()
 
@@ -76,7 +76,9 @@ async def change_email(
         made = accounts.change_unverified_email(username, new_email)
     except accounts.AccountError as error:
         messages = [labels.account_message(message, lang) for message in error.messages]
-        return _pending_page(request, username, 400, errors=messages, typed_email=new_email)
+        return _pending_page(
+            request, username, FORM_ERROR_STATUS, errors=messages, typed_email=new_email
+        )
     _send_later(background, notices.verification_message, *made, lang)
     auth.set_notice(request, "pending.changed")
     return RedirectResponse(auth.VERIFY_PENDING_PATH, status_code=303)
@@ -152,7 +154,9 @@ async def forgot_submit(request: Request, background: BackgroundTasks) -> Respon
     errors = rules.validate_email(address)
     if errors:  # a malformed address says nothing about who is registered
         messages = [labels.account_message(message, lang) for message in errors]
-        return _render(request, "auth/forgot.html", 400, errors=messages, typed_email=typed)
+        return _render(
+            request, "auth/forgot.html", FORM_ERROR_STATUS, errors=messages, typed_email=typed
+        )
     if not _may_send_to(request, address):
         error = labels.t("rate_limited", lang)
         return _render(request, "auth/forgot.html", 429, errors=[error], typed_email=typed)
@@ -193,14 +197,14 @@ async def reset_submit(request: Request, background: BackgroundTasks) -> Respons
     password = str(form.get("password", ""))
     if password != str(form.get("password_confirm", "")):
         errors = [labels.t("signup.passwords_differ", lang)]
-        return _render(request, "auth/reset.html", 400, token=token, errors=errors)
+        return _render(request, "auth/reset.html", FORM_ERROR_STATUS, token=token, errors=errors)
     try:
         username, address = accounts.reset_password(token, password)
     except accounts.AccountError as error:
         if accounts.RESET_LINK_INVALID_MESSAGE in error.messages:
             return _reset_invalid(request, 400)
         messages = [labels.account_message(message, lang) for message in error.messages]
-        return _render(request, "auth/reset.html", 400, token=token, errors=messages)
+        return _render(request, "auth/reset.html", FORM_ERROR_STATUS, token=token, errors=messages)
     # The warning goes to the owner, so a reset they didn't ask for doesn't go unnoticed.
     _send_later(background, notices.password_changed_message, username, address, lang)
     auth.log_out(request)  # this browser too: its server session was just deleted

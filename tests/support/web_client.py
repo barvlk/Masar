@@ -41,3 +41,11 @@ def use_appearance(client: TestClient, chosen: appearance.Appearance) -> TestCli
     """Pretend this browser saved `chosen` in Settings (sets the appearance cookie)."""
     client.cookies.set(appearance.COOKIE_NAME, appearance.to_cookie(chosen))
     return client
+
+
+def plain(html: str) -> str:
+    """The HTML without the marks that isolate user text (<bdi> and the invisible pair).
+
+    For tests about WHAT is written. That the marks are there is test_bidi.py's job.
+    """
+    return re.sub("</?bdi>|[\u2068\u2069]", "", html)

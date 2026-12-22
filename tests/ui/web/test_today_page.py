@@ -7,7 +7,7 @@ import pytest
 from fastapi.testclient import TestClient
 from support.cli_session import PASSWORD
 from support.users import new_account
-from support.web_client import make_client, use_appearance
+from support.web_client import make_client, plain, use_appearance
 
 from tracker.core import categories, entries
 from tracker.ui.web import labels
@@ -64,7 +64,11 @@ def test_tapping_the_quote_loads_another(client: TestClient) -> None:
 
 
 def test_quote_number_must_be_a_number(client: TestClient) -> None:
-    assert client.get("/today/quote", params={"n": "abc"}).status_code == 422
+    """Refused with 400, not FastAPI's usual 422: in Masar 422 means "a form came back
+    with messages", which HTMX swaps into the page (errors.validation_error_handler)."""
+    response = client.get("/today/quote", params={"n": "abc"})
+    assert response.status_code == 400
+    assert "ما قدرنا نكمل الطلب" in response.text  # a short text, never FastAPI's JSON
 
 
 # ---------------- the week, from real entries ----------------
@@ -160,7 +164,7 @@ def test_custom_arabic_path_works_end_to_end(client: TestClient) -> None:
     assert re.search(r"/today/log\?category=%D9%82", html)  # the Arabic name, URL-encoded
     response = client.post("/today/log", data={"_category": "قراءتي", "field_1": "20"})
     # A unit the user typed is shown safely, with the field name (bug 6).
-    assert "اليوم، الصفحات: 20" in response.text
+    assert "اليوم، الصفحات: 20" in plain(response.text)
 
 
 # ---------------- safety ----------------
@@ -218,7 +222,7 @@ def test_card_opens_todays_entries(client: TestClient) -> None:
 
 def test_list_shows_each_entry_with_edit_and_delete(client: TestClient) -> None:
     entry = add("45", subject="رياضيات")
-    html = client.get("/today/entries", params={"category": "Study"}).text
+    html = plain(client.get("/today/entries", params={"category": "Study"}).text)
     assert "المادة: رياضيات · المدة: 45 دقيقة" in html  # the path's field order
     assert f"/today/entries/{entry.entry_id}/edit" in html
     assert f"/today/entries/{entry.entry_id}/delete" in html
@@ -243,7 +247,7 @@ def test_edit_window_starts_with_the_entry_values(client: TestClient) -> None:
 def test_edit_saves_and_redraws_card_and_week(client: TestClient) -> None:
     entry = add("45", subject="رياضيات")
     response = client.post(f"/today/entries/{entry.entry_id}/edit", data={"duration": "60"})
-    assert "المدة: 60 دقيقة" in response.text  # the list
+    assert "المدة: 60 دقيقة" in plain(response.text)  # the list
     assert "اليوم: 60 دقيقة" in response.text  # the card, out of band
     assert 'id="week-path"' in response.text
     assert "انحفظ التعديل" in response.text
@@ -267,7 +271,7 @@ def test_delete_removes_and_redraws(client: TestClient) -> None:
     assert entries.list_entries("ali") == []
 
 
-@pytest.mark.parametrize("action", ["edit", "delete"])
+@pytest.mark.parametrize("action", ["edit", "delete", "undo"])
 def test_someone_elses_entry_is_404_and_untouched(client: TestClient, action: str) -> None:
     """Security: an id from another user's data is unknown in mine."""
     new_account("sara", PASSWORD)
@@ -463,7 +467,7 @@ def test_editing_my_usual_value_shows_its_button(client: TestClient) -> None:
 def test_set_a_goal_opens_a_window_from_the_card(client: TestClient) -> None:
     html = client.get("/today").text
     assert "/today/goal?category=Study" in html
-    window = client.get("/today/goal", params={"category": "Study"}).text
+    window = plain(client.get("/today/goal", params={"category": "Study"}).text)
     assert "الهدف: مذاكرة" in window
     assert 'name="goal"' in window and 'dir="ltr"' in window
 
@@ -715,9 +719,9 @@ def test_goal_window_offers_daily_or_weekly_and_a_number_box(client: TestClient)
     window = client.get("/today/goal?category=Study").text
     assert 'name="period" id="goal-day" value="day"' in window
     assert 'name="period" id="goal-week" value="week"' in window
-    # Item 2: a number box with limits; the server checks them again.
+    # A text box with the number keypad; the server checks the limits (test_forms.py).
     box = window[window.index('name="goal"') - 80 : window.index('name="goal"') + 300]
-    assert 'type="number"' in box and 'min="0.1"' in box and 'max="720"' in box
+    assert 'type="text"' in box and 'min="0.1"' in box and 'max="720"' in box
     assert 'step="any"' in box and 'inputmode="decimal"' in box
 
 

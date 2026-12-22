@@ -8,7 +8,7 @@ because most tests are about something else than the email gate.
 Not a test file itself (no test_ prefix), so pytest doesn't collect it.
 """
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import update
 
@@ -38,6 +38,16 @@ def mark_verified(username: str) -> None:
             update(database.users)
             .where(database.users.c.username == username)
             .values(email_verified_at=datetime.now(UTC))
+        )
+
+
+def backdate_account(username: str, days: int = 60) -> None:
+    """Pretend the account was made `days` ago (Reports offers no week before that)."""
+    with database.get_engine().begin() as conn:
+        conn.execute(
+            update(database.users)
+            .where(database.users.c.username == username)
+            .values(created_at=datetime.now(UTC) - timedelta(days=days))
         )
 
 

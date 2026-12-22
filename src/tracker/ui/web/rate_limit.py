@@ -11,6 +11,7 @@ Kept in memory: simple and fast, but it resets on restart and isn't shared betwe
 several server processes. Good enough for one server; a shared store can replace it later.
 """
 
+import math
 import time
 from collections import deque
 from collections.abc import Callable
@@ -52,6 +53,17 @@ class RateLimiter:
             return False  # a refused request isn't recorded, so waiting is enough to get in
         hits.append(now)
         return True
+
+    def retry_after(self, key: str) -> int:
+        """Whole seconds until `key` may try again (0 if it may already).
+
+        This is the Retry-After header of a 429 answer. A place opens when the OLDEST
+        counted request leaves the window. Rounded up, so waiting this long is enough.
+        """
+        hits = self._hits.get(key)
+        if not hits or len(hits) < self.max_hits:
+            return 0
+        return max(0, math.ceil(hits[0] + self.window_seconds - self._clock()))
 
     def _forget_old(self, hits: deque[float], now: float) -> None:
         """Drop the times that are outside the window. Oldest are on the left."""

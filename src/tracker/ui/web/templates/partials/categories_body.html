@@ -22,17 +22,18 @@
       <article class="card tile">
         <div class="tile__head">
           <span class="icon-badge">{{ icon(card.icon) }}</span>
-          <h3 class="tile__title">{{ card.title }}</h3>
+          <h3 class="tile__title"><bdi>{{ card.title }}</bdi></h3>
           {# hx-confirm asks before archiving. The name goes in hx-vals as JSON (tojson
              escapes it), so any name the user chose is sent exactly, never as HTML. #}
           <button class="btn btn--ghost btn--icon" type="button" aria-label="{{ t("categories.archive_aria", name=card.title) }}"
                   hx-post="/categories/archive" hx-vals='{{ {"name": card.name} | tojson }}'
-                  hx-confirm="{{ t("categories.archive_confirm", name=card.title) }}"
+                  hx-confirm="{{ t("categories.archive_confirm", name=card.title | bidi) }}"
+                  data-confirm-yes="{{ t("sure.archive") }}"
                   hx-target="#categories-body" hx-swap="outerHTML">{{ icon("archive") }}</button>
         </div>
         <ul class="chips-list">
           {% for field in card.fields %}
-          <li class="chip" title="{{ field.type }}">{{ icon(field.icon) }}{{ field.title }}</li>
+          <li class="chip" title="{{ field.type }}">{{ icon(field.icon) }}<bdi>{{ field.title }}</bdi></li>
           {% endfor %}
         </ul>
         {% if card.can_have_goal %}
@@ -47,7 +48,7 @@
           </summary>
           {# method + action + csrf_token: without HTMX it is still a normal POST. #}
           <form class="goal-editor__form" method="post" action="/categories/goal" data-goal-form
-                hx-post="/categories/goal" hx-target="#categories-body" hx-swap="outerHTML">
+                hx-post="/categories/goal" hx-target="#categories-body" hx-swap="outerHTML" novalidate>
             <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
             <input type="hidden" name="name" value="{{ card.name }}">
             {% with goal = card.goal_form, value = mistake.typed if mistake else card.goal,
@@ -115,10 +116,17 @@
       {% for card in archived %}
       <li class="archive__item">
         <span class="icon-badge icon-badge--muted">{{ icon(card.icon) }}</span>
-        <span class="archive__name">{{ card.title }}</span>
+        <span class="archive__name"><bdi>{{ card.title }}</bdi></span>
         <button class="btn btn--secondary btn--small" type="button"
                 hx-post="/categories/restore" hx-vals='{{ {"name": card.name} | tojson }}'
                 hx-target="#categories-body" hx-swap="outerHTML">{{ icon("archive-restore") }}{{ t("categories.restore") }}</button>
+        {# Deleting is offered only here, in the archive, and still asks first, saying
+           what goes with it: its entries and its library resources can't come back. #}
+        <button class="btn btn--ghost btn--icon" type="button" aria-label="{{ t("categories.delete_aria", name=card.title) }}"
+                hx-post="/categories/delete" hx-vals='{{ {"name": card.name} | tojson }}'
+                hx-confirm="{{ t("categories.delete_confirm", name=card.title | bidi) }}"
+                data-confirm-yes="{{ t("sure.delete_forever") }}" data-confirm-danger
+                hx-target="#categories-body" hx-swap="outerHTML">{{ icon("trash-2") }}</button>
       </li>
       {% endfor %}
     </ul>

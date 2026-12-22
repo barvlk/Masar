@@ -5,7 +5,7 @@ import re
 import pytest
 from fastapi.testclient import TestClient
 from support.users import PASSWORD, email_of, new_account
-from support.web_client import log_in, make_client, use_appearance
+from support.web_client import log_in, make_client, plain, use_appearance
 
 from tracker.auth import accounts
 from tracker.core import profile, user_settings
@@ -39,7 +39,7 @@ def test_font_sizes_are_small_medium_large(client: TestClient) -> None:
 def test_account_section_shows_the_login_name_and_profile(client: TestClient) -> None:
     """The login name is shown here, and only here."""
     profile.save_profile("ali", profile.Profile("علي", 2004, "male"))
-    html = client.get("/settings").text
+    html = plain(client.get("/settings").text)
     assert '<dd dir="ltr">ali</dd>' in html
     assert "<dd>علي</dd>" in html
     assert "<dd>ذكر</dd>" in html
@@ -254,6 +254,21 @@ def test_leaving_with_changes_has_its_own_window(client: TestClient) -> None:
     assert "احفظ وكمّل" in html and "تجاهل وكمّل" in html
 
 
+def test_the_title_is_only_the_page_name(client: TestClient) -> None:
+    """Bug 1.1: the window was inside {% block title %}, so the tab's title was its HTML
+    and the window didn't exist in the page (menu links then stopped silently)."""
+    html = client.get("/settings").text
+    title = html[html.index("<title>") + len("<title>") : html.index("</title>")]
+    assert title == "الإعدادات · مسار"
+
+
+def test_the_unsaved_window_is_in_the_page_body(client: TestClient) -> None:
+    html = client.get("/settings").text
+    body = html[html.index("<body") :]
+    assert 'id="unsaved-dialog"' in body
+    assert html.count('id="unsaved-dialog"') == 1
+
+
 def test_toasts_stay_over_the_content_and_wait_under_the_pointer() -> None:
     from tracker.ui.web.templating import STATIC_DIR
 
@@ -421,7 +436,10 @@ def test_changing_the_password_logs_out_and_warns_the_owner(
     client: TestClient, outbox: MemoryMailer
 ) -> None:
     response = change(client, PASSWORD, NEW_PASSWORD)
-    assert response.status_code == 303 and response.headers["location"] == "/login"
+    # HTMX: the whole window goes to the login page, and the browser forgets this site's
+    # stored pages (Clear-Site-Data), like a logout.
+    assert response.status_code == 200 and response.headers["HX-Redirect"] == "/login"
+    assert response.headers["Clear-Site-Data"] == '"cache", "storage"'
     assert accounts.login("ali", NEW_PASSWORD) == "ali"
     assert outbox.sent[-1]["To"] == email_of("ali")
     # This browser's session is gone too: an inside page sends it to the login page.
@@ -429,23 +447,74 @@ def test_changing_the_password_logs_out_and_warns_the_owner(
     assert client.get("/today", follow_redirects=False).headers["location"] == "/login"
 
 
+def error_under(html: str, box_id: str) -> str:
+    """The message in the error span with this id (the one under its box)."""
+    match = re.search(rf'id="{box_id}" role="alert">([^<]*)<', html)
+    assert match, f"no message under {box_id}"
+    return match.group(1)
+
+
 def test_a_wrong_current_password_changes_nothing(client: TestClient) -> None:
     response = change(client, "Wrong12345", NEW_PASSWORD)
-    assert response.status_code == 400
-    assert "كلمة المرور الحالية غلط." in response.text
+    assert response.status_code == 422
+    assert error_under(response.text, "error-old-password") == "كلمة المرور الحالية غلط."
     assert accounts.login("ali", PASSWORD) == "ali"
+
+
+def test_a_mistake_redraws_only_the_form(client: TestClient) -> None:
+    """Bug 1.2: the whole page used to reload at /settings/password, with the message at
+    the top, out of sight. Now HTMX swaps only the form, and the address stays /settings."""
+    html = change(client, "Wrong12345", NEW_PASSWORD).text
+    assert html.lstrip().startswith('<form class="password-change__form" id="password-form"')
+    assert "<html" not in html and "<nav" not in html
+    assert 'hx-target="this" hx-swap="outerHTML"' in html
+
+
+def test_passwords_never_come_back_into_the_page(client: TestClient) -> None:
+    html = change(client, "Wrong12345", NEW_PASSWORD).text
+    assert "Wrong12345" not in html and NEW_PASSWORD not in html
 
 
 def test_the_two_new_passwords_must_match(client: TestClient) -> None:
     response = change(client, PASSWORD, NEW_PASSWORD, again="Other4567")
-    assert response.status_code == 400
-    assert labels.t("signup.passwords_differ", "ar") in response.text
+    assert response.status_code == 422
+    message = error_under(response.text, "error-password-confirm")
+    assert message == labels.t("signup.passwords_differ", "ar")
 
 
 def test_a_weak_new_password_is_refused(client: TestClient) -> None:
     response = change(client, PASSWORD, "short")
-    assert response.status_code == 400
+    assert response.status_code == 422
+    assert "8" in error_under(response.text, "error-new-password")  # "at least 8 characters"
     assert accounts.login("ali", PASSWORD) == "ali"
+
+
+def test_every_new_password_problem_shows_at_once(client: TestClient) -> None:
+    response = change(client, PASSWORD, "short", again="other")
+    assert error_under(response.text, "error-new-password")
+    assert error_under(response.text, "error-password-confirm")
+
+
+def test_an_empty_current_password_is_asked_for_and_not_counted(client: TestClient) -> None:
+    """No bcrypt and no failed try for an empty box: six of them don't lock the account."""
+    for _ in range(6):
+        response = change(client, "", NEW_PASSWORD)
+        assert error_under(response.text, "error-old-password") == "اكتب كلمة المرور الحالية."
+    assert accounts.login("ali", PASSWORD) == "ali"
+
+
+def test_a_typo_in_the_new_password_doesnt_count_toward_the_lockout(client: TestClient) -> None:
+    for _ in range(6):
+        change(client, "Wrong12345", NEW_PASSWORD, again="Typo45678")
+    assert accounts.login("ali", PASSWORD) == "ali"
+
+
+def test_without_htmx_the_page_comes_back_with_the_form_open(client: TestClient) -> None:
+    del client.headers["HX-Request"]
+    response = change(client, "Wrong12345", NEW_PASSWORD)
+    assert response.status_code == 422
+    assert '<details class="password-change" open>' in response.text
+    assert error_under(response.text, "error-old-password") == "كلمة المرور الحالية غلط."
 
 
 def test_guessing_the_current_password_locks_the_account(client: TestClient) -> None:
@@ -453,7 +522,8 @@ def test_guessing_the_current_password_locks_the_account(client: TestClient) -> 
     for _ in range(5):
         change(client, "Wrong12345", NEW_PASSWORD)
     response = change(client, PASSWORD, NEW_PASSWORD)
-    assert response.status_code == 400
+    assert response.status_code == 422
+    assert "15" in error_under(response.text, "error-old-password")  # "try in 15 minutes"
     with pytest.raises(accounts.LoginError):
         accounts.login("ali", NEW_PASSWORD)
 
@@ -462,3 +532,15 @@ def test_changing_the_password_needs_the_csrf_token(client: TestClient) -> None:
     del client.headers[csrf.HEADER]
     assert change(client, PASSWORD, NEW_PASSWORD).status_code == 403
     assert accounts.login("ali", PASSWORD) == "ali"
+
+
+def test_the_colors_never_leave_one_alone_on_a_line(client: TestClient) -> None:
+    """Task 3.4: with big text, pink wrapped onto a line by itself. Now a grid of
+    9, or 5 + 4, or 3 + 3 + 3, chosen by the width of the box the colors are in."""
+    from tracker.ui.web.templating import STATIC_DIR
+
+    css = (STATIC_DIR / "css" / "components.css").read_text(encoding="utf-8")
+    assert ".accent-field {\n  container-type: inline-size;" in css
+    for columns in (9, 5, 3):
+        assert f"grid-template-columns: repeat({columns}, 2.25rem);" in css
+    assert 'class="field accent-field"' in client.get("/settings").text

@@ -29,6 +29,18 @@
     :root[data-theme=light] { --accent: {{ accents.light.accent }};
       --accent-text: {{ accents.light.accent_text }}; --accent-soft: {{ accents.light.accent_soft }}; }
     {%- endif %}</style>
+  {# HTMX's settings, read by htmx itself from this tag (no inline script, so the CSP holds).
+     - historyCacheSize 0: HTMX keeps NO copies of pages in localStorage. By default it
+       saves the last 10 pages it changed the address of (the library, the reports) with
+       everything on them: notes, names, the CSRF token, and they stayed after logout.
+       One setting here covers every page, present and future (hx-history="false" would
+       have to be remembered on each private page). The back button still works:
+     - refreshOnHistoryMiss: with no copy, "back" reloads that address from the server
+       (a full, fresh page) instead of asking for a piece of it.
+     - responseHandling: which answers are put in the page. HTMX's default, except 422
+       (a form sent back with its mistakes, templating.FORM_ERROR_STATUS) is swapped in
+       too. Other 4xx/5xx answers (404, 403, 500) are still NOT swapped in. #}
+  <meta name="htmx-config" content='{"historyCacheSize": 0, "refreshOnHistoryMiss": true, "responseHandling": [{"code": "204", "swap": false}, {"code": "[23]..", "swap": true}, {"code": "422", "swap": true}, {"code": "[45]..", "swap": false, "error": true}]}'>
   {# defer: download now, run after the HTML is read, so the page isn't blocked. #}
   <script src="{{ static('js/htmx.min.js') }}" defer></script>
   <script src="{{ static('js/app.js') }}" defer></script>

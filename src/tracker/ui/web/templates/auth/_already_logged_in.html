@@ -2,10 +2,10 @@
    It never opens that account silently: on a shared device the next person sees
    whose account it is, and can log out before using their own. #}
 <section class="card auth__card">
-  <h2 class="auth__title">{{ t("already.title", name=display_name) }}</h2>
-  <p class="muted">{{ t("already.text", name=display_name) }}</p>
-  <a class="btn btn--primary auth__submit" href="/">{{ t("already.continue", name=display_name) }}</a>
-  <form method="post" action="/logout">
+  <h2 class="auth__title">{{ t("already.title", name=display_name | bidi) }}</h2>
+  <p class="muted">{{ t("already.text", name=display_name | bidi) }}</p>
+  <a class="btn btn--primary auth__submit" href="/">{{ t("already.continue", name=display_name | bidi) }}</a>
+  <form method="post" action="/logout" novalidate>
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     <button class="btn btn--ghost auth__submit" type="submit">{{ icon("log-out") }}{{ t("already.not_you") }}</button>
   </form>

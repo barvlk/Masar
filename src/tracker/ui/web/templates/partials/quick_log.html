@@ -11,7 +11,7 @@
    redirect back to the full page. #}
 <form class="quick-log" method="post" action="{{ action }}"
       hx-post="{{ action }}" hx-target="{{ target }}" hx-swap="{{ swap }}"
-      data-needs-value="{{ 'any' if editing else 'main' }}">
+      data-needs-value="{{ 'any' if editing else 'main' }}" novalidate>
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
   {% if not editing %}
   {# Which path this is for. Its name may be Arabic or have spaces, so it travels in the
@@ -26,13 +26,13 @@
             hx-get="/today/entries?category={{ category_name | urlencode }}"
             hx-target="#log-dialog-body" hx-swap="innerHTML">{{ icon("chevron-left") }}</button>
     {% endif %}
-    <h2 class="card__title">{{ icon(icon_name) }}{{ t("quicklog.edit_title", name=title) if editing else title }}</h2>
+    <h2 class="card__title">{{ icon(icon_name) }}{{ t("quicklog.edit_title", name=title | bidi) if editing else title | bidi }}</h2>
     <button class="btn btn--ghost btn--icon" type="button" data-close-dialog aria-label="{{ t("close") }}">{{ icon("x") }}</button>
   </header>
   {% if hint and not editing %}<p class="muted">{{ hint }}</p>{% endif %}
 
   <fieldset class="quick-log__main">
-    <legend class="field__label">{{ main.label }}{% if main.unit %} ({{ main.unit }}){% endif %}</legend>
+    <legend class="field__label"><bdi>{{ main.label }}</bdi>{% if main.unit %} (<bdi>{{ main.unit }}</bdi>){% endif %}</legend>
     {% if presets %}
     <div class="chips">
       {% for preset in presets %}
@@ -53,7 +53,7 @@
     {% endif %}
     {% else %}
     <input class="input" name="{{ main.name }}" value="{{ main.value }}" maxlength="200"
-           {% if main.type == "number" %}dir="ltr" inputmode="decimal" placeholder="{{ main.range }}"{% endif %}>
+           {% if main.type == "number" %}dir="ltr" inputmode="decimal" placeholder="{{ main.range }}"{% else %}dir="auto" placeholder=" "{% endif %}>
     {% endif %}
     {# The message sits right under the field it is about. #}
     {% if error %}<p class="form-error field-error" role="alert">{{ error }}</p>{% endif %}
@@ -69,7 +69,7 @@
       {% for field in more %}
       {% if field.choices %}
       <div class="field">
-        <span class="field__label" id="label-{{ field.name }}">{{ field.label }}</span>
+        <span class="field__label" id="label-{{ field.name }}"><bdi>{{ field.label }}</bdi></span>
         <div class="segmented" role="radiogroup" aria-labelledby="label-{{ field.name }}">
           {% for choice in field.choices %}
           <input type="radio" name="{{ field.name }}" id="{{ field.name }}-{{ loop.index }}" value="{{ choice.value }}"
@@ -80,9 +80,9 @@
       </div>
       {% else %}
       <label class="field">
-        <span class="field__label">{{ field.label }}{% if field.unit %} ({{ field.unit }}){% endif %}</span>
+        <span class="field__label"><bdi>{{ field.label }}</bdi>{% if field.unit %} (<bdi>{{ field.unit }}</bdi>){% endif %}</span>
         <input class="input" name="{{ field.name }}" value="{{ field.value }}" maxlength="200"
-               {% if field.type == "number" %}dir="ltr" inputmode="decimal" placeholder="{{ field.range }}"{% endif %}>
+               {% if field.type == "number" %}dir="ltr" inputmode="decimal" placeholder="{{ field.range }}"{% else %}dir="auto" placeholder=" "{% endif %}>
       </label>
       {% endif %}
       {% endfor %}
@@ -95,7 +95,7 @@
         <select class="input" name="_resource">
           <option value="">{{ t("library.no_kind") }}</option>
           {% for item in resources %}
-          <option value="{{ item.id }}" {% if item.id == chosen_resource %}selected{% endif %}>{{ item.title }}</option>
+          <option value="{{ item.id }}" {% if item.id == chosen_resource %}selected{% endif %}>{{ item.title | bidi }}</option>
           {% endfor %}
         </select>
       </label>

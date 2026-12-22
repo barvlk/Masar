@@ -26,6 +26,7 @@ PAIRS = [
     *[("text-muted", bg, AA_NORMAL_TEXT) for bg in ("bg", "surface", "surface-2")],
     *[("accent-text", bg, AA_NORMAL_TEXT) for bg in ("bg", "surface", "surface-2")],
     ("on-accent", "accent", AA_NORMAL_TEXT),  # the label on a primary button
+    ("bg", "danger", AA_NORMAL_TEXT),  # the label on a "delete for good" button
     ("danger", "surface", AA_NORMAL_TEXT),
     ("success", "surface", AA_LARGE_TEXT),  # used for the toast's check icon
     ("accent-text", "accent-soft", AA_LARGE_TEXT),  # selected nav icon
@@ -79,3 +80,13 @@ def test_motion_is_between_150_and_250_ms() -> None:
 
 def test_reduced_motion_is_respected() -> None:
     assert "@media (prefers-reduced-motion: reduce)" in THEME_CSS
+
+
+def test_no_second_copy_of_the_theme_in_local_storage() -> None:
+    """Task 4.6: "masar-theme" in localStorage said "light" while the account said dark.
+    It was left by code removed long ago; the theme now comes only from the server
+    (<html data-theme>, before the first paint), and app.js clears the old copy."""
+    app_js = (STATIC_DIR / "js" / "app.js").read_text(encoding="utf-8")
+    init_js = (STATIC_DIR / "js" / "theme-init.js").read_text(encoding="utf-8")
+    assert 'localStorage.removeItem("masar-theme")' in app_js
+    assert "localStorage" not in init_js

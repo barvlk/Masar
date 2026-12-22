@@ -62,6 +62,7 @@ TEXTS: dict[str, tuple[str, str]] = {
         "كيف كان أسبوعك، مقارنة بالأسبوع اللي قبله.",
         "How your week went, compared with the week before.",
     ),
+    "reports.no_older": ("ما فيه أسابيع قبل هذا", "No earlier weeks"),
     "reports.previous": ("الأسبوع اللي قبله", "Previous week"),
     "reports.next": ("الأسبوع اللي بعده", "Next week"),
     "reports.so_far": ("هذا الأسبوع، للحين", "This week, so far"),
@@ -316,6 +317,7 @@ TEXTS: dict[str, tuple[str, str]] = {
     "settings.stay": ("ارجع", "Stay"),
     "settings.account": ("الحساب", "Account"),
     "password.change": ("تغيير كلمة المرور", "Change password"),
+    "password.current_missing": ("اكتب كلمة المرور الحالية.", "Type your current password."),
     "password.current": ("كلمة المرور الحالية", "Current password"),
     "password.new": ("كلمة المرور الجديدة", "New password"),
     "password.save": ("غيّر كلمة المرور", "Change password"),
@@ -370,6 +372,7 @@ TEXTS: dict[str, tuple[str, str]] = {
     "login.busy": ("جاري الدخول…", "Logging in…"),
     "login.new_here": ("أول مرة هنا؟", "New here?"),
     "login.start": ("ابدأ مسارك", "Start your path"),
+    "login.missing": ("اكتب اسم المستخدم وكلمة المرور.", "Type your username and password."),
     "login.failed": ("اسم المستخدم أو كلمة المرور غلط.", "Wrong username or password."),
     "login.locked": (
         f"محاولات غلط كثيرة. جرّب بعد {config.LOCKOUT_MINUTES} دقيقة.",
@@ -516,6 +519,30 @@ TEXTS: dict[str, tuple[str, str]] = {
         "so nothing was changed.",
     ),
     "csrf.back": ("رجوع لمسار", "Back to Masar"),
+    # ---- error pages (errors.py): 404, 5xx, and every other status ----
+    "error.not_found.title": ("الصفحة مو موجودة", "Page not found"),
+    "error.not_found.text": (
+        "يمكن الرابط فيه غلط، أو الشي اللي تدوّره انحذف.",
+        "The link may be wrong, or what you're looking for was deleted.",
+    ),
+    "error.server.title": ("صار خطأ عندنا", "Something went wrong on our side"),
+    "error.server.text": (
+        "مو منك. جرّب مرة ثانية بعد شوي.",
+        "It's not you. Please try again in a moment.",
+    ),
+    "error.other.title": ("ما قدرنا نكمل الطلب", "We couldn't complete that request"),
+    "error.other.text": (
+        "ارجع وجرّب مرة ثانية من الصفحة نفسها.",
+        "Go back and try again from the page itself.",
+    ),
+    "error.back": ("ارجع للرئيسية", "Back to home"),
+    # ---- the "are you sure?" window (base.html, app.js setupConfirm) ----
+    "sure.title": ("متأكد؟", "Are you sure?"),
+    "sure.yes": ("تأكيد", "Confirm"),
+    "sure.cancel": ("إلغاء", "Cancel"),
+    "sure.delete": ("احذف", "Delete"),
+    "sure.delete_forever": ("احذف نهائيًا", "Delete for good"),
+    "sure.archive": ("أرشفه", "Archive it"),
     # ---- categories page ----
     "library.title": ("المكتبة", "Library"),
     "library.lead": (
@@ -596,10 +623,8 @@ TEXTS: dict[str, tuple[str, str]] = {
     ),
     "library.try_prompt": ("جربته؟ قيّمه", "Tried it? Rate it"),
     "library.search": ("ابحث", "Search"),
-    "library.search_placeholder": (
-        "ابحث في العناوين والملاحظات والمواد",
-        "Search titles, notes and subjects",
-    ),
+    # Short on purpose: the box is narrow, and a longer text was cut in the middle.
+    "library.search_placeholder": ("ابحث في المكتبة", "Search the library"),
     "library.clear_search": ("امسح البحث", "Clear the search"),
     "library.no_results": ("ما لقينا شي فيه «{query}».", "Nothing matches “{query}”."),
     "library.used": ("استخدمته {count} · آخر مرة {when}", "Used {count} · last {when}"),
@@ -651,12 +676,21 @@ TEXTS: dict[str, tuple[str, str]] = {
     "categories.added": ("انضاف {name}", "{name} added"),
     "categories.archived": ("{name} انتقل للأرشيف", "{name} moved to the archive"),
     "categories.restored": ("رجع {name}", "{name} restored"),
+    "categories.deleted": ("انحذف {name} نهائيًا", "{name} was deleted for good"),
+    "categories.delete": ("احذف نهائيًا", "Delete for good"),
+    "categories.delete_aria": ("احذف {name} نهائيًا", "Delete {name} for good"),
+    "categories.delete_confirm": (
+        "تحذف {name} نهائيًا؟ بتنحذف معه كل تسجيلاته ومصادره في المكتبة، وما تقدر ترجّعها.",
+        "Delete {name} for good? All its entries and its library resources go with it, "
+        "and they can't be brought back.",
+    ),
     "builder.title": ("مسار خاص", "Your own path"),
     "builder.name": ("اسم المسار", "Path name"),
     "builder.name_example": ("مثلًا: تعلّم لغة", "e.g. Learning a language"),
     "builder.fields": ("الحقول: وش تبي تسجّل كل مرة؟", "Fields: what do you log each time?"),
     "builder.field_name": ("اسم الحقل", "Field name"),
-    "builder.field_example": ("اسم الحقل، مثلًا: عدد الكلمات", "Field name, e.g. new words"),
+    # Short, so it fits the narrow box; its name is read out by aria-label (builder.field_name).
+    "builder.field_example": ("مثلًا: عدد الكلمات", "e.g. new words"),
     "builder.field_type": ("نوع الحقل", "Field type"),
     "builder.unit": ("الوحدة", "Unit"),
     "builder.unit_example": ("الوحدة، مثلًا: صفحة", "Unit, e.g. pages"),

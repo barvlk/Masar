@@ -8,7 +8,7 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import update
 from support.users import PASSWORD, new_account
-from support.web_client import make_client
+from support.web_client import make_client, plain
 
 from tracker.core import categories, resources
 from tracker.storage import database as db
@@ -27,7 +27,7 @@ def test_the_library_is_in_the_menu_and_opens(client: TestClient) -> None:
 
 def test_the_library_needs_a_login() -> None:
     response = make_client().get("/library", follow_redirects=False)
-    assert response.headers["location"] == "/login"
+    assert response.headers["location"] == "/login?next=%2Flibrary"
 
 
 def test_an_empty_library_says_so(client: TestClient) -> None:
@@ -157,7 +157,7 @@ def test_adding_saves_redraws_and_closes_the_window(client: TestClient) -> None:
     response = post(client, title="Calculus", url="https://example.com", rating="4", note="جميل")
     assert response.headers["HX-Trigger"] == "close-dialog"
     assert 'id="library-body"' in response.text
-    assert "انضاف «Calculus» للمكتبة" in response.text  # the toast
+    assert "انضاف «Calculus» للمكتبة" in plain(response.text)  # the toast
     saved = resources.list_resources("ali")
     assert [(r.title, r.url, r.rating, r.note) for r in saved] == [
         ("Calculus", "https://example.com", 4, "جميل")
@@ -342,7 +342,7 @@ def test_deleting_from_the_archive_removes_it(client: TestClient) -> None:
     item = add("Calculus")
     resources.archive_resource("ali", item.resource_id)
     html = client.post(f"/library/{item.resource_id}/delete", data={"_archived": "1"}).text
-    assert "انحذف «Calculus» نهائيًا" in html
+    assert "انحذف «Calculus» نهائيًا" in plain(html)
     assert resources.list_resources("ali", include_archived=True) == []
 
 
@@ -403,3 +403,18 @@ def test_plain_posts_go_back_to_the_library(client: TestClient) -> None:
     )
     assert response.status_code == 303 and response.headers["location"] == "/library"
     assert resources.list_resources("ali")[0].rating == 4
+
+
+def test_a_path_with_nothing_yet_offers_to_add_one_there(client: TestClient) -> None:
+    """Task 4.7: the library has resources, but none in this path: add one right here."""
+    categories.add_template("ali", "Gym")
+    add("Squats video", path="Gym")
+    html = client.get("/library?path=Study").text
+    assert "أضف أول مصدر" in html
+    assert 'hx-get="/library/new?path=Study"' in html
+
+
+def test_the_archive_view_offers_no_add_button(client: TestClient) -> None:
+    add("Old video")
+    html = client.get("/library?archived=1").text
+    assert "أضف أول مصدر" not in html

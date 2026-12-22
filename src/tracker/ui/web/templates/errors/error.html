@@ -1,0 +1,21 @@
+{% extends "skeleton.html" %}
+{# Every error page (errors.py): a page that doesn't exist (404), a crash (500), or any
+   other refusal. Same card as the login page, in the visitor's language, with a way
+   home. Never the error's details (they go to the server log): a stranger learns
+   nothing about how the app is built from a broken link.
+   `page` is the labels.py prefix ("error.not_found", "error.server", "error.other"). #}
+
+{% block title %}{{ t(page ~ ".title") }} · {{ t("app.name") }}{% endblock %}
+
+{% block body %}
+<main class="auth">
+  <section class="card auth__card error-page">
+    <div class="auth__brand">{{ icon("flame") }} {{ t("app.name") }}</div>
+    {# dir="ltr": the number reads the same in both languages. #}
+    <p class="error-page__code" dir="ltr">{{ status }}</p>
+    <h1 class="auth__title">{{ t(page ~ ".title") }}</h1>
+    <p>{{ t(page ~ ".text") }}</p>
+    <a class="btn btn--primary auth__submit" href="/">{{ t("error.back") }}</a>
+  </section>
+</main>
+{% endblock %}

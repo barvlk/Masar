@@ -27,8 +27,8 @@ from tracker.core.categories import CategoryError
 from tracker.core.resources import Resource, ResourceError, Usage
 from tracker.core.templates import Category
 from tracker.ui.web import auth, labels
-from tracker.ui.web.formatting import count_phrase
-from tracker.ui.web.templating import is_htmx, lang_for, templates
+from tracker.ui.web.formatting import count_phrase, isolate
+from tracker.ui.web.templating import FORM_ERROR_STATUS, is_htmx, lang_for, templates
 
 router = APIRouter(prefix="/library")
 
@@ -172,7 +172,7 @@ async def add(request: Request, username: str = CurrentUser) -> Response:
     shown = View(
         path=view.path if not view.path or _same(view.path, saved.category) else saved.category
     )
-    toast = labels.t("library.added", lang, title=saved.title)
+    toast = labels.t("library.added", lang, title=isolate(saved.title))
     return _body_response(request, username, shown, toast, close=True)
 
 
@@ -268,7 +268,9 @@ async def archive(request: Request, resource_id: str, username: str = CurrentUse
     item = _users_resource(username, resource_id)
     form = await request.form()
     resources.archive_resource(username, item.resource_id)
-    return _after_change(request, username, form, "library.archived_toast", title=item.title)
+    return _after_change(
+        request, username, form, "library.archived_toast", title=isolate(item.title)
+    )
 
 
 @router.post("/{resource_id}/restore", response_class=HTMLResponse)
@@ -277,7 +279,7 @@ async def restore(request: Request, resource_id: str, username: str = CurrentUse
     item = _users_resource(username, resource_id)
     form = await request.form()
     resources.restore_resource(username, item.resource_id)
-    return _after_change(request, username, form, "library.restored", title=item.title)
+    return _after_change(request, username, form, "library.restored", title=isolate(item.title))
 
 
 @router.post("/{resource_id}/delete", response_class=HTMLResponse)
@@ -293,7 +295,7 @@ async def delete(request: Request, resource_id: str, username: str = CurrentUser
         resources.delete_resource(username, item.resource_id)
     except ResourceError:
         raise HTTPException(status_code=400) from None
-    return _after_change(request, username, form, "library.deleted", title=item.title)
+    return _after_change(request, username, form, "library.deleted", title=isolate(item.title))
 
 
 def _users_resource(username: str, resource_id: str) -> Resource:
@@ -357,7 +359,12 @@ def _same_title_warning(
 
 
 def _form_again(response: HTMLResponse) -> HTMLResponse:
-    """Send a form with mistakes back into the window, not onto the library."""
+    """Send a form with mistakes back into the window, not onto the library.
+
+    422: nothing was saved, the form comes back (templating.FORM_ERROR_STATUS). The
+    same-title question counts too: it waits for an answer, nothing is saved yet.
+    """
+    response.status_code = FORM_ERROR_STATUS
     response.headers["HX-Retarget"] = "#resource-dialog-body"
     response.headers["HX-Reswap"] = "innerHTML"
     return response

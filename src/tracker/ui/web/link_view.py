@@ -22,7 +22,7 @@ from tracker.analysis.reports import DayPair
 from tracker.core import categories
 from tracker.core.templates import Category, Field
 from tracker.ui.web import labels
-from tracker.ui.web.formatting import format_number, format_total
+from tracker.ui.web.formatting import format_number, format_total, isolate
 
 COMPARABLE = ("number", "scale", "yes/no")
 SEPARATOR = "/"  # in ?x=Sleep/hours; field keys never hold "/", path names may
@@ -177,7 +177,9 @@ def _choices(username: str, lang: str) -> list[Choice]:
     return [
         Choice(
             value=f"{path.name}{SEPARATOR}{field.name}",
-            title=f"{labels.category_name(path.name, lang)}: {labels.field_title(field, lang)}",
+            # Both names may be the user's own words: each keeps its own direction.
+            title=f"{isolate(labels.category_name(path.name, lang))}: "
+            f"{isolate(labels.field_title(field, lang))}",
             path=path,
             field=field,
         )

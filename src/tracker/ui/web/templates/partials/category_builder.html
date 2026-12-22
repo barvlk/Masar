@@ -5,7 +5,7 @@
    app.js removes both as soon as the box is typed in. #}
 {% macro field_row(label="", field_type="number", unit="", error=None, index=0, only=False) %}
 <div class="field-row">
-  <input class="input" name="field_label" value="{{ label }}" maxlength="{{ max_length }}"
+  <input class="input" name="field_label" value="{{ label }}" maxlength="{{ max_length }}" dir="auto"
          placeholder="{{ t("builder.field_example") }}" aria-label="{{ t("builder.field_name") }}"
          {%- if error %} aria-invalid="true" aria-describedby="row-error-{{ index }}"{% endif %}>
   <select class="input" name="field_type" aria-label="{{ t("builder.field_type") }}">
@@ -13,7 +13,7 @@
     <option value="{{ value }}" {% if value == field_type %}selected{% endif %}>{{ type_label }}</option>
     {% endfor %}
   </select>
-  <input class="input field-row__unit" name="field_unit" value="{{ unit or '' }}" maxlength="{{ max_length }}"
+  <input class="input field-row__unit" name="field_unit" value="{{ unit or '' }}" maxlength="{{ max_length }}" dir="auto"
          placeholder="{{ t("builder.unit_example") }}" aria-label="{{ t("builder.unit") }}">
   {# The only row can't be removed (a path needs a field): the button is disabled and
      says why on hover. app.js keeps this right as rows are added and removed. #}
@@ -28,7 +28,7 @@
    POST (never a GET with the values in the address bar), and the server answers with a
    redirect back to the full page. #}
 <form class="builder" method="post" action="/categories/custom"
-      hx-post="/categories/custom" hx-target="#categories-body" hx-swap="outerHTML">
+      hx-post="/categories/custom" hx-target="#categories-body" hx-swap="outerHTML" novalidate>
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
   <header class="quick-log__header">
     <h2 class="card__title">{{ icon("sparkles") }}{{ t("builder.title") }}</h2>
@@ -39,7 +39,7 @@
 
   <label class="field">
     <span class="field__label">{{ t("builder.name") }}</span>
-    <input class="input" name="name" value="{{ name }}" maxlength="{{ name_max_length }}"
+    <input class="input" name="name" value="{{ name }}" maxlength="{{ name_max_length }}" dir="auto"
            placeholder="{{ t("builder.name_example") }}" required autofocus
            {%- if name_error %} aria-invalid="true" aria-describedby="name-error"{% endif %}>
     {% if name_error %}<span class="form-error field-error" id="name-error" role="alert">{{ name_error }}</span>{% endif %}

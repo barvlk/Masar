@@ -13,6 +13,27 @@ from tracker.ui.web import labels
 
 MAX_DECIMALS = 2  # 7.333333 shows as 7.33: more is noise on a screen
 
+# Unicode's "first strong isolate" and "pop directional isolate": an invisible pair that
+# does in plain text what <bdi> does in HTML (see isolate).
+_FIRST_STRONG_ISOLATE = "\u2068"
+_POP_ISOLATE = "\u2069"
+
+
+def isolate(text: str) -> str:
+    """Wrap text the user typed so its direction can't mix with the sentence around it.
+
+    The page is right-to-left; a name like 'TEST_123 <b>test</b>' is left-to-right.
+    Inside an Arabic sentence, the browser decides the direction of the signs at the
+    name's edges (">", ")", ".") from the Arabic around them, so they jump to the other
+    end and even turn around: '<TEST_123 <b>test</b'. Between the two marks, the text
+    takes the direction of its own first letter and is laid out as one block.
+
+    Used where user text goes INTO a sentence or a select option, where HTML's <bdi>
+    can't go. Text alone in the page uses <bdi> or dir="auto" in the template.
+    Invisible on screen and ignored by screen readers.
+    """
+    return f"{_FIRST_STRONG_ISOLATE}{text}{_POP_ISOLATE}"
+
 
 def format_number(value: float) -> str:
     """Return a number for display: 45.0 -> "45", 7.5 -> "7.5", 1234 -> "1,234".

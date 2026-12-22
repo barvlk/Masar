@@ -38,20 +38,23 @@ def reports_page(
     `week` is read as plain text and checked here, never by FastAPI's date type: a
     bad value (an old link, a typo, "2026-13-40") is sent back to the default week
     (303) instead of an error page. A day in the middle of a week goes to that week's
-    first day, and a week in the future goes to this week, so the address always
-    says exactly which week is shown.
+    first day, a week in the future goes to this week, and a week before the account
+    goes to its first week, so the address always says exactly which week is shown.
     """
     choices = {"trend": trend, "x": x, "y": y}
+    first = report_view.first_week(username)  # the oldest week there is to show
     wanted = _parse_week(week)
     if week and wanted is None:
         return RedirectResponse(_address(None, choices), status_code=303)
     if wanted is not None:
         this_week = goals.week_start(entries.today(username))
         start = min(goals.week_start(wanted), this_week)
+        # Nor before the account's first week (?week=1900-01-01 showed a week of 1899).
+        start = max(start, first)
         if start != wanted:
             return RedirectResponse(_address(start, choices), status_code=303)
     lang = lang_for(request)
-    report = report_view.build_report(username, wanted, lang)
+    report = report_view.build_report(username, wanted, lang, first)
     context = {
         "active_nav": "reports",
         "has_paths": bool(categories.list_categories(username)),

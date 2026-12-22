@@ -5,7 +5,7 @@ import re
 import pytest
 from fastapi.testclient import TestClient
 from support.users import new_account
-from support.web_client import make_client, use_appearance
+from support.web_client import make_client, plain, use_appearance
 
 from tracker.core import categories, profile
 from tracker.ui.web.appearance import Appearance
@@ -28,7 +28,7 @@ def custom(client: TestClient, name: str, *rows: tuple[str, str, str]):
 
 
 def test_page_lists_my_categories_in_arabic(client: TestClient) -> None:
-    html = client.get("/categories").text
+    html = plain(client.get("/categories").text)
     assert '<h3 class="tile__title">مذاكرة</h3>' in html  # ali has the Study template
     assert 'href="/categories" aria-current="page"' in html
 
@@ -123,8 +123,9 @@ def test_add_list_closes_after_archiving(client: TestClient) -> None:
 
 def test_add_template_in_one_tap(client: TestClient) -> None:
     response = client.post("/categories/templates", data={"name": "Reading"})
-    assert '<h3 class="tile__title">قراءة</h3>' in response.text
-    assert "انضاف قراءة" in response.text  # the toast
+    html = plain(response.text)
+    assert '<h3 class="tile__title">قراءة</h3>' in html
+    assert "انضاف قراءة" in html  # the toast
     assert categories.get_category("ali", "Reading")
 
 
@@ -203,12 +204,12 @@ def test_category_name_is_escaped_everywhere(client: TestClient) -> None:
 
 
 def test_archive_then_restore(client: TestClient) -> None:
-    archived = client.post("/categories/archive", data={"name": "Study"}).text
+    archived = plain(client.post("/categories/archive", data={"name": "Study"}).text)
     assert "مذاكرة انتقل للأرشيف" in archived
     assert 'class="card archive"' in archived
     assert categories.list_categories("ali") == []
 
-    restored = client.post("/categories/restore", data={"name": "Study"}).text
+    restored = plain(client.post("/categories/restore", data={"name": "Study"}).text)
     assert "رجع مذاكرة" in restored
     assert [c.name for c in categories.list_categories("ali")] == ["Study"]
 
@@ -217,8 +218,11 @@ def test_archive_asks_first(client: TestClient) -> None:
     assert "hx-confirm=" in client.get("/categories").text
 
 
-def test_unknown_category_is_an_error_not_a_crash(client: TestClient) -> None:
-    assert "ما عندك مسار اسمه" in client.post("/categories/archive", data={"name": "Nope"}).text
+def test_unknown_category_is_404_and_reloads_the_page(client: TestClient) -> None:
+    """Only an outdated page can name a path that is gone: HTMX reloads it."""
+    response = client.post("/categories/archive", data={"name": "Nope"})
+    assert response.status_code == 404
+    assert response.headers["HX-Refresh"] == "true"
 
 
 # ---------------- safety ----------------
@@ -245,7 +249,7 @@ def test_changes_need_the_csrf_token(client: TestClient, path: str) -> None:
 
 def test_categories_page_in_english(client: TestClient) -> None:
     use_appearance(client, Appearance(language="en"))
-    html = client.get("/categories").text
+    html = plain(client.get("/categories").text)
     assert '<h3 class="tile__title">Study</h3>' in html
     assert "Duration" in html  # the field chip, translated
     assert "Add a path" in html
@@ -305,7 +309,7 @@ def test_the_goal_example_follows_the_unit(client: TestClient) -> None:
 
 def test_no_goal_line_for_a_path_without_a_number(client: TestClient) -> None:
     custom(client, "مزاجي", ("المزاج", "scale", ""))
-    html = client.get("/categories").text
+    html = plain(client.get("/categories").text)
     tile = html[html.index("مزاجي</h3>") :]
     tile = tile[: tile.index("</article>")]
     assert "goal-editor" not in tile
@@ -355,7 +359,7 @@ def test_extra_inner_spaces_are_the_same_name(client: TestClient) -> None:
 
 def test_search_for_a_name_i_have_offers_no_custom_button(client: TestClient) -> None:
     """Study is ali's: searching "مذاكرة" shows "you have it", not "make «مذاكرة»"."""
-    html = client.get("/categories/search", params={"q": "مذاكرة"}).text
+    html = plain(client.get("/categories/search", params={"q": "مذاكرة"}).text)
     assert "عندك مسار اسمه «مذاكرة»" in html
     assert "custom-cta" not in html
     other = client.get("/categories/search", params={"q": "رسم"}).text
@@ -393,7 +397,7 @@ def test_a_number_field_without_a_unit_names_itself(client: TestClient) -> None:
         "/today/log", data={"_category": "كتبي", "field_1": "other", "field_1__other": "2"}
     )
     assert log.status_code == 200
-    assert "الأسبوع، كتب: 2" in client.get("/today").text
+    assert "الأسبوع، كتب: 2" in plain(client.get("/today").text)
 
 
 # ---------------- goals on My paths: weekly, a field, and without HTMX ----------------
@@ -401,7 +405,7 @@ def test_a_number_field_without_a_unit_names_itself(client: TestClient) -> None:
 
 def test_goal_fold_offers_daily_or_weekly(client: TestClient) -> None:
     html = client.get("/categories").text
-    assert 'value="week"' in html and 'type="number"' in html
+    assert 'value="week"' in html and 'name="goal"' in html
     assert 'action="/categories/goal"' in html and 'method="post"' in html
 
 
@@ -448,3 +452,56 @@ def test_same_name_written_another_way_is_refused_in_the_page(client: TestClient
     custom(client, "مذاكرة عربي", ("كتب", "number", ""))
     response = custom(client, "مذاكره  عربي", ("كتب", "number", ""))
     assert "عندك مسار اسمه" in response.text
+
+
+# ---------------- delete an archived path for good (task 4.5) ----------------
+
+
+def test_the_archive_offers_delete_and_says_what_goes(client: TestClient) -> None:
+    categories.archive_category("ali", "Study")
+    html = client.get("/categories").text
+    assert 'hx-post="/categories/delete"' in html
+    assert "بتنحذف معه كل تسجيلاته ومصادره في المكتبة" in html
+    assert 'data-confirm-yes="احذف نهائيًا" data-confirm-danger' in html
+
+
+def test_active_paths_offer_no_delete(client: TestClient) -> None:
+    assert 'hx-post="/categories/delete"' not in client.get("/categories").text
+
+
+def test_deleting_an_archived_path_removes_it(client: TestClient) -> None:
+    categories.archive_category("ali", "Study")
+    response = client.post("/categories/delete", data={"name": "Study"})
+    assert response.status_code == 200
+    assert categories.list_categories("ali", include_archived=True) == []
+    assert "نهائيًا" in response.text  # the toast
+
+
+def test_an_active_path_is_not_deleted(client: TestClient) -> None:
+    response = client.post("/categories/delete", data={"name": "Study"})
+    assert response.status_code == 422  # the page comes back with the message
+    assert [c.name for c in categories.list_categories("ali")] == ["Study"]
+
+
+def test_someone_elses_path_is_not_deleted(client: TestClient) -> None:
+    new_account("sara", PASSWORD)
+    categories.add_template("sara", "Gym")
+    categories.archive_category("sara", "Gym")
+    assert client.post("/categories/delete", data={"name": "Gym"}).status_code == 404
+    assert [c.name for c in categories.list_archived_categories("sara")] == ["Gym"]
+
+
+def test_deleting_a_path_needs_the_csrf_token(client: TestClient) -> None:
+    categories.archive_category("ali", "Study")
+    del client.headers["X-CSRF-Token"]
+    assert client.post("/categories/delete", data={"name": "Study"}).status_code == 403
+    assert [c.name for c in categories.list_archived_categories("ali")] == ["Study"]
+
+
+def test_the_goal_button_stays_on_one_line() -> None:
+    """Task 3.4: "تعديل الهدف" wrapped onto two lines."""
+    from tracker.ui.web.templating import STATIC_DIR
+
+    css = (STATIC_DIR / "css" / "components.css").read_text(encoding="utf-8")
+    block = css[css.index(".goal-editor__action {") :]
+    assert "white-space: nowrap" in block[: block.index("}")]

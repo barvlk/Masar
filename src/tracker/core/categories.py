@@ -69,6 +69,17 @@ class CategoryError(Exception):
     """Raised when a category can't be added or found. The message is safe to show the user."""
 
 
+class CategoryNotFoundError(CategoryError):
+    """This user has no path with that name.
+
+    Its own class, so a page can answer 404 (someone else's path is "not found", like one
+    that never existed) without comparing message texts.
+    """
+
+    def __init__(self, name: str) -> None:
+        super().__init__(CATEGORY_NOT_FOUND_ERROR.format(name=name.strip()))
+
+
 class ArchivedNameError(CategoryError):
     """The name belongs to one of the user's ARCHIVED paths.
 
@@ -130,7 +141,7 @@ def get_category(username: str, name: str, include_archived: bool = False) -> Ca
             if category.archived and not include_archived:
                 raise CategoryError(CATEGORY_ARCHIVED_ERROR.format(name=category.name))
             return category
-    raise CategoryError(CATEGORY_NOT_FOUND_ERROR.format(name=name.strip()))
+    raise CategoryNotFoundError(name)
 
 
 def add_template(username: str, template_name: str) -> Category:
@@ -197,7 +208,7 @@ def set_goal(
     try:
         category = get_category(username, name)  # archived paths can't get a goal
     except CategoryError:
-        raise CategoryError(CATEGORY_NOT_FOUND_ERROR.format(name=name.strip())) from None
+        raise CategoryNotFoundError(name) from None
     if period not in GOAL_PERIODS:
         raise CategoryError(GOAL_PERIOD_ERROR)  # only from a tampered form
     field = _goal_field(category, field_key, quick_log.main_field(category))
@@ -210,7 +221,7 @@ def set_goal(
     with db.get_engine().begin() as conn:
         row = _find_row(conn, username, category.name)
         if row is None:  # deleted a moment ago, between the read and now
-            raise CategoryError(CATEGORY_NOT_FOUND_ERROR.format(name=name.strip()))
+            raise CategoryNotFoundError(name)
         # Replace = delete the old goal (daily OR weekly), then add the new one (if any).
         conn.execute(delete(db.goals).where(db.goals.c.category_id == row.id))
         if value is not None:
@@ -268,6 +279,25 @@ def archive_category(username: str, name: str) -> Category:
 def restore_category(username: str, name: str) -> Category:
     """Bring an archived category back into daily use, in its old position. Return it."""
     return _set_archived(username, name, archived=False)
+
+
+def delete_category(username: str, name: str) -> None:
+    """Delete one ARCHIVED path for good, with everything that belongs to it.
+
+    Deleting is the second step, after archiving (like the library): an active path is
+    refused (NOT_ARCHIVED_ERROR), so one tap can never lose months of entries.
+    One DELETE is enough: the database removes the rest itself (ON DELETE CASCADE in
+    storage/database.py): the path's fields, goals, entries with their values, its
+    library resources, and its shared lists, all in this same transaction, so a
+    failure halfway leaves nothing half-deleted.
+    """
+    with db.get_engine().begin() as conn:
+        row = _find_row(conn, username, name)  # this user's rows only (data isolation)
+        if row is None:
+            raise CategoryNotFoundError(name)
+        if not row.archived:
+            raise CategoryError(NOT_ARCHIVED_ERROR.format(name=row.name))
+        conn.execute(delete(db.categories).where(db.categories.c.id == row.id))
 
 
 def normalize_field_name(raw: str) -> str:
@@ -441,7 +471,7 @@ def _set_archived(username: str, name: str, archived: bool) -> Category:
     with db.get_engine().begin() as conn:
         row = _find_row(conn, username, name)
         if row is None:
-            raise CategoryError(CATEGORY_NOT_FOUND_ERROR.format(name=name.strip()))
+            raise CategoryNotFoundError(name)
         if row.archived == archived:
             message = ALREADY_ARCHIVED_ERROR if archived else NOT_ARCHIVED_ERROR
             raise CategoryError(message.format(name=row.name))

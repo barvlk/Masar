@@ -14,7 +14,7 @@
        {% if not chosen %}aria-current="true"{% endif %}>{{ t("library.all") }}</a>
     {% for item in filters %}
     <a class="filter{% if item.archived %} filter--archived{% endif %}" href="{{ item.href }}"
-       {% if item.current %}aria-current="true"{% endif %}>{{ icon(item.icon) }}{{ item.title }}</a>
+       {% if item.current %}aria-current="true"{% endif %}>{{ icon(item.icon) }}<bdi>{{ item.title }}</bdi></a>
     {% endfor %}
     <a class="filter filter--switch" href="{{ archived_href }}"
        {% if archived %}aria-current="true"{% endif %}>
@@ -30,12 +30,12 @@
          {% if not view.kind %}aria-current="true"{% endif %}>{{ t("library.all_kinds") }}</a>
       {% for item in kinds %}
       <a class="filter" href="{{ item.href }}"
-         {% if item.current %}aria-current="true"{% endif %}>{{ icon(item.icon) }}{{ item.title }}</a>
+         {% if item.current %}aria-current="true"{% endif %}>{{ icon(item.icon) }}<bdi>{{ item.title }}</bdi></a>
       {% endfor %}
     </nav>
     {# A plain GET form: the search goes in the address (?q=), like the filters, and the
        other filters ride along in hidden fields. #}
-    <form class="library-search" method="get" action="/library" role="search">
+    <form class="library-search" method="get" action="/library" role="search" novalidate>
       {% if view.path %}<input type="hidden" name="path" value="{{ view.path }}">{% endif %}
       {% if view.kind %}<input type="hidden" name="kind" value="{{ view.kind }}">{% endif %}
       {% if archived %}<input type="hidden" name="archived" value="1">{% endif %}
@@ -64,8 +64,8 @@
       <ul class="best__list">
         {% for item in best %}
         <li>
-          <span class="best__subject">{{ item.subject }}</span>
-          {% if item.url %}<a href="{{ item.url }}" target="_blank" rel="noopener noreferrer">{{ item.title }}</a>{% else %}<span>{{ item.title }}</span>{% endif %}
+          <span class="best__subject"><bdi>{{ item.subject }}</bdi></span>
+          {% if item.url %}<a href="{{ item.url }}" target="_blank" rel="noopener noreferrer"><bdi>{{ item.title }}</bdi></a>{% else %}<span><bdi>{{ item.title }}</bdi></span>{% endif %}
           <span class="muted" aria-label="{{ t("library.rating", rating=item.rating) }}">{{ item.rating }}{{ icon("star") }}</span>
         </li>
         {% endfor %}
@@ -96,10 +96,16 @@
   <div class="empty">
     <span class="icon-badge icon-badge--big">{{ icon("library-big") }}</span>
     {% if view.query %}
-    <p><strong>{{ t("library.no_results", query=view.query) }}</strong></p>
+    <p><strong>{{ t("library.no_results", query=view.query | bidi) }}</strong></p>
     {% elif has_any %}
     {# There are resources, just none for this view. #}
     <p><strong>{{ t("library.none_here") }}</strong></p>
+    {% if can_add and not archived %}
+    {# One tap to add one right here; the path picked in the filter comes pre-chosen. #}
+    <button class="btn btn--primary" type="button"
+            hx-get="/library/new{% if chosen %}?{{ {"path": chosen} | urlencode }}{% endif %}"
+            hx-target="#resource-dialog-body">{{ icon("plus") }}{{ t("library.add_first") }}</button>
+    {% endif %}
     {% else %}
     <p><strong>{{ t("library.empty") }}</strong></p>
     {% if can_add %}

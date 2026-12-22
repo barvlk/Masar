@@ -66,7 +66,7 @@ def test_the_gate_shows_the_address_and_a_way_out(pending: TestClient) -> None:
 
 def test_the_gate_needs_a_login() -> None:
     response = make_client().get("/verify-email", follow_redirects=False)
-    assert response.headers["location"] == "/login"
+    assert response.headers["location"].split("?")[0] == "/login"
 
 
 def test_a_confirmed_account_skips_the_gate(client: TestClient) -> None:
@@ -90,7 +90,7 @@ def test_fixing_a_mistyped_email(pending: TestClient, outbox: MemoryMailer) -> N
 def test_cannot_switch_to_a_taken_email(pending: TestClient) -> None:
     new_account("ali")
     page = pending.post("/verify-email/change", data={"email": email_of("ali")})
-    assert page.status_code == 400
+    assert page.status_code == 422
     assert labels.account_message(accounts.EMAIL_TAKEN_MESSAGE, "ar") in page.text
 
 
@@ -186,7 +186,7 @@ def test_forgot_answers_the_same_for_any_email(
 
 def test_forgot_refuses_a_malformed_email(anon: TestClient, outbox: MemoryMailer) -> None:
     page = anon.post("/forgot", data={"email": "not-an-email"})
-    assert page.status_code == 400
+    assert page.status_code == 422
     assert outbox.sent == []
 
 
@@ -267,14 +267,14 @@ def test_a_used_reset_link_shows_the_invalid_page(anon: TestClient, reset_token:
 def test_mismatched_passwords_keep_the_link(anon: TestClient, reset_token: str) -> None:
     data = {"token": reset_token, "password": NEW_PASSWORD, "password_confirm": "Other1234"}
     page = anon.post("/reset", data=data)
-    assert page.status_code == 400
+    assert page.status_code == 422
     assert labels.t("signup.passwords_differ", "ar") in page.text
     assert accounts.reset_link_is_valid(reset_token)
 
 
 def test_a_weak_password_keeps_the_link(anon: TestClient, reset_token: str) -> None:
     data = {"token": reset_token, "password": "weak", "password_confirm": "weak"}
-    assert anon.post("/reset", data=data).status_code == 400
+    assert anon.post("/reset", data=data).status_code == 422
     assert accounts.reset_link_is_valid(reset_token)
 
 

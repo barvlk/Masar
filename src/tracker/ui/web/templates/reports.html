@@ -22,8 +22,15 @@
   {# The week switcher. "Previous" sits where reading starts (the right in Arabic). The icons
      are drawn for English and mirrored in Arabic by the CSS, like the back buttons. #}
   <nav class="week-switch" id="week-switch" aria-label="{{ t("reports.title") }}">
+    {% if previous_href %}
     <a class="btn btn--ghost btn--icon week-switch__arrow" href="{{ previous_href }}{{ keep_query }}"
        aria-label="{{ t("reports.previous") }}" title="{{ t("reports.previous") }}">{{ icon("chevron-left") }}</a>
+    {% else %}
+    {# The account's first week: nothing older to show. A switched-off arrow, not a link
+       (role="link" + aria-disabled: screen readers say "link, unavailable"). #}
+    <a class="btn btn--ghost btn--icon week-switch__arrow is-disabled" role="link" aria-disabled="true"
+       aria-label="{{ t("reports.no_older") }}" title="{{ t("reports.no_older") }}">{{ icon("chevron-left") }}</a>
+    {% endif %}
     <div class="week-switch__title">
       <strong>{{ week_title }}</strong>
       {% if so_far %}<span class="muted">{{ t("reports.so_far") }}</span>{% endif %}
@@ -42,7 +49,7 @@
     {% for card in cards %}
     <article class="card report-card{% if card.empty %} report-card--empty{% endif %}">
       <header class="card__header">
-        <h2 class="card__title">{{ icon(card.icon) }}<span>{{ card.title }}</span></h2>
+        <h2 class="card__title">{{ icon(card.icon) }}<span><bdi>{{ card.title }}</bdi></span></h2>
         <span class="muted report-card__days">{{ card.days }}</span>
       </header>
       {% if card.empty and not card.rows %}
@@ -52,7 +59,7 @@
       <dl class="report-rows">
         {% for row in card.rows %}
         <div class="report-row">
-          <dt class="muted">{{ row.label }}</dt>
+          <dt class="muted"><bdi>{{ row.label }}</bdi></dt>
           <dd>
             <span class="report-row__value">{{ row.value }}</span>
             {% if row.per_day %}<span class="muted report-row__per-day">{{ row.per_day }}</span>{% endif %}
@@ -85,7 +92,7 @@
     <ul class="split__rows">
       {% for row in split.rows %}
       <li class="split__row">
-        <span class="split__name">{{ icon(row.icon) }}<span>{{ row.title }}</span></span>
+        <span class="split__name">{{ icon(row.icon) }}<span><bdi>{{ row.title }}</bdi></span></span>
         <span class="split__track" aria-hidden="true"><span class="split__bar" style="width: {{ row.width }}%"></span></span>
         <span class="split__value">{{ t("split.row", time=row.time, percent=row.percent) }}</span>
       </li>
