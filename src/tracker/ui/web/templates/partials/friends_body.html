@@ -1,9 +1,11 @@
 {# The whole body of the friends page. Every change answers with this same partial, which
    replaces the old one (outerHTML), so the lists always agree.
-   A person's shown name is their own text: autoescaped, and in <bdi>. #}
-{% macro person_name(person) %}
+   A person's shown name is their own text: autoescaped, and in <bdi>.
+   A friend's name opens their page (sharing); someone only asking has no page. #}
+{% macro person_name(person, href=none) %}
 <span class="person__name">
-  <bdi>{{ person.display_name }}</bdi>
+  {% if href %}<a class="person__link" href="{{ href }}"><bdi>{{ person.display_name }}</bdi></a>
+  {% else %}<bdi>{{ person.display_name }}</bdi>{% endif %}
   {# The username too: two people can choose the same shown name. #}
   <span class="muted person__username" dir="ltr">@{{ person.username }}</span>
 </span>
@@ -67,7 +69,9 @@
       {% for person in friends %}
       <li class="person">
         <span class="icon-badge">{{ icon("user") }}</span>
-        {{ person_name(person) }}
+        {{ person_name(person, "/friends/" ~ person.username) }}
+        <a class="btn btn--secondary btn--small" href="/friends/{{ person.username }}"
+           aria-label="{{ t("friends.open_aria", name=person.display_name | bidi) }}">{{ t("friends.open") }}</a>
         <button class="btn btn--ghost btn--icon" type="button"
                 aria-label="{{ t("friends.remove_aria", name=person.display_name | bidi) }}"
                 hx-post="/friends/remove" hx-vals='{{ {"username": person.username} | tojson }}'

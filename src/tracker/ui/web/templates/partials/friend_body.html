@@ -1,0 +1,85 @@
+{# The body of one friend's page. Path names, titles and subjects are people's own text
+   (the friend's too): all autoescaped, and isolated so their direction stays theirs. #}
+<div id="friend-body" class="categories">
+  {% if toast %}
+    {% set message = toast %}
+    <div hx-swap-oob="beforeend:#toasts">{% include "partials/toast.html" %}</div>
+  {% endif %}
+
+  {# ---------- What I share ---------- #}
+  <section class="card" aria-labelledby="mine-title">
+    <h2 class="section-title" id="mine-title">{{ t("sharing.mine") }}</h2>
+    {# Said before the buttons: what exactly the friend will see. #}
+    <p class="muted share__note">{{ t("sharing.mine_text", name=friend.display_name | bidi) }}</p>
+    {% if mine %}
+    <ul class="people">
+      {% for path in mine %}
+      <li class="person">
+        <span class="icon-badge{% if not path.shared %} icon-badge--muted{% endif %}">{{ icon(path.icon) }}</span>
+        <span class="person__name">
+          <bdi>{{ path.title }}</bdi>
+          <span class="muted person__username">{{ path.count }}{% if path.shared %} · <span class="share__on">{{ t("sharing.on") }}</span>{% endif %}</span>
+        </span>
+        {# A real form: it works without HTMX too. #}
+        {% set action = "/friends/" ~ friend.username ~ ("/stop" if path.shared else "/share") %}
+        <form method="post" action="{{ action }}" hx-post="{{ action }}"
+              hx-target="#friend-body" hx-swap="outerHTML" novalidate>
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <input type="hidden" name="path" value="{{ path.name }}">
+          {% if path.shared %}
+          <button class="btn btn--ghost btn--small" type="submit"
+                  aria-label="{{ t("sharing.stop_aria", path=path.title | bidi) }}">{{ t("sharing.stop") }}</button>
+          {% else %}
+          <button class="btn btn--secondary btn--small" type="submit"
+                  aria-label="{{ t("sharing.share_aria", path=path.title | bidi) }}">{{ t("sharing.share") }}</button>
+          {% endif %}
+        </form>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p>{{ t("sharing.no_paths") }}</p>
+    {% endif %}
+  </section>
+
+  {# ---------- What they share with me (read only) ---------- #}
+  <section aria-labelledby="theirs-title">
+    <h2 class="section-title" id="theirs-title">{{ t("sharing.theirs") }}</h2>
+    {% for path in theirs %}
+    <h3 class="share__path">{{ icon(path.icon) }}<bdi>{{ path.title }}</bdi></h3>
+    {% if path.resources %}
+    <ul class="resources share__list">
+      {% for item in path.resources %}
+      <li class="card resource">
+        <div class="resource__head">
+          <h4 class="resource__title">
+            {% if item.kind_icon %}<span class="resource__kind" title="{{ item.kind_title }}">{{ icon(item.kind_icon) }}<span class="visually-hidden">{{ item.kind_title }}: </span></span>{% endif %}
+            {% if item.url %}
+            {# A new tab, and noopener/noreferrer: the other site can't reach back into
+               this page (window.opener) or learn our address. #}
+            <a href="{{ item.url }}" target="_blank" rel="noopener noreferrer"><bdi>{{ item.title }}</bdi></a>
+            {% else %}
+            <bdi>{{ item.title }}</bdi>
+            {% endif %}
+          </h4>
+          {% if item.rating %}
+          <span class="chip share__rating"><span class="visually-hidden">{{ t("library.rating", rating=item.rating) }}</span>
+            <span aria-hidden="true">{{ item.rating }}</span>{{ icon("star") }}</span>
+          {% endif %}
+        </div>
+        {% if item.host %}<p class="resource__host muted" dir="ltr">{{ item.host }}</p>{% endif %}
+        {% if item.subject %}<p class="resource__meta muted"><span>{{ t("library.subject_of", subject=item.subject | bidi) }}</span></p>{% endif %}
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p class="muted share__list">{{ t("sharing.empty_path") }}</p>
+    {% endif %}
+    {% else %}
+    <div class="empty">
+      <span class="icon-badge icon-badge--big">{{ icon("library-big") }}</span>
+      <p class="muted">{{ t("sharing.nothing") }}</p>
+    </div>
+    {% endfor %}
+  </section>
+</div>

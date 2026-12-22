@@ -2197,6 +2197,7 @@ ul.form-error {
 }
 
 .resource__title {
+  margin: 0; /* an h4 on a friend's page: the browser gives it margins */
   font-size: var(--text-lg);
   overflow-wrap: anywhere; /* a long title or link never pushes the card wider */
 }
@@ -2907,4 +2908,38 @@ ul.form-error {
 .friend-form__name {
   flex: 1 1 14rem;
   max-width: 24rem;
+}
+
+.person__link {
+  color: var(--text);
+  text-decoration-color: var(--accent);
+  text-underline-offset: 0.2em;
+}
+
+/* ---------- One friend's page: sharing ---------- */
+.page-header--back {
+  justify-content: flex-start; /* the arrow, then the name right after it */
+}
+
+.share__note {
+  margin-bottom: var(--space-4);
+}
+
+.share__on {
+  color: var(--accent-text);
+}
+
+.share__path {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-bottom: var(--space-3);
+}
+
+.share__list {
+  margin-bottom: var(--space-5);
+}
+
+.share__rating {
+  flex-shrink: 0;
 }

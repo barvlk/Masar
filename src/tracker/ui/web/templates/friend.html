@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{# One friend: what I share with them, and what they share with me. The body is one
+   partial (friend_body.html), re-drawn by HTMX after sharing or stopping. #}
+
+{% block title %}{{ friend.display_name }} · {{ t("app.name") }}{% endblock %}
+
+{% block content %}
+  <header class="page-header page-header--back">
+    <a class="btn btn--ghost btn--icon btn--back" href="/friends" aria-label="{{ t("sharing.back") }}">{{ icon("chevron-left") }}</a>
+    <div>
+      <h1 class="page-header__title"><bdi>{{ friend.display_name }}</bdi></h1>
+      <p class="muted"><bdi dir="ltr">@{{ friend.username }}</bdi></p>
+    </div>
+  </header>
+
+  {% include "partials/friend_body.html" %}
+{% endblock %}

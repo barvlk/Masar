@@ -100,6 +100,28 @@ TEXTS: dict[str, tuple[str, str]] = {
         "Remove {name} from your friends? Everything shared between you stops.",
     ),
     "friends.removed": ("انحذف {name} من أصحابك", "{name} was removed from your friends"),
+    "friends.open": ("المشاركة", "Sharing"),
+    "friends.open_aria": ("المشاركة مع {name}", "Sharing with {name}"),
+    # ---- one friend's page (sharing) ----
+    "sharing.back": ("ارجع للأصحاب", "Back to friends"),
+    "sharing.mine": ("اللي تشاركه أنت", "What you share"),
+    "sharing.mine_text": (
+        "اللي يطلع عند {name} من المسار اللي تشاركه: العنوان والرابط والنوع والمادة وتقييمك. "
+        "ملاحظاتك وتسجيلاتك وأهدافك ما تطلع أبدًا.",
+        "For a path you share, {name} sees: title, link, kind, subject and your rating. "
+        "Your notes, entries and goals are never shown.",
+    ),
+    "sharing.no_paths": ("ما عندك مسارات للحين.", "You have no paths yet."),
+    "sharing.on": ("مشارك", "Shared"),
+    "sharing.share": ("شارك", "Share"),
+    "sharing.share_aria": ("شارك مصادر {path}", "Share the resources of {path}"),
+    "sharing.stop": ("أوقف المشاركة", "Stop sharing"),
+    "sharing.stop_aria": ("أوقف مشاركة {path}", "Stop sharing {path}"),
+    "sharing.started": ("صارت مصادر {path} تطلع عند {name}", "{name} can now see your {path}"),
+    "sharing.stopped": ("وقفت مشاركة {path} مع {name}", "{name} no longer sees your {path}"),
+    "sharing.theirs": ("اللي ينشارك معك", "Shared with you"),
+    "sharing.nothing": ("ما فيه شي مشارك معك للحين.", "Nothing is shared with you yet."),
+    "sharing.empty_path": ("المسار ما فيه مصادر للحين.", "No resources in this path yet."),
     # ---- reports page (R1: the weekly summary) ----
     "reports.title": ("التقارير", "Reports"),
     "reports.lead": (
@@ -840,6 +862,7 @@ UNIT_LABELS: dict[str, tuple[str, str]] = {
 # English: (one, many). Minutes and hours stay short ("45 min", "7.5 h").
 COUNT_FORMS: dict[str, dict[str, tuple]] = {
     "day": {"ar": ("يوم", "يومين", "أيام", "يوم", False), "en": ("day", "days")},
+    "resource": {"ar": ("مصدر", "مصدرين", "مصادر", "مصدر", False), "en": ("resource", "resources")},
     "time": {"ar": ("مرة", "مرتين", "مرات", "مرة", True), "en": ("time", "times")},
     "minutes": {"ar": ("دقيقة", "دقيقتين", "دقائق", "دقيقة", True), "en": ("min", "min")},
     "hours": {"ar": ("ساعة", "ساعتين", "ساعات", "ساعة", True), "en": ("h", "h")},

@@ -15,7 +15,7 @@ _archived), so the library comes back the way it was.
 import re
 from dataclasses import dataclass, replace
 from datetime import date
-from urllib.parse import urlencode, urlsplit
+from urllib.parse import urlencode
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
@@ -28,6 +28,7 @@ from tracker.core.resources import Resource, ResourceError, Usage
 from tracker.core.templates import Category
 from tracker.ui.web import auth, labels
 from tracker.ui.web.formatting import count_phrase, isolate
+from tracker.ui.web.links import host, safe_link
 from tracker.ui.web.templating import FORM_ERROR_STATUS, is_htmx, lang_for, templates
 
 router = APIRouter(prefix="/library")
@@ -425,7 +426,7 @@ def _body(username: str, view: View, lang: str) -> dict:
             {
                 "subject": subject,
                 "title": item.title,
-                "url": _safe_link(item.url),
+                "url": safe_link(item.url),
                 "rating": item.rating,
             }
             for subject, item in best
@@ -614,8 +615,8 @@ def _card(item: Resource, used: Usage | None, today: date, lang: str) -> dict:
     return {
         "id": item.resource_id,
         "title": item.title,
-        "url": _safe_link(item.url),
-        "host": _host(item.url),
+        "url": safe_link(item.url),
+        "host": host(item.url),
         "rating": item.rating,
         "rating_text": (
             labels.t("library.rating", lang, rating=item.rating)
@@ -649,29 +650,3 @@ def _used_text(used: Usage | None, today: date, lang: str) -> str | None:
     else:
         when = labels.t("library.days_ago", lang, days=count_phrase(days, "day", lang))
     return labels.t("library.used", lang, count=count_phrase(used.count, "time", lang), when=when)
-
-
-def _safe_link(url: str) -> str | None:
-    """The link to put in href, or None if it shouldn't be a link at all.
-
-    core/resources.validate_url already allows only http(s) when saving. Checking again
-    here is defense in depth: an href is where "javascript:" would RUN, so whatever
-    reached the database by another road (an old import, a future bug) is shown as
-    plain text instead of becoming a clickable link.
-    """
-    if not url:
-        return None
-    try:
-        scheme = urlsplit(url).scheme.lower()
-    except ValueError:
-        return None
-    return url if scheme in config.ALLOWED_URL_SCHEMES else None
-
-
-def _host(url: str) -> str:
-    """The site's name to show under the title ("youtube.com"), shorter than the link."""
-    try:
-        host = urlsplit(url).hostname or ""
-    except ValueError:
-        return ""
-    return host.removeprefix("www.")

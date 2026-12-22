@@ -1,22 +1,30 @@
-"""The friends page (/friends): add a friend by username, answer requests, remove a friend.
+"""The friends pages: the list (/friends), and one page per friend (/friends/<username>).
 
-All the rules live in core/friends.py. This file only turns requests into calls and
-answers into HTML. Every change answers with the whole page body (#friends-body) and a
-toast, like My paths, so the lists always agree.
+/friends: add a friend by username, answer requests, remove a friend.
+/friends/<username>: which of your paths this friend can see, and what they share with you.
+
+All the rules live in core/friends.py and core/sharing.py. This file only turns
+requests into calls and answers into HTML. Every change answers with the whole page body
+and a toast, like My paths, so what is shown always agrees.
 
 Privacy: the page never tells whether a username exists. A sent request gets the same
 sentence whatever happened, and there is no list of sent requests.
 """
+
+from collections.abc import Callable
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
 from tracker import config
 from tracker.auth import rules
-from tracker.core import friends
-from tracker.core.friends import FriendError
+from tracker.core import friends, sharing
+from tracker.core.categories import CategoryError
+from tracker.core.friends import FriendError, Person
+from tracker.core.sharing import SharedResource, SharingError
 from tracker.ui.web import auth, labels
-from tracker.ui.web.formatting import isolate
+from tracker.ui.web.formatting import count_phrase, isolate
+from tracker.ui.web.links import host, safe_link
 from tracker.ui.web.templating import FORM_ERROR_STATUS, is_htmx, lang_for, templates
 
 router = APIRouter(prefix="/friends")
@@ -92,6 +100,103 @@ async def remove(request: Request, username: str = CurrentUser) -> Response:
     except FriendError:
         raise _not_there() from None
     return _done(request, username, labels.t("friends.removed", lang_for(request), name=name))
+
+
+# ---------------- one friend: what we share ----------------
+
+
+@router.get("/{friend}", response_class=HTMLResponse)
+def friend_page(request: Request, friend: str, username: str = CurrentUser) -> HTMLResponse:
+    """The page of one friend. 404 for anyone else, real or not."""
+    context = {**_friend_context(request, username, friend), "active_nav": "friends"}
+    return templates.TemplateResponse(request, "friend.html", context)
+
+
+@router.post("/{friend}/share", response_class=HTMLResponse)
+async def share(request: Request, friend: str, username: str = CurrentUser) -> Response:
+    """Let this friend see the resources of one of my paths."""
+    return await _change_share(request, username, friend, sharing.share_path, "sharing.started")
+
+
+@router.post("/{friend}/stop", response_class=HTMLResponse)
+async def stop(request: Request, friend: str, username: str = CurrentUser) -> Response:
+    """Take a path back from this friend, at once."""
+    return await _change_share(request, username, friend, sharing.stop_sharing, "sharing.stopped")
+
+
+async def _change_share(
+    request: Request,
+    username: str,
+    friend: str,
+    action: Callable[[str, str, str], str],
+    message_key: str,
+) -> Response:
+    """Run share or stop on the posted path, and answer with the page body + a toast."""
+    form = await request.form()
+    lang = lang_for(request)
+    try:
+        path = action(username, str(form.get("path", "")), friend)
+    except (SharingError, CategoryError):  # not a friend (any more), or not my active path
+        raise _not_there() from None
+    context = _friend_context(request, username, friend)
+    if not is_htmx(request):
+        return RedirectResponse(f"/friends/{context['friend'].username}", status_code=303)
+    context["toast"] = labels.t(
+        message_key,
+        lang,
+        path=isolate(labels.category_name(path, lang)),
+        name=isolate(context["friend"].display_name),
+    )
+    return templates.TemplateResponse(request, "partials/friend_body.html", context)
+
+
+def _friend_context(request: Request, username: str, friend: str) -> dict:
+    """Everything one friend's page shows, or a 404 if they aren't friends."""
+    lang = lang_for(request)
+    try:
+        mine = sharing.my_paths(username, friend)
+        theirs = sharing.shared_with_me(username, friend)
+    except SharingError:
+        raise _not_there() from None
+    name = rules.normalize_username(friend)
+    return {
+        "friend": Person(name, _shown_name(username, name)),
+        "mine": [
+            {
+                **_path_look(path.name, lang),
+                "name": path.name,
+                "shared": path.shared,
+                "count": count_phrase(path.resources, "resource", lang),
+            }
+            for path in mine
+        ],
+        "theirs": [
+            {**_path_look(path, lang), "resources": [_card(item, lang) for item in items]}
+            for path, items in theirs
+        ],
+        "toast": None,
+    }
+
+
+def _path_look(name: str, lang: str) -> dict:
+    """How a path's name and icon are shown."""
+    return {
+        "title": labels.category_name(name, lang),
+        "icon": labels.CATEGORY_ICONS.get(name, labels.DEFAULT_CATEGORY_ICON),
+    }
+
+
+def _card(item: SharedResource, lang: str) -> dict:
+    """One of the friend's resources, ready to draw. Nothing on it can be pressed but the link."""
+    return {
+        "title": item.title,
+        "url": safe_link(item.url),
+        "host": host(item.url),
+        "rating": item.rating,
+        "kind_title": labels.kind_name(item.kind, lang) if item.kind else None,
+        "kind_icon": labels.RESOURCE_KIND_ICONS.get(item.kind or ""),
+        "subject": item.subject,
+    }
 
 
 # ---------------- helpers ----------------

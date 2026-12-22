@@ -87,6 +87,10 @@ FRIENDS = [
     ("POST", "/friends/decline", {"username": "omar"}),
     ("POST", "/friends/remove", {"username": "sara"}),
     ("POST", "/friends/remove", {"username": "huda"}),
+    ("GET", "/friends/sara", {}),
+    ("GET", "/friends/nobody", {}),
+    ("POST", "/friends/sara/share", {"path": "Study"}),
+    ("POST", "/friends/sara/stop", {"path": "Water"}),
 ]
 
 
