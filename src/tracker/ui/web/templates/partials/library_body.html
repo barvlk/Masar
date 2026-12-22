@@ -120,4 +120,17 @@
     {% endif %}
   </div>
   {% endif %}
+
+  {% if from_friends %}
+  {# What friends share, under the user's own. hx-vals: the open view travels to the copy
+     window and back, like in the lists above. #}
+  <section class="to-try from-friends" aria-labelledby="from-friends-title"
+           hx-vals='{{ {"_filter": chosen or "", "_kind": view.kind, "_q": view.query} | tojson }}'>
+    <h2 class="section-title" id="from-friends-title">{{ icon("users") }}{{ t("library.from_friends") }}</h2>
+    <p class="muted">{{ t("library.from_friends_text") }}</p>
+    <ul class="resources">
+      {% for item in from_friends %}{% include "partials/shared_card.html" %}{% endfor %}
+    </ul>
+  </section>
+  {% endif %}
 </div>

@@ -10,6 +10,9 @@ changes nothing. Every change (add, rate, edit, archive, restore, delete) answer
 the library's body (#library-body) and a toast; redrawing the whole list keeps the order
 right after a rating changes. Each change sends the open view back (_filter, _kind, _q,
 _archived), so the library comes back the way it was.
+
+Under the user's own resources: what their friends share (core/sharing.py). Copying one
+opens the add window already filled; saving it is an ordinary add, with every check.
 """
 
 import re
@@ -22,11 +25,14 @@ from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from starlette.datastructures import FormData
 
 from tracker import config
-from tracker.core import categories, entries, resources
+from tracker.auth import rules
+from tracker.core import categories, entries, friends, resources, sharing
 from tracker.core.categories import CategoryError
 from tracker.core.resources import Resource, ResourceError, Usage
+from tracker.core.sharing import FromFriend, SharingError
 from tracker.core.templates import Category
 from tracker.ui.web import auth, labels
+from tracker.ui.web.cards import shared_card
 from tracker.ui.web.formatting import count_phrase, isolate
 from tracker.ui.web.links import host, safe_link
 from tracker.ui.web.templating import FORM_ERROR_STATUS, is_htmx, lang_for, templates
@@ -175,6 +181,44 @@ async def add(request: Request, username: str = CurrentUser) -> Response:
     )
     toast = labels.t("library.added", lang, title=isolate(saved.title))
     return _body_response(request, username, shown, toast, close=True)
+
+
+@router.get("/copy/{owner}/{resource_id}", response_class=HTMLResponse)
+def copy_form(
+    request: Request, owner: str, resource_id: str, username: str = CurrentUser
+) -> HTMLResponse:
+    """The add window, filled from a resource a friend shares. Opening it saves nothing.
+
+    The friendship and the share are checked here, now. Saving then goes to POST /new like
+    any new resource, so the copy is the user's own and stays if the friend stops sharing.
+    The friend's rating isn't filled in: the rating is the user's opinion, after trying it.
+    """
+    lang = lang_for(request)
+    try:
+        path, item = sharing.shared_resource(username, owner, resource_id)
+    except SharingError:  # stopped, archived, no longer friends, or never shared
+        raise HTTPException(status_code=404, headers={"HX-Refresh": "true"}) from None
+    params = request.query_params
+    view = _view_from(params.get("_filter"), params.get("_kind"), params.get("_q"), "")
+    # Their "Study" goes to my "Study"; without one, the open filter's path; else I pick.
+    mine = categories.list_categories(username)
+    chosen = _chosen_path(mine, path) or _chosen_path(mine, view.path)
+    typed = {
+        "path": chosen.name if chosen else "",
+        "title": item.title,
+        "url": safe_link(item.url) or "",
+        "rating": "",
+        "note": "",
+        "kind": item.kind or "",
+        "subject": item.subject,
+    }
+    name = next(
+        person.display_name
+        for person in friends.list_friends(username)
+        if person.username == rules.normalize_username(owner)
+    )
+    copied_from = labels.t("library.copied_from", lang, name=isolate(name))
+    return _form(request, username, typed, {}, view, copied_from=copied_from)
 
 
 @router.get("/{resource_id}/edit", response_class=HTMLResponse)
@@ -433,8 +477,36 @@ def _body(username: str, view: View, lang: str) -> dict:
         ],
         "resources": [card(item) for item in rated],
         "to_try": [card(item) for item in to_try],
+        "from_friends": [] if view.archived else _from_friends(username, view, chosen, lang),
         "toast": None,
     }
+
+
+def _from_friends(username: str, view: View, chosen: Category | None, lang: str) -> list[dict]:
+    """The cards of what friends share, under the same path, kind and search filters."""
+    can_copy = bool(categories.list_categories(username))  # a copy needs a path to live in
+    return [
+        shared_card(
+            found.item,
+            lang,
+            source=labels.t(
+                "library.from_friend",
+                lang,
+                name=isolate(found.owner.display_name),
+                path=isolate(labels.category_name(found.path, lang)),
+            ),
+            copy_href=_copy_href(found) if can_copy else None,
+        )
+        for found in sharing.from_friends(username)
+        if (chosen is None or _same(found.path, chosen.name))
+        and (not view.kind or found.item.kind == view.kind)
+        and resources.text_matches(view.query, found.item.title, found.item.subject)
+    ]
+
+
+def _copy_href(found: FromFriend) -> str:
+    """The address of the copy window. A username and a hex id: nothing to escape."""
+    return f"/library/copy/{found.owner.username}/{found.item.resource_id}"
 
 
 def _active(paths: list[Category]) -> list[Category]:
@@ -460,10 +532,12 @@ def _form(
     view: View,
     resource_id: str | None = None,
     same_title: str | None = None,
+    copied_from: str | None = None,
 ) -> HTMLResponse:
     """The add window (or, with `resource_id`, the edit window): the user's active paths
     to choose from, what was typed, and the messages. `same_title` is the warning that
-    another resource of this path has the same title (saving again goes on)."""
+    another resource of this path has the same title (saving again goes on), and
+    `copied_from` the line saying which friend a copy comes from."""
     lang = lang_for(request)
     paths = categories.list_categories(username)
     # The examples follow the path: each option carries its own (app.js swaps them when
@@ -487,6 +561,7 @@ def _form(
         # which turns a missing key into an error instead of silently showing nothing.
         "errors": {field: errors.get(field) for field in FORM_PARTS},
         "same_title": same_title,
+        "copied_from": copied_from,
         "view": view,
         "editing": resource_id is not None,
         "action": f"/library/{resource_id}/edit" if resource_id else "/library/new",

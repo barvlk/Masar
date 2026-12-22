@@ -1,0 +1,31 @@
+{# One resource a friend shares (item: ui/web/cards.py). Read only: no stars to press, no
+   edit. Title and subject are the friend's own text: autoescaped and isolated. #}
+<li class="card resource">
+  <div class="resource__head">
+    <h3 class="resource__title">
+      {% if item.kind_icon %}<span class="resource__kind" title="{{ item.kind_title }}">{{ icon(item.kind_icon) }}<span class="visually-hidden">{{ item.kind_title }}: </span></span>{% endif %}
+      {% if item.url %}
+      {# A new tab, and noopener/noreferrer: the other site can't reach back into
+         this page (window.opener) or learn our address. #}
+      <a href="{{ item.url }}" target="_blank" rel="noopener noreferrer"><bdi>{{ item.title }}</bdi></a>
+      {% else %}
+      <bdi>{{ item.title }}</bdi>
+      {% endif %}
+    </h3>
+    {% if item.rating %}
+    <span class="chip share__rating"><span class="visually-hidden">{{ t("library.rating", rating=item.rating) }}</span>
+      <span aria-hidden="true">{{ item.rating }}</span>{{ icon("star") }}</span>
+    {% endif %}
+  </div>
+  {% if item.host %}<p class="resource__host muted" dir="ltr">{{ item.host }}</p>{% endif %}
+  {% if item.subject %}<p class="resource__meta muted"><span>{{ t("library.subject_of", subject=item.subject | bidi) }}</span></p>{% endif %}
+  {% if item.source %}<p class="resource__meta muted"><span>{{ item.source }}</span></p>{% endif %}
+  {% if item.copy_href %}
+  {# Opens the add window, filled. Nothing is saved until the user presses save there. #}
+  <div class="resource__foot">
+    <button class="btn btn--secondary btn--small" type="button" hx-get="{{ item.copy_href }}"
+            hx-target="#resource-dialog-body" hx-swap="innerHTML"
+            aria-label="{{ t("library.copy_aria", title=item.title | bidi) }}">{{ icon("plus") }}{{ t("library.copy") }}</button>
+  </div>
+  {% endif %}
+</li>

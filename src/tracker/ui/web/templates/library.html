@@ -2,7 +2,7 @@
 {# The library: the user's resources, best rated first. One main thing on the page: the
    list. Above it, the paths as filter links (plain GETs: they work without JavaScript).
    Every text the user typed (title, note, link, subject) goes through Jinja's autoescape; the
-   link is only put in href after routes/library._safe_link checked it is http(s). #}
+   link is only put in href after ui/web/links.safe_link checked it is http(s). #}
 
 {% block title %}{{ t("library.title") }} · {{ t("app.name") }}{% endblock %}
 

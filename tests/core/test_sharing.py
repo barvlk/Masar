@@ -42,6 +42,12 @@ def seen(viewer: str = "sara", owner: str = "ali") -> dict[str, list[str]]:
     return {path: [item.title for item in items] for path, items in found}
 
 
+def id_of(title: str, owner: str = "ali") -> str:
+    """The id of the owner's resource with this title."""
+    found = resources.list_resources(owner, include_archived=True)
+    return next(item.resource_id for item in found if item.title == title)
+
+
 def shares_count() -> int:
     with db.get_engine().connect() as conn:
         return conn.execute(select(func.count()).select_from(db.shared_lists)).scalar()
@@ -67,10 +73,13 @@ def test_a_friend_sees_the_shared_path_only_best_rated_first() -> None:
 def test_a_friend_never_gets_the_note() -> None:
     sharing.share_path("ali", "Study", "sara")
     [(_path, items)] = sharing.shared_with_me("sara", "ali")
-    assert items[1] == SharedResource("Calculus", "https://example.com", 4, "book", "Math")
+    assert items[1] == SharedResource(
+        id_of("Calculus"), "Calculus", "https://example.com", 4, "book", "Math"
+    )
     assert "private" not in repr(items)
     # A new field here is a decision about privacy: change this list only on purpose.
-    assert [f.name for f in fields(SharedResource)] == ["title", "url", "rating", "kind", "subject"]
+    names = [f.name for f in fields(SharedResource)]
+    assert names == ["resource_id", "title", "url", "rating", "kind", "subject"]
 
 
 def test_sharing_goes_one_way() -> None:
@@ -230,3 +239,67 @@ def test_entries_are_never_part_of_a_share() -> None:
     sharing.share_path("ali", "Study", "sara")
     assert "secret" not in repr(sharing.shared_with_me("sara", "ali"))
     assert entries.list_entries("sara") == []
+
+
+# ---------------- from all my friends, and copying one ----------------
+
+
+def test_from_friends_mixes_all_friends_best_rated_first() -> None:
+    friends.send_request("omar", "sara")
+    friends.accept_request("sara", "omar")
+    categories.add_template("omar", "Gym")
+    resources.add_resource("omar", "Gym", "Bench", rating="5")
+    resources.add_resource("omar", "Gym", "Not rated")
+    sharing.share_path("omar", "Gym", "sara")
+    sharing.share_path("ali", "Study", "sara")
+    found = sharing.from_friends("sara")
+    assert [(f.owner.username, f.path, f.title) for f in found] == [
+        ("ali", "Study", "Algebra"),
+        ("omar", "Gym", "Bench"),
+        ("ali", "Study", "Calculus"),
+        ("omar", "Gym", "Not rated"),
+    ]
+
+
+def test_from_friends_is_empty_without_shares_or_friends() -> None:
+    assert sharing.from_friends("sara") == []
+    assert sharing.from_friends("omar") == []
+
+
+def test_one_shared_resource_by_its_id() -> None:
+    sharing.share_path("ali", "Study", "sara")
+    path, item = sharing.shared_resource("sara", "ali", id_of("Algebra"))
+    assert (path, item.title, item.rating) == ("Study", "Algebra", 5)
+
+
+@pytest.mark.parametrize("title", ["Squats", "Algebra"])
+def test_knowing_an_id_is_not_enough(title: str) -> None:
+    """Squats is in a path that isn't shared; Algebra's share was stopped."""
+    sharing.share_path("ali", "Study", "sara")
+    sharing.stop_sharing("ali", "Study", "sara")
+    with pytest.raises(SharingError):
+        sharing.shared_resource("sara", "ali", id_of(title))
+
+
+def test_an_archived_resource_or_an_ended_friendship_cannot_be_copied() -> None:
+    sharing.share_path("ali", "Study", "sara")
+    resources.archive_resource("ali", id_of("Algebra"))
+    with pytest.raises(SharingError):
+        sharing.shared_resource("sara", "ali", id_of("Algebra"))
+    friends.remove_friend("ali", "sara")
+    with pytest.raises(SharingError):
+        sharing.shared_resource("sara", "ali", id_of("Calculus"))
+
+
+def test_a_shared_id_changes_nothing_of_the_owners() -> None:
+    """The friend now knows the id: every change with it must still be refused."""
+    sharing.share_path("ali", "Study", "sara")
+    known = id_of("Calculus")
+    for change in (
+        lambda: resources.rate_resource("sara", known, "1"),
+        lambda: resources.archive_resource("sara", known),
+        lambda: resources.delete_resource("sara", known),
+    ):
+        with pytest.raises(resources.ResourceError):
+            change()
+    assert seen() == {"Study": ["Algebra", "Calculus"]}

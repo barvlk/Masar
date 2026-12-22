@@ -688,6 +688,18 @@ TEXTS: dict[str, tuple[str, str]] = {
         "Not rated yet. Tried one? Rate it with the stars.",
     ),
     "library.try_prompt": ("جربته؟ قيّمه", "Tried it? Rate it"),
+    "library.from_friends": ("من أصحابك", "From your friends"),
+    "library.from_friends_text": (
+        "مصادر شاركها أصحابك معك. انسخ اللي يعجبك لمكتبتك.",
+        "Resources your friends share with you. Copy the ones you like.",
+    ),
+    "library.from_friend": ("من {name} · {path}", "From {name} · {path}"),
+    "library.copy": ("انسخه لمكتبتي", "Copy to my library"),
+    "library.copy_aria": ("انسخ «{title}» لمكتبتي", "Copy “{title}” to my library"),
+    "library.copied_from": (
+        "نسخة من مكتبة {name}. عدّل اللي تبي، وقيّمه بعد ما تجربه.",
+        "A copy from {name}'s library. Change what you like, and rate it once you try it.",
+    ),
     "library.search": ("ابحث", "Search"),
     # Short on purpose: the box is narrow, and a longer text was cut in the middle.
     "library.search_placeholder": ("ابحث في المكتبة", "Search the library"),

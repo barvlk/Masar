@@ -259,11 +259,17 @@ def matches(resource: Resource, query: str) -> bool:
     A plain Python "in" on text, not SQL LIKE: "%" and "_" are ordinary characters
     here (no escaping needed), so searching "%" finds only a "%" in the text.
     """
+    return text_matches(query, resource.title, resource.note, resource.subject)
+
+
+def text_matches(query: str, *texts: str) -> bool:
+    """True if `query` is in any of the texts, compared as `matches` explains.
+
+    Apart from `matches` because a friend's shared resource is searched too, and it has
+    no note.
+    """
     wanted = categories.name_key(query)
-    if not wanted:
-        return True
-    searched = (resource.title, resource.note, resource.subject)
-    return any(wanted in categories.name_key(text) for text in searched)
+    return not wanted or any(wanted in categories.name_key(text) for text in texts)
 
 
 def same_title(

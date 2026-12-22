@@ -21,10 +21,10 @@ from tracker.auth import rules
 from tracker.core import friends, sharing
 from tracker.core.categories import CategoryError
 from tracker.core.friends import FriendError, Person
-from tracker.core.sharing import SharedResource, SharingError
+from tracker.core.sharing import SharingError
 from tracker.ui.web import auth, labels
+from tracker.ui.web.cards import shared_card
 from tracker.ui.web.formatting import count_phrase, isolate
-from tracker.ui.web.links import host, safe_link
 from tracker.ui.web.templating import FORM_ERROR_STATUS, is_htmx, lang_for, templates
 
 router = APIRouter(prefix="/friends")
@@ -171,7 +171,7 @@ def _friend_context(request: Request, username: str, friend: str) -> dict:
             for path in mine
         ],
         "theirs": [
-            {**_path_look(path, lang), "resources": [_card(item, lang) for item in items]}
+            {**_path_look(path, lang), "resources": [shared_card(item, lang) for item in items]}
             for path, items in theirs
         ],
         "toast": None,
@@ -183,19 +183,6 @@ def _path_look(name: str, lang: str) -> dict:
     return {
         "title": labels.category_name(name, lang),
         "icon": labels.CATEGORY_ICONS.get(name, labels.DEFAULT_CATEGORY_ICON),
-    }
-
-
-def _card(item: SharedResource, lang: str) -> dict:
-    """One of the friend's resources, ready to draw. Nothing on it can be pressed but the link."""
-    return {
-        "title": item.title,
-        "url": safe_link(item.url),
-        "host": host(item.url),
-        "rating": item.rating,
-        "kind_title": labels.kind_name(item.kind, lang) if item.kind else None,
-        "kind_icon": labels.RESOURCE_KIND_ICONS.get(item.kind or ""),
-        "subject": item.subject,
     }
 
 

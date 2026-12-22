@@ -11,4 +11,6 @@ Things to do later, so they aren't forgotten. Ideas that still need a decision g
   Built on 2026-12-18 (item 12, step E9). Still to improve: it is hard to find (under
   "تفاصيل أكثر", and nothing shows for a path without resources). Planned: pick the
   last used resource by itself, and a hint linking to the library when a path has none.
-- [ ] **مع صفحة الأصحاب**: مشاركة مصدر مع صاحب (E11)، و"أفضل الشروحات عند أصحابك".
+- [x] **مع صفحة الأصحاب**: مشاركة مصدر مع صاحب (E11)، و"أفضل الشروحات عند أصحابك".
+  Built on 2026-12-22 (friends P3-P4): sharing is per path, and "من أصحابك" in the library
+  lists what friends share, best rated first.

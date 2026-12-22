@@ -14,6 +14,10 @@ left behind by mistake would still show nothing.
 
 What a friend gets is a SharedResource, which has no note: notes were written for
 oneself. The query doesn't even read them.
+
+It does have the resource's id, so a friend can say WHICH one to copy (shared_resource).
+Knowing an id opens nothing: every function in core/resources.py also asks whose it is,
+and shared_resource checks the friendship and the share again.
 """
 
 from dataclasses import dataclass
@@ -23,9 +27,11 @@ from sqlalchemy.exc import IntegrityError
 
 from tracker.algorithms import ranking
 from tracker.auth import rules
-from tracker.core import categories
-from tracker.core.friends import ACCEPTED, NOT_FRIENDS_ERROR
+from tracker.core import categories, friends
+from tracker.core.friends import ACCEPTED, NOT_FRIENDS_ERROR, Person
 from tracker.storage import database as db
+
+NOT_SHARED_ERROR = "That resource isn't shared with you."
 
 
 class SharingError(Exception):
@@ -34,16 +40,35 @@ class SharingError(Exception):
 
 @dataclass(frozen=True)
 class SharedResource:
-    """What a friend sees of one resource. No id and no note, on purpose.
+    """What a friend sees of one resource. No note, on purpose.
 
     It has a title and a rating, so it fits algorithms.ranking.Rated.
     """
 
+    resource_id: str
     title: str
     url: str
     rating: int | None
     kind: str | None
     subject: str
+
+
+@dataclass(frozen=True)
+class FromFriend:
+    """One resource in "from your friends": whose it is, and in which of THEIR paths."""
+
+    owner: Person
+    path: str
+    item: SharedResource
+
+    # The two names algorithms.ranking.Rated asks for, so a mixed list can be ranked.
+    @property
+    def title(self) -> str:
+        return self.item.title
+
+    @property
+    def rating(self) -> int | None:
+        return self.item.rating
 
 
 @dataclass(frozen=True)
@@ -152,9 +177,40 @@ def shared_with_me(username: str, owner: str) -> list[tuple[str, list[SharedReso
         listed = found.setdefault(row.path, [])
         if row.id is not None:  # None: the LEFT join's empty row, a path with no resources
             listed.append(
-                SharedResource(row.title, row.url or "", row.rating, row.kind, row.subject or "")
+                SharedResource(
+                    row.id, row.title, row.url or "", row.rating, row.kind, row.subject or ""
+                )
             )
     return [(path, ranking.rank(listed)) for path, listed in found.items()]
+
+
+def from_friends(username: str) -> list[FromFriend]:
+    """Everything all the user's friends share with them, in one list, best rated first.
+
+    It asks shared_with_me friend by friend (a few small queries each) instead of one
+    big query of its own, so the privacy rules are written in one place only.
+    """
+    found: list[FromFriend] = []
+    for person in friends.list_friends(username):
+        try:
+            shared = shared_with_me(username, person.username)
+        except SharingError:
+            continue  # the friendship ended between the two lines above
+        found += [FromFriend(person, path, item) for path, items in shared for item in items]
+    return ranking.rank(found)
+
+
+def shared_resource(username: str, owner: str, resource_id: str) -> tuple[str, SharedResource]:
+    """One resource `owner` shares with this user, and its path's name: to copy it.
+
+    Looked up among what the user may see right now, so a guessed id, a path that is no
+    longer shared and an archived resource are all the same SharingError.
+    """
+    for path, items in shared_with_me(username, owner):
+        for item in items:
+            if item.resource_id == resource_id:
+                return path, item
+    raise SharingError(NOT_SHARED_ERROR)
 
 
 # ---------------- helpers ----------------

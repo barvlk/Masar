@@ -20,6 +20,7 @@
     <button class="btn btn--ghost btn--icon" type="button" data-close-dialog aria-label="{{ t("close") }}">{{ icon("x") }}</button>
   </header>
 
+  {% if copied_from %}<p class="muted">{{ copied_from }}</p>{% endif %}
   {% if errors.form %}<p class="form-error" role="alert">{{ errors.form }}</p>{% endif %}
 
   <label class="field">
